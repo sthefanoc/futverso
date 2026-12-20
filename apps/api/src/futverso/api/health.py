@@ -20,15 +20,15 @@ _NO_STORE = {"Cache-Control": "no-store"}
 
 
 class LiveResponse(BaseModel):
-    status: Literal["ok"] = "ok"
+    status: Literal["ok"]
 
 
 class ReadyResponse(BaseModel):
-    status: Literal["ready"] = "ready"
+    status: Literal["ready"]
 
 
 class NotReadyResponse(BaseModel):
-    status: Literal["not_ready"] = "not_ready"
+    status: Literal["not_ready"]
 
 
 async def check_database(engine: AsyncEngine) -> None:
@@ -40,7 +40,7 @@ async def check_database(engine: AsyncEngine) -> None:
 @router.get("/live", response_model=LiveResponse, summary="Liveness probe")
 async def live() -> JSONResponse:
     """Report that the process is running. Never touches the database."""
-    return JSONResponse(LiveResponse().model_dump(), headers=_NO_STORE)
+    return JSONResponse(LiveResponse(status="ok").model_dump(), headers=_NO_STORE)
 
 
 @router.get(
@@ -60,5 +60,7 @@ async def ready(request: Request, settings: SettingsDep) -> JSONResponse:
             "readiness check failed",
             extra={"error_type": type(exc).__name__},
         )
-        return JSONResponse(NotReadyResponse().model_dump(), status_code=503, headers=_NO_STORE)
-    return JSONResponse(ReadyResponse().model_dump(), headers=_NO_STORE)
+        return JSONResponse(
+            NotReadyResponse(status="not_ready").model_dump(), status_code=503, headers=_NO_STORE
+        )
+    return JSONResponse(ReadyResponse(status="ready").model_dump(), headers=_NO_STORE)
