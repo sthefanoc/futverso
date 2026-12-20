@@ -1,0 +1,33 @@
+# Etapa 03 — Dados históricos e atualização automática
+## Objetivo
+Construir pipeline independente de fornecedor, reprocessável, com autorização de uso e validação antes da exposição pública. Meta inicial Série A 2003–última edição completa + calendário da atual; Série B introduzida por lotes validados. Não bloquear desenvolvimento com ausência de contrato: usar fixtures sintéticos.
+## Pesquisa preliminar e gate de seleção (19/12/2026)
+| Candidato | Dados divulgados | Teste/pendência |
+|---|---|---|
+| Football-data.org | Série A brasileira listada na cobertura gratuita; fixtures, resultados/tabelas, resultados gratuitos atrasados | Verificar profundidade por edição, atualizações, Série B, armazenamento e exibição |
+| API-Football (API-Sports) | Planos anunciam fixtures, events, lineups, players, stats; free até 100 requests/dia e temporadas limitadas; Pro anunciado USD 16/mês, 7500 req/dia | Confirmar liga/temporada/campo por endpoint, latência e direitos de fantasy, treinamento, redistribuição e derivados; não contratar sem aprovação |
+| Dataset adaoduque/Brasileirao_Dataset | Repositório divulga CSVs da Série A 2003–2024, resultados/gols/cartões/estatísticas | Licença dos dados, fontes originais, atualização, lacunas e redistribuição não verificadas |
+| geovannyAvelar/Dados-Abertos-Campeonato-Brasileiro | JSON 2003–2015 no repositório, licença MIT declarada pelo projeto | Verificar dados de origem openfootball, completude, atribuição e cobertura de campos |
+| williamorim/brasileirao | README declara partidas 2003–2026, CSV de jogos e stats | Conferir licença dos dados, proveniência, rodada, formato e atualizações |
+| CBF | Regulamentos e tabelas oficiais como referência de validação | Verificar acesso e autorização para qualquer ingestão automatizada; não tratar website como API licenciada |
+Fontes consultadas: [football-data coverage](https://www.football-data.org/coverage), [pricing](https://www.football-data.org/pricing), [API-Football pricing](https://www.api-football.com/pricing), [API-Football docs](https://www.api-football.com/documentation-v3), [dataset Adão Duque](https://github.com/adaoduque/Brasileirao_Dataset), [Geovanny Avelar](https://github.com/geovannyAvelar/Dados-Abertos-Campeonato-Brasileiro), [williamorim](https://github.com/williamorim/brasileirao). Preços são indicativos datados, não orçamento aprovado. Nenhum feed consultado com credencial, nenhuma licença validada.
+### Prova de conceito antes de decidir
+Para cada fonte: amostrar temporada antiga (2003), 2005, 2006, 2016, 2020, última completa e corrente; para Série B testar formatos distintos e playoffs. Medir % de jogos esperados e campos (round, score, kickoff, status, cartões, jogadores), % IDs mapeados, atualização/revisões, quotas, custo por sync/backfill, restrições de uso público e retenção. Pontuação sugerida: direitos (pass/fail), qualidade 35%, cobertura 30%, custo 20%, operação 15%. Sem autorização de dados necessários, não publicar. Estimar requisições = páginas de fixtures × edições + endpoints auxiliares × jogos; ingestão incremental por janela/IDs, com headroom 30%.
+## Contrato de adapter (Python)
+Protocol FootballProvider: capabilities() -> Coverage; list_competitions(), list_seasons(competition_ref), fetch_matches(season_ref,cursor,updated_since) -> Page[ProviderMatchDTO]; opcional fetch_lineups/match_stats/player_stats. DTOs com external_id, refs, datetime/date, status, scores nullable, round_ref, source_record. Provedor pode não oferecer updated_since; usar resync por janela e checksum. CSV adapter implementa o mesmo contrato a partir de arquivo permitido. HTTPX Timeout, max concurrency configurada; retry exponencial com jitter para rede/429/5xx, respeitar Retry-After; 401/403/invalid schema falham sem retry infinito.
+## Persistência adicional
+ingestion_run(id, source_id, scope, status, cursor, counts, started_at, ended_at, errors); staging_record(run_id, external_id, payload_ref/hash, validation_state, normalized_payload quando permitido); ingestion_issue(id, run_id, code, severity, record_ref, resolution); source_coverage(source_id, season_id, feature, expected?, observed, freshness, reviewed_at). Cursor/checkpoint só após transação bem-sucedida. Locks DB/advisory por provider+season; job idem por scope+window. Mapeamento não resolvido vai para quarentena; sem fuzzy auto-merge. 
+## Fluxo
+fetch → validação de schema/hash → normalize timezone/aliases/score/status → reconcile external IDs → quarantine divergências → review → publish uma dataset_release transacional → outbox → rebuild standings/cache. Lote idempotente por provider+external_id+hash; revisão de match só para mudança material. Prioridade de fonte configurável por edição/campo, revisão oficial adjudicada tem precedência; discrepâncias bloqueiam publicação daquele registro, não sobrescrevem sem rastreio.
+Backfill CLI com --dry-run, --season, --source, --resume, --limit; preview contagens e conflitos antes da aprovação. Scheduler: fixtures atuais a cada 15 min durante janelas de jogos se quota permitir, diariamente fora delas, lookback diário de 7 dias e reconciliação semanal de 30 dias; não buscar todas as temporadas continuamente. Celery retries finitos, dead-letter lógico no DB, alerta; outbox dispatcher reenviável e consumer dedup por event_id.
+## Validação e qualidade
+Para fases double round-robin: n*(n-1) partidas se regulamento exigir; check pares/rodadas, gols, participantes, duplicatas; comparar classificação final com referência independente permitida. Marcar edição certified, partial ou blocked com diferenças/justificativas. Não inventar cartões, datas, minutos ou placares. Reconhecimento em fontes citadas por edição. 
+Admin CLI sync/approve/reconcile/report; GET /seasons/{id}/coverage, GET /sources (metadados públicos permitidos), jobs internos com RBAC/CLI. Endpoint de coverage por campo (fixtures, scores, cards, player_stats) retorna expected_count, observed_count, status, last_success, license_state.
+## Aceitação
+- Reimportar fonte idêntica cria zero partidas e zero revisões duplicadas; remarcação gera revisão no mesmo ID.
+- Falha parcial retomável, URL/credenciais nunca expostas, retry 429 testado.
+- Fixtures sintéticos testam conflito e quarentena; pelo menos duas edições reais completas certificadas antes da abertura pública (se direitos permitirem), depois plano de backfill.
+- Relatório cobertura e diferenças por edição publicado; cada partida visível possui referência e versão.
+- Se fonte não libera uso comercial/público, produto continua privado/sintético até decisão explícita.
+## Artigo
+03-football-data-pipelines.md — "Building a provider-agnostic football data pipeline": adapters, reprocessamento, qualidade e licenças, com métricas observadas.
