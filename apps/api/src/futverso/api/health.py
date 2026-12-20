@@ -1,0 +1,64 @@
+"""Liveness and readiness probes, mounted at the application root."""
+
+import asyncio
+import logging
+from typing import Literal, cast
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from futverso.api.deps import SettingsDep
+
+logger = logging.getLogger("futverso.health")
+
+router = APIRouter(prefix="/health", tags=["health"])
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+class LiveResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+
+
+class ReadyResponse(BaseModel):
+    status: Literal["ready"] = "ready"
+
+
+class NotReadyResponse(BaseModel):
+    status: Literal["not_ready"] = "not_ready"
+
+
+async def check_database(engine: AsyncEngine) -> None:
+    """Run ``SELECT 1`` on a pooled connection; raises on any failure."""
+    async with engine.connect() as connection:
+        await connection.execute(text("SELECT 1"))
+
+
+@router.get("/live", response_model=LiveResponse, summary="Liveness probe")
+async def live() -> JSONResponse:
+    """Report that the process is running. Never touches the database."""
+    return JSONResponse(LiveResponse().model_dump(), headers=_NO_STORE)
+
+
+@router.get(
+    "/ready",
+    response_model=ReadyResponse,
+    responses={503: {"model": NotReadyResponse, "description": "Dependencies unavailable"}},
+    summary="Readiness probe",
+)
+async def ready(request: Request, settings: SettingsDep) -> JSONResponse:
+    """Report whether the database answers ``SELECT 1`` within the readiness timeout."""
+    engine = cast(AsyncEngine, request.app.state.engine)
+    try:
+        async with asyncio.timeout(settings.READINESS_TIMEOUT_SECONDS):
+            await check_database(engine)
+    except Exception as exc:  # any failure means "not ready"
+        logger.warning(
+            "readiness check failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        return JSONResponse(NotReadyResponse().model_dump(), status_code=503, headers=_NO_STORE)
+    return JSONResponse(ReadyResponse().model_dump(), headers=_NO_STORE)
