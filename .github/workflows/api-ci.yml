@@ -1,7 +1,8 @@
-# API continuous integration. Every job runs the same Makefile targets developers run
-# locally; inline shell is limited to infrastructure glue (PostgreSQL probe, gitleaks
-# download, result annotations and the ci-ok aggregator). See ADR-014.
-name: API CI
+# Continuous integration for the API and the web workspace. Every job runs the same
+# Makefile targets developers run locally; inline shell is limited to infrastructure glue
+# (PostgreSQL probe, gitleaks download, result annotations and the ci-ok aggregator).
+# API jobs call the *-api targets, so they never need Node. See ADR-014.
+name: CI
 
 on:
   pull_request:
@@ -24,6 +25,7 @@ env:
   # Every uv command must use apps/api/uv.lock as is and never re-lock.
   UV_LOCKED: "1"
   UV_VERSION: "0.11.32"
+  NEXT_TELEMETRY_DISABLED: "1"
   PYTHONDONTWRITEBYTECODE: "1"
 
 defaults:
@@ -52,7 +54,7 @@ jobs:
         run: make lock-check
 
       - name: Install locked environment
-        run: make setup
+        run: make setup-api
 
       - name: Report Python and uv versions
         run: |
@@ -60,13 +62,13 @@ jobs:
           echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
 
       - name: Lint, format check and types
-        run: make lint
+        run: make lint-api
 
       - name: OpenAPI contract in sync
         run: make openapi-check
 
       - name: Dependency vulnerability audit
-        run: make audit
+        run: make audit-api
 
   unit:
     name: unit
@@ -86,7 +88,7 @@ jobs:
           cache-dependency-glob: apps/api/uv.lock
 
       - name: Install locked environment
-        run: make setup
+        run: make setup-api
 
       - name: Report Python and uv versions
         run: |
@@ -96,7 +98,7 @@ jobs:
       - name: Unit and API tests
         run: |
           rc=0
-          make test 2>&1 | tee "$RUNNER_TEMP/unit.log" || rc=$?
+          make test-api 2>&1 | tee "$RUNNER_TEMP/unit.log" || rc=$?
           summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/unit.log" | tail -n 1 | tr -d '=' | xargs || true)"
           echo "::notice title=Unit tests::${summary:-no pytest summary found}"
           exit "$rc"
@@ -171,7 +173,7 @@ jobs:
           cache-dependency-glob: apps/api/uv.lock
 
       - name: Install locked environment
-        run: make setup
+        run: make setup-api
 
       - name: Report Python and uv versions
         run: |
@@ -285,9 +287,105 @@ jobs:
           size="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
           echo "::notice title=Image::uid=${uid}, size=$((size / 1000000)) MB"
 
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the pnpm version (and its integrity hash) from package.json#packageManager.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked workspace
+        run: make setup-web
+
+      - name: Report Node.js, pnpm, Next.js and TypeScript versions
+        run: |
+          next="$(pnpm --filter @futverso/web exec next --version | tail -n 1)"
+          tsc="$(pnpm exec tsc --version)"
+          echo "::notice title=Node::Node $(node --version) / pnpm $(pnpm --version) / ${next} / ${tsc}"
+
+      - name: Generated API client in sync
+        run: make client-check
+
+      - name: Lint, format check and types
+        run: make lint-web
+
+      - name: Unit tests with coverage
+        run: |
+          rc=0
+          make test-web 2>&1 | tee "$RUNNER_TEMP/web-unit.log" || rc=$?
+          summary="$(grep -E '^ +Tests +[0-9]' "$RUNNER_TEMP/web-unit.log" | xargs || true)"
+          lines="$(grep -E '^Lines +:' "$RUNNER_TEMP/web-unit.log" | xargs || true)"
+          echo "::notice title=Web unit tests::${summary:-no vitest summary found}; ${lines}"
+          exit "$rc"
+
+      - name: Production build
+        run: |
+          rc=0
+          make build-web 2>&1 | tee "$RUNNER_TEMP/web-build.log" || rc=$?
+          home="$(grep -E ' /$' "$RUNNER_TEMP/web-build.log" | head -n 1 | xargs || true)"
+          echo "::notice title=Web build::homepage route: ${home:-not found}"
+          exit "$rc"
+
+      - name: Dependency vulnerability audit
+        run: make audit-web
+
+  web-e2e:
+    name: web-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the pnpm version (and its integrity hash) from package.json#packageManager.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked workspace
+        run: make setup-web
+
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @futverso/web exec playwright install --with-deps chromium
+
+      - name: End-to-end tests (production build, stub API)
+        run: make e2e-web
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
   ci-ok:
     name: ci-ok
-    needs: [quality, unit, integration, secrets, container]
+    needs: [quality, unit, integration, secrets, container, web, web-e2e]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -299,9 +397,11 @@ jobs:
           INTEGRATION: ${{ needs.integration.result }}
           SECRETS: ${{ needs.secrets.result }}
           CONTAINER: ${{ needs.container.result }}
+          WEB: ${{ needs.web.result }}
+          WEB_E2E: ${{ needs.web-e2e.result }}
         run: |
           status=0
-          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER; do
+          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER WEB WEB_E2E; do
             result="${!job}"
             echo "${job,,}: ${result}"
             if [[ "$result" != "success" ]]; then
