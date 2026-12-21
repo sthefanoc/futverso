@@ -1,0 +1,41 @@
+# Dependabot version updates. Pull requests target staging, like all other work.
+# Note: GitHub reads this file from the default branch only, so updates start once it
+# reaches the default branch. Dependabot pull requests are never auto-merged.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /apps/api
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    # Wait 7 days after a release before proposing it (supply-chain hygiene).
+    cooldown:
+      default-days: 7
+    groups:
+      python-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
