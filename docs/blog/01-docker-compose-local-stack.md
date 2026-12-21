@@ -255,7 +255,7 @@ committed Dockerfile is built unmodified by the GitHub `container` job.
   no findings.
 
 On GitHub, the pull request run
-([run 50704394389](https://github.com/sthefanoc/futverso/actions/runs/50704394389)) passed
+([run 50705470778](https://github.com/sthefanoc/futverso/actions/runs/50705470778), after the review fixes) passed
 all six jobs, including the new `container` job (19 s: hadolint, `compose config`, image
 build from `ghcr.io` and the image checks, annotated `uid=10001, size=206 MB`). The
 integration job again reported PostgreSQL 17.12 and 113 tests passed with 97.40% coverage.

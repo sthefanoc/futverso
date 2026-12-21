@@ -149,7 +149,7 @@ API image (both pass; the image is now built once, by the `api` service).
 | Migration failure | `migrate` with a wrong password | Exit 1, `password authentication failed`; password not in the output |
 | Destructive target guard | `make clean-volumes` without `CONFIRM=yes` | Refused, exit 1 |
 | Demo seed | `make seed-demo` | Prints the placeholder message |
-| GitHub Actions | [run 50704394389](https://github.com/sthefanoc/futverso/actions/runs/50704394389) on PR #5 (`b960deb`) | All six jobs success: `quality`, `unit`, `integration` (PostgreSQL 17.12, 113 passed, 97.40%), `secrets`, `container` (`uid=10001, size=206 MB`), `ci-ok` |
+| GitHub Actions | [run 50705470778](https://github.com/sthefanoc/futverso/actions/runs/50705470778) on PR #5 (`67b68db`, after the independent-review fixes) | All six jobs success: `quality`, `unit`, `integration` (PostgreSQL 17.12, 113 passed, 97.40%), `secrets`, `container` (`uid=10001, size=206 MB`), `ci-ok` |
 
 ## Pending decisions
 
