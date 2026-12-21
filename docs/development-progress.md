@@ -39,7 +39,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | Merged (2026-12-21, merge commit `ce5203e`; CI verified by [run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
 | 01.3 | API Dockerfile, Docker Compose (api, postgres 17, redis 8, one-shot migration), Makefile `dev`/`down`/`build`/`logs`/`ps`/`dev-migrate`/`clean-volumes`/`seed-demo`, CI `container` job, ADR-015 | 01.1 | Merged (2026-12-21, merge commit `6c7fd9e`; CI [run 50706248421](https://github.com/sthefanoc/futverso/actions/runs/50706248421)) | [#5](https://github.com/sthefanoc/futverso/pull/5) |
 | 01.4a | pnpm workspace (Node 26, pnpm 12.30.1), generated TypeScript client in `packages/api-client`, Next.js web app in `apps/web` with an API status page and a same-origin API proxy, Vitest and Playwright/axe tests, `-web` Make targets, CI `web` and `web-e2e` jobs, Dependabot npm, ADR-004 | 01.1, 01.3 | Merged (2026-12-21, merge commit `8423ef9`; staging CI [run 50851836017](https://github.com/sthefanoc/futverso/actions/runs/50851836017)) | [#7](https://github.com/sthefanoc/futverso/pull/7) |
-| 01.4b | Web container image (standalone output, non-root) and `web` service in Compose, CI `web-container` job (build and standalone smoke test), Dependabot for the web base image | 01.4a | In Review | [#PRNUM](https://github.com/sthefanoc/futverso/pull/PRNUM) |
+| 01.4b | Web container image (standalone output, non-root) and `web` service in Compose, CI `web-container` job (build and standalone smoke test), Dependabot for the web base image | 01.4a | In Review | [#9](https://github.com/sthefanoc/futverso/pull/9) |
 | 01.5 | Celery worker/beat profile, compose smoke test, ADR-005, Stage 01 closure | 01.3 | Planned | — |
 
 ## Pull request log
@@ -53,7 +53,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#5](https://github.com/sthefanoc/futverso/pull/5) | Feat add docker compose local stack | `staging` | Merged |
 | [#6](https://github.com/sthefanoc/futverso/pull/6) | Build: bump astral-sh/uv from 0.11.32 to 0.14.0 in /apps/api (Dependabot) | `staging` | Open |
 | [#7](https://github.com/sthefanoc/futverso/pull/7) | Feat add nextjs web foundation | `staging` | Merged |
-| [#PRNUM](https://github.com/sthefanoc/futverso/pull/PRNUM) | Feat add web container and compose service | `staging` | In Review |
+| [#9](https://github.com/sthefanoc/futverso/pull/9) | Feat add web container and compose service | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -212,7 +212,7 @@ the API's `ghcr.io/astral-sh/uv` stage. The web Dockerfile itself needed no subs
 | Dockerfile lint | hadolint v2.14.0 (`--failure-threshold warning`) on `apps/web/Dockerfile` | 0 findings |
 | Cold image build | `docker build -f apps/web/Dockerfile .` (base pulled, empty pnpm store cache) | Exit 0 in 27.9 s |
 | Source-only rebuild | `page.tsx` touched, `docker compose build web` | 7 s; the dependency install layer was cached (change reverted) |
-| Image size | `docker image ls` | 408 MB (Node base 358 MB; `/app` 37 MB, of which `@img/sharp-libvips` 19 MB) |
+| Image size | `docker image ls` | 408 MB in the local containerd store (Node base 358 MB there; `/app` 37 MB, of which `@img/sharp-libvips` 19 MB); 288 MB on the CI runner |
 | Standalone container | `docker run -e API_INTERNAL_URL=http://127.0.0.1:9` | Healthy; `/` contains `lang="pt-BR"`; `/api/health/ready` 502 `application/problem+json` with the `/api` CSP and `nosniff`; `id` uid 10001; listens on `0.0.0.0:3000` |
 | Missing `API_INTERNAL_URL` | container without the variable | `/api/health/ready` 500 `PROXY_MISCONFIGURED`; the log names the variable, not a value |
 | Compose config | `docker compose config --quiet`, with and without `.env` | Pass |
@@ -231,7 +231,7 @@ the API's `ghcr.io/astral-sh/uv` stage. The web Dockerfile itself needed no subs
 | Web regression | `make client-check lint-web test-web e2e-web` | Pass: 11 + 67 unit tests, 100% lines / 98.33% branches, 18 e2e passed (with the expected `next start` warning) |
 | API regression | `make lint-api test-api openapi-check` | Pass: 103 passed, 10 deselected; OpenAPI up to date |
 
-GitHub Actions: CI_RESULT
+GitHub Actions: [run 50855199945](https://github.com/sthefanoc/futverso/actions/runs/50855199945) on PR #9 (`cdfed0d`): all nine jobs succeeded: `quality` 20 s, `unit` 15 s, `integration` 41 s, `secrets` 6 s, `container` 17 s, `web-container` 48 s (cold image build 37 s, smoke test 6 s; annotation `uid=10001, size=288 MB`), `web` 34 s, `web-e2e` 54 s, `ci-ok` 4 s.
 
 ## Pending decisions
 
@@ -252,7 +252,7 @@ and economy (Stage 10).
 | Redis in Compose | No password, loopback-only port; unused by the API until 01.5. Owner decision (resolved 2026-12-21): keep Redis 8 (AGPLv3 option) rather than Valkey. |
 | `postgres:17` in CI vs pinned in Compose | CI floats on `postgres:17` (security minors, ADR-014); Compose pins `17.12` by digest and relies on Dependabot. Versions can differ briefly. |
 | OpenAPI exporter path | Resolved in 01.3 (PR #3 review follow-up item 6): outside a source checkout the exporter requires `--output`. |
-| Image size | The API image is 206 MB on the CI runner, mostly the Debian slim base. The web image is 408 MB locally (CI: CI_WEB_SIZE), of which the Node base is 358 MB. Revisit if deployment size matters. |
+| Image size | The API image is 206 MB on the CI runner, mostly the Debian slim base. The web image is 288 MB on the CI runner (408 MB in the local containerd store, whose size counts compressed content plus unpacked layers); most of it is the Node base. Revisit if deployment size matters. |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |
 | Problem `type` | All problems use `about:blank` until a public domain/URI scheme for problem types is decided. |
 | pytest-socket | Resolved in 01.3 without changes: tests run on the host against the Compose PostgreSQL on `127.0.0.1` (same model as the CI service container); the runtime image has no dev dependencies, so there is no test container. |

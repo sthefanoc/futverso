@@ -65,7 +65,8 @@ a sound basis for later deployments.
   Dependabot PRs.
 - The image is 206 MB as reported by the CI runner (mostly the Debian slim base); acceptable
   for now, revisit with a distroless or smaller base if deployment size matters. The web
-  image is 408 MB locally (`docker image ls`), of which the Node base is 358 MB; the
+  image is 288 MB on the CI runner (408 MB in the local containerd store, which counts
+  compressed content plus unpacked layers), mostly the Node base; the
   application adds about 37 MB (`/app`), including a 19 MB `sharp`/libvips binary that
   Next.js traces but this app does not use (no `next/image` optimisation yet).
 - The local PostgreSQL role is the image superuser. Staging and production need separate,

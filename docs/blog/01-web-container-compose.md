@@ -139,7 +139,7 @@ All numbers come from runs on 2026-12-21 (Docker Engine 29.9.3, Compose v5.7.1, 
 |---|---|
 | Cold image build (base already pulled, empty pnpm cache) | 27.9 s |
 | Rebuild after changing one page | 7 s, dependency install layer cached |
-| Image size (`docker image ls`) | 408 MB locally; CI_WEB_SIZE on the CI runner |
+| Image size | 288 MB on the CI runner; 408 MB in the local containerd store, which counts compressed content plus unpacked layers |
 | Of which | Node base 358 MB; `/app` 37 MB, including a 19 MB `sharp`/libvips binary |
 | `make dev` from empty volumes, no web image | exit 0 in 22 s, all services healthy |
 | Through `localhost:3000` | `/` 200 in pt-BR; `/api/health/ready` 200 `ready`; `/api/v1/version` reports HEAD |
@@ -149,11 +149,11 @@ All numbers come from runs on 2026-12-21 (Docker Engine 29.9.3, Compose v5.7.1, 
 | Runtime user | UID 10001; `docker compose stop web` in 277 ms |
 | Regression | 11 + 67 unit tests, 18 Playwright tests, 103 API tests passed |
 
-CI_BLOG_RESULT
+In GitHub Actions the `web-container` job took 48 s, of which the image build from an empty cache took 37 s and the smoke test 6 s; all nine CI jobs passed ([run 50855199945](https://github.com/sthefanoc/futverso/actions/runs/50855199945)).
 
 ## Trade-offs and limitations
 
-- **Size.** Most of the 408 MB is the Node base (the `node` binary alone is 147 MB). The
+- **Size.** Most of the image (288 MB on the CI runner) is the Node base (the `node` binary alone is 147 MB). The
   app adds 37 MB. About half of that is `sharp`'s libvips, which Next.js traces even though
   the app does not optimise images yet. A distroless base or excluding `sharp` are options
   if deployment size starts to matter.
