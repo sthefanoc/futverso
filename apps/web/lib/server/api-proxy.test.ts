@@ -213,6 +213,116 @@ describe('proxyRequest', () => {
     expect(response.headers.get('etag')).toBe('"v1"');
   });
 
+  it('rejects HEAD outside the health probes with 405 and Allow: GET', async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const response = await proxyRequest(
+      new Request('http://web.test/api/v1/version', { method: 'HEAD' }),
+      { apiBase: BASE, fetchImpl },
+    );
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('locks proxied responses down with a sandbox CSP and nosniff', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        upstreamResponse({ status: 'ready' }, 200, {
+          'content-type': 'application/json; charset=utf-8',
+        }),
+      ),
+    );
+    const response = await proxyRequest(new Request('http://web.test/api/health/ready'), {
+      apiBase: BASE,
+      fetchImpl,
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'; sandbox",
+    );
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await response.json()).toEqual({ status: 'ready' });
+
+    const problem = await proxyRequest(new Request('http://web.test/api/nope'), {
+      apiBase: BASE,
+      fetchImpl,
+    });
+    expect(problem.headers.get('content-security-policy')).toContain('sandbox');
+    expect(problem.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it.each([['text/html; charset=utf-8'], ['text/plain'], [null]])(
+    'refuses an upstream body with content type %s (502)',
+    async (contentType) => {
+      const headers = new Headers();
+      if (contentType !== null) {
+        headers.set('content-type', contentType);
+      }
+      const fetchImpl = vi.fn<typeof fetch>(() =>
+        Promise.resolve(new Response('<script>alert(1)</script>', { status: 200, headers })),
+      );
+      const response = await proxyRequest(new Request('http://web.test/api/v1/version'), {
+        apiBase: BASE,
+        fetchImpl,
+      });
+      expect(response.status).toBe(502);
+      expect(response.headers.get('content-type')).toBe('application/problem+json');
+      expect(await response.json()).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+    },
+  );
+
+  it('refuses an upstream body larger than the cap (502)', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(upstreamResponse({ data: 'x'.repeat(64) }, 200)),
+    );
+    const response = await proxyRequest(new Request('http://web.test/api/v1/version'), {
+      apiBase: BASE,
+      fetchImpl,
+      maxBodyBytes: 32,
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+  });
+
+  it('returns 504 when the body does not finish in time', async () => {
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"status":'));
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } }),
+      );
+    });
+    const response = await proxyRequest(new Request('http://web.test/api/v1/version'), {
+      apiBase: BASE,
+      fetchImpl,
+      timeoutMs: 20,
+    });
+    expect(response.status).toBe(504);
+    expect(await response.json()).toMatchObject({ code: 'UPSTREAM_TIMEOUT' });
+  });
+
+  it('returns 502 when the body stream fails', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.error(new TypeError('terminated'));
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } }),
+      );
+    });
+    const response = await proxyRequest(new Request('http://web.test/api/v1/version'), {
+      apiBase: BASE,
+      fetchImpl,
+    });
+    expect(response.status).toBe(502);
+  });
+
   it('returns 504 when the API does not answer in time', async () => {
     const fetchImpl = vi.fn<typeof fetch>(
       (_input, init) =>

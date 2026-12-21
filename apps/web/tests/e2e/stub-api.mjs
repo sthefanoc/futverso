@@ -43,6 +43,10 @@ const server = createServer((request, response) => {
     json(200, { status: 'ok' });
   } else if (url.pathname === '/api/v1/version') {
     json(200, { service: 'futverso-api', version: '0.1.0', commit: 'unknown' });
+  } else if (url.pathname === '/api/v1/html-probe') {
+    // Misbehaving upstream: the proxy must refuse to relay HTML on the web origin.
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end('<script>document.title = "pwned"</script>');
   } else {
     json(404, { detail: 'not found' });
   }

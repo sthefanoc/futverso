@@ -82,3 +82,22 @@ test('proxy rejects writes and unknown paths with Problem Details', async ({ req
   expect(unknown.status()).toBe(404);
   expect((await unknown.json()) as { code: string }).toMatchObject({ code: 'NOT_FOUND' });
 });
+
+test('proxy locks down relayed responses and only relays JSON', async ({ request }) => {
+  const ready = await request.get('/api/health/ready');
+  expect(ready.status()).toBe(200);
+  expect(ready.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'; sandbox",
+  );
+  expect(ready.headers()['x-content-type-options']).toBe('nosniff');
+  const html = await request.get('/api/v1/html-probe');
+  expect(html.status()).toBe(502);
+  expect(html.headers()['content-type']).toBe('application/problem+json');
+});
+
+test('proxy supports HEAD only for the health probes', async ({ request }) => {
+  expect((await request.head('/api/health/live')).status()).toBe(200);
+  const head = await request.head('/api/v1/version');
+  expect(head.status()).toBe(405);
+  expect(head.headers()['allow']).toBe('GET');
+});

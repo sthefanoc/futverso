@@ -27,6 +27,12 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
 ];
 
+// Responses under /api are JSON from the proxy, never documents. Next.js applies the
+// headers below over the Route Handler's own, and for the same key the last matching
+// entry wins, so /api gets this policy instead of the page policy. It also covers
+// framework error responses on /api (ADR-004).
+const apiContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'; sandbox";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -35,7 +41,13 @@ const nextConfig: NextConfig = {
   // No rewrites: they are serialized at build time, so the API address could not change
   // at runtime. The same-origin proxy is a Route Handler (app/api/[...path]/route.ts).
   headers() {
-    return Promise.resolve([{ source: '/:path*', headers: securityHeaders }]);
+    return Promise.resolve([
+      { source: '/:path*', headers: securityHeaders },
+      {
+        source: '/api/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: apiContentSecurityPolicy }],
+      },
+    ]);
   },
 };
 
