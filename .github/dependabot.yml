@@ -39,3 +39,39 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: ci
+
+  # Base images in apps/api/Dockerfile (pinned by tag and digest).
+  - package-ecosystem: docker
+    directory: /apps/api
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    groups:
+      api-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+
+  # Service images in compose.yaml (postgres, redis; pinned by tag and digest).
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    groups:
+      compose-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
