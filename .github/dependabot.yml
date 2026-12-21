@@ -87,3 +87,36 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: build
+
+  # Node workspace (apps/web, packages/api-client); one lockfile at the repository root.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    # Majors are blocked where peers or the runtime policy pin them (ADR-004, ADR-011):
+    # - typescript: typescript-eslint and eslint-config-next require < 6.1.
+    # - eslint: eslint-config-next's plugins (react, import, jsx-a11y) peer on eslint <= 9.
+    # - @types/node: tracks the Node LTS major in .nvmrc, bumped manually with it.
+    # Next.js and React majors are not ignored: they arrive as individual pull requests and
+    # are reviewed manually (never auto-merged).
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      web-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope
