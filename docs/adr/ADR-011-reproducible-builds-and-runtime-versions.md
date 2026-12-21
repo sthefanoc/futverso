@@ -18,8 +18,8 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
 - Build backend: hatchling, pinned to `hatchling==1.33.0` in `[build-system].requires`
   (task 01.3; uv does not lock build requirements). Bump it manually.
 - PostgreSQL 17 is the target server version. Databases must use UTF-8 encoding.
-- Redis is pinned to 8.12.2 in Docker Compose (task 01.3; satisfies "Redis 7+"). Node LTS
-  is deferred to task 01.4.
+- Redis is pinned to 8.12.2 in Docker Compose (task 01.3; satisfies "Redis 7+").
+- Node and pnpm: see "Node and pnpm (task 01.4a)" below.
 
 ### Versions resolved for task 01.1
 
@@ -87,6 +87,24 @@ Run locally on 2026-12-21 with Docker Engine 29.9.3 and Docker Compose v5.7.1:
 The host integration suite and `make test-all` passed against this PostgreSQL 17.12 (see
 [development progress](../development-progress.md)).
 
+### Node and pnpm (task 01.4a)
+
+- Node 26 LTS: `.nvmrc` = `26` and `engines.node` = `>=26 <27` in the root
+  `package.json`; `engineStrict: true` makes pnpm refuse other majors. Used locally:
+  Node 26.15.1. CI installs the latest 26.x from `.nvmrc` and logs the exact version.
+- pnpm 12.30.1, pinned in the root `packageManager` field with its SHA-512, which
+  `pnpm/action-setup` reads in CI. Node 26 no longer bundles Corepack, so developers install
+  pnpm with `npm install -g pnpm@12.30.1`.
+- `pnpm-lock.yaml` is committed; `make setup-web` runs `pnpm install --frozen-lockfile`.
+  `saveExact: true` and exact versions in every `package.json`.
+- Supply-chain cooldown: `minimumReleaseAge: 10080` (7 days) in `pnpm-workspace.yaml`, so
+  pnpm never resolves a version published less than a week ago; Dependabot uses the same
+  7-day cooldown. A security fix younger than 7 days needs an explicit
+  `minimumReleaseAgeExclude` entry.
+- No dependency needs an install script (`pnpm ignored-builds`: none denied or awaiting
+  approval); pnpm's default of not running them stays in place.
+- Package versions are listed in [ADR-004](ADR-004-nextjs-react-typescript-frontend.md).
+
 ## Consequences
 
 - Dependency upgrades are explicit lockfile changes, proposed weekly by Dependabot
@@ -96,6 +114,8 @@ The host integration suite and `make test-all` passed against this PostgreSQL 17
   Compose (task 01.3).
 - The hatchling build requirement is pinned in `pyproject.toml` (not in `uv.lock`); bump it
   manually.
+- Node is pinned by major only (`.nvmrc` = `26`), so the patch can differ between machines
+  and CI, as with Python. The 7-day cooldown also delays urgent security releases.
 
 ## References
 

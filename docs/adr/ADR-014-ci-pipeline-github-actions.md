@@ -60,6 +60,22 @@ branch protection/rulesets are not available.
   protection (requiring `ci-ok`) and CodeQL are available; enabling them is an owner
   decision.
 
+## Update (2026-12-21, task 01.4a)
+
+The workflow display name changes from "API CI" to "CI"; the file stays
+`.github/workflows/api-ci.yml` (renaming it is debt, to avoid breaking links and run
+history). API jobs now call the `-api` Make targets. Two jobs are added and required by
+`ci-ok`:
+
+- `web`: pnpm from `packageManager` (`pnpm/action-setup` v6.1.1), Node from `.nvmrc`
+  (`actions/setup-node` v7.2.0 with the pnpm store cache), `make setup-web`,
+  `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web`.
+- `web-e2e`: same setup, `playwright install --with-deps chromium`, `make e2e-web`; the
+  Playwright report is uploaded only on failure (`actions/upload-artifact` v7.0.2, 7 days).
+
+Dependabot gains an `npm` entry for the root workspace (weekly, 7-day cooldown, minor and
+patch grouped, `build:` commits; TypeScript, ESLint and `@types/node` majors ignored).
+
 ## References
 
 - [docs/00-architecture.md §5, §7](../00-architecture.md)
