@@ -140,12 +140,13 @@ as the `build_ca` secret. The GitHub `container` job builds the committed Docker
 | Persistence | sentinel row, `make down`, `make dev` | Row still present (table dropped afterwards) |
 | Readiness without DB | `docker compose stop postgres` | `/health/ready` 503 `not_ready` in 0.015 s; `/health/live` 200; back to 200 after `start` |
 | Non-root | `docker compose exec api id` | `uid=10001(futverso) gid=10001(futverso)` |
-| Image | `docker image ls`, `docker history --no-trunc` | 298 MB; no password, proxy, secret or certificate strings in the history |
+| Image | `docker image ls`, `docker history --no-trunc` | 298 MB in the local containerd store (206 MB on the CI runner); no password, proxy, secret or certificate strings in the history |
 | Exporter in image | `python -m futverso.cli.openapi export` | Exit 2: "pass --output (not running from a source checkout)" |
 | Host tests on Compose PostgreSQL 17 | `make migrate-check`; `FUTVERSO_REQUIRE_DB=1 make test-integration`; `FUTVERSO_REQUIRE_DB=1 make test-all` | No new upgrade operations; 10 passed, 0 skipped; 113 passed, 97.40% coverage |
 | Migration failure | `migrate` with a wrong password | Exit 1, `password authentication failed`; password not in the output |
 | Destructive target guard | `make clean-volumes` without `CONFIRM=yes` | Refused, exit 1 |
 | Demo seed | `make seed-demo` | Prints the placeholder message |
+| GitHub Actions | [run 50704394389](https://github.com/sthefanoc/futverso/actions/runs/50704394389) on PR #5 (`b960deb`) | All six jobs success: `quality`, `unit`, `integration` (PostgreSQL 17.12, 113 passed, 97.40%), `secrets`, `container` (`uid=10001, size=206 MB`), `ci-ok` |
 
 ## Pending decisions
 
@@ -166,7 +167,7 @@ and economy (Stage 10).
 | Redis in Compose | No password, loopback-only port; unused by the API until 01.5. Owner decision (resolved 2026-12-21): keep Redis 8 (AGPLv3 option) rather than Valkey. |
 | `postgres:17` in CI vs pinned in Compose | CI floats on `postgres:17` (security minors, ADR-014); Compose pins `17.12` by digest and relies on Dependabot. Versions can differ briefly. |
 | OpenAPI exporter path | Resolved in 01.3 (PR #3 follow-up #6): outside a source checkout the exporter requires `--output`. |
-| Image size | The API image is about 300 MB uncompressed, mostly the Debian slim base. Revisit if deployment size matters. |
+| Image size | The API image is 206 MB on the CI runner, mostly the Debian slim base. Revisit if deployment size matters. |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |
 | Problem `type` | All problems use `about:blank` until a public domain/URI scheme for problem types is decided. |
 | pytest-socket | Resolved in 01.3 without changes: tests run on the host against the Compose PostgreSQL on `127.0.0.1` (same model as the CI service container); the runtime image has no dev dependencies, so there is no test container. |

@@ -72,10 +72,14 @@ The Dockerfile has a builder and a runtime stage. Both use the same base, pinned
 index digest, and uv comes from its official image, also pinned:
 
 ```dockerfile
-ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
-
 FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
+
+FROM python:3.13.18-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS builder
 ```
+
+The base reference is repeated in the runtime stage instead of being shared through an
+`ARG`: Dependabot updates literal `FROM` lines, and the first draft's `ARG` indirection
+would have hidden the image from it (found in code review).
 
 Dependencies and the project are installed in two layers, so a code change does not
 reinstall third-party packages:
@@ -230,8 +234,9 @@ committed Dockerfile is built unmodified by the GitHub `container` job.
   while `/health/live` stayed 200; after `docker compose start postgres` readiness returned
   200 again.
 - `docker compose exec api id` printed `uid=10001(futverso) gid=10001(futverso)`. The image
-  is 298 MB, and `docker history --no-trunc` contains no password, proxy, secret or
-  certificate strings.
+  is 298 MB in the sandbox's containerd image store and 206 MB as reported by the CI runner,
+  and `docker history --no-trunc` contains no password, proxy, secret or certificate
+  strings.
 - From the host against the Compose database: `make migrate-check` reported no new upgrade
   operations; `FUTVERSO_REQUIRE_DB=1 make test-integration` passed 10 tests with none
   skipped; `make test-all` passed 113 tests with 97.40% coverage.
@@ -241,11 +246,15 @@ committed Dockerfile is built unmodified by the GitHub `container` job.
 - hadolint, actionlint (with shellcheck), zizmor and the Dependabot schema check reported
   no findings.
 
-The GitHub Actions results for the pull request are recorded in the pull request.
+On GitHub, the pull request run
+([run 50704394389](https://github.com/sthefanoc/futverso/actions/runs/50704394389)) passed
+all six jobs, including the new `container` job (19 s: hadolint, `compose config`, image
+build from `ghcr.io` and the image checks, annotated `uid=10001, size=206 MB`). The
+integration job again reported PostgreSQL 17.12 and 113 tests passed with 97.40% coverage.
 
 ## Trade-offs and limitations
 
-- **Image size.** About 300 MB uncompressed, most of it the Debian slim base. A distroless
+- **Image size.** 206 MB on the CI runner, most of it the Debian slim base. A distroless
   base would be smaller, at the cost of debuggability; not worth it before deployment work.
 - **Superuser in development.** The Compose database role is the image superuser. Staging
   and production will need separate application and migration roles.

@@ -2,16 +2,15 @@
 
 # Futverso API image. One image serves the API (default CMD) and runs migrations
 # (`alembic upgrade head`, used by the one-shot `migrate` Compose service).
-# Base images are pinned by tag and index digest; Dependabot proposes updates.
-
-ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
+# Base images are pinned by tag and index digest; Dependabot proposes updates. The python
+# base is written out in both stages (not through an ARG) so Dependabot can update it.
 
 FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
 
 # ---------------------------------------------------------------------------------------
 # Builder: resolve the locked runtime dependencies into /app/.venv.
 # ---------------------------------------------------------------------------------------
-FROM ${PYTHON_IMAGE} AS builder
+FROM python:3.13.18-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS builder
 
 COPY --from=uv /uv /uvx /bin/
 
@@ -45,7 +44,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---------------------------------------------------------------------------------------
 # Runtime: no uv, no compilers, no dev dependencies; runs as a fixed non-root UID/GID.
 # ---------------------------------------------------------------------------------------
-FROM ${PYTHON_IMAGE} AS runtime
+FROM python:3.13.18-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS runtime
 
 RUN groupadd --system --gid 10001 futverso \
     && useradd --system --uid 10001 --gid 10001 --no-create-home \

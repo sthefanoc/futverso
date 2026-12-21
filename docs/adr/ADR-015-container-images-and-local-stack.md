@@ -21,7 +21,8 @@ a sound basis for later deployments.
   project non-editable. The runtime stage copies only `/app/.venv`, `alembic.ini` and
   `migrations/`: no uv, compilers, tests or dev tools.
 - **User:** numeric non-root `10001:10001`; application files are root-owned and read-only.
-- **Pins:** every base and service image is pinned by tag and index digest
+- **Pins:** every base and service image is pinned by tag and index digest, written as
+  literal `FROM`/`image:` references so Dependabot can update them
   (python, uv, `postgres:17.12-trixie`, `redis:8.12.2`). Dependabot's `docker` and
   `docker-compose` ecosystems propose updates. CI keeps `postgres:17` floating on purpose
   (ADR-014); Compose pins it.
@@ -45,8 +46,8 @@ a sound basis for later deployments.
 
 - Images are reproducible from the lockfile and digests; base-image updates are explicit
   Dependabot PRs.
-- The image is about 300 MB uncompressed (most of it the Debian slim base); acceptable for
-  now, revisit with a distroless or smaller base if deployment size matters.
+- The image is 206 MB as reported by the CI runner (mostly the Debian slim base); acceptable
+  for now, revisit with a distroless or smaller base if deployment size matters.
 - The local PostgreSQL role is the image superuser. Staging and production need separate,
   least-privilege application and migration roles (`MIGRATION_DATABASE_URL`).
 - Redis has no password and is reachable on loopback only, acceptable for local
