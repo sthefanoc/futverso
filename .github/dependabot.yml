@@ -52,6 +52,11 @@ updates:
     open-pull-requests-limit: 3
     cooldown:
       default-days: 7
+    # Python stays on 3.13.x: requires-python is ">=3.13,<3.14", so a 3.14 base would break
+    # the build. Minor/major Python upgrades are manual (ADR-011).
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       api-images:
         patterns: ["*"]
@@ -59,6 +64,8 @@ updates:
       prefix: build
 
   # Service images in compose.yaml (postgres, redis; pinned by tag and digest).
+  # Major upgrades are manual: a new PostgreSQL major cannot open an older data directory
+  # (dump/restore required, see ADR-015) and CI does not start the Compose stack yet.
   - package-ecosystem: docker-compose
     directory: /
     target-branch: staging
@@ -70,6 +77,11 @@ updates:
     open-pull-requests-limit: 3
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
     groups:
       compose-images:
         patterns: ["*"]
