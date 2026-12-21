@@ -7,11 +7,12 @@ A documentação técnica está na pasta `docs/`.
 ## Overview
 
 Futverso is a modular football analytics, simulation, gaming and fantasy platform. It is
-built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQL, with a
-Next.js frontend and Celery arriving in later Stage 01 tasks.
+built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQL and a
+Next.js frontend, with Celery arriving in a later Stage 01 task.
 
 > Status: Stage 01 (project foundation) is in progress. The backend API (`apps/api`), its
-> CI and a Docker Compose local stack exist so far. See
+> CI, a Docker Compose local stack and the web app foundation (`apps/web`, which shows
+> the API status) exist so far. The web app is not in Compose yet (task 01.4b). See
 > [development progress](docs/development-progress.md).
 
 ## Prerequisites
@@ -23,6 +24,8 @@ Next.js frontend and Celery arriving in later Stage 01 tasks.
   `createdb -E UTF8 -T template0 ...`); `SQL_ASCII` databases are not supported because
   psycopg 3 then returns text as bytes.
 - GNU Make.
+- For the web app: Node 26 (`.nvmrc`) and pnpm 12.30.1 (`npm install -g pnpm@12.30.1`;
+  Node 26 no longer ships Corepack). pnpm refuses other Node majors.
 - For the containerized stack: Docker Engine with the Compose v2 plugin. Tested with
   Docker Engine 29.9.3 and Docker Compose 5.7.1; the healthchecks use `start_interval`,
   which needs Docker Engine 25 or newer.
@@ -99,11 +102,42 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **The reported commit is stale:** the image records `HEAD` at build time, not uncommitted
   changes; outside a git checkout it reports `unknown`.
 
+## Web app
+
+The web app (`apps/web`, Next.js) runs on the host and talks to the API through its own
+`/api/*` proxy, so start the API first (`make dev` or `make dev-api`).
+
+```bash
+make setup-web              # pnpm install --frozen-lockfile
+make dev-web                # http://localhost:3000, proxies to http://127.0.0.1:8000
+make build-web start-web    # production build and server
+make dev-web API_INTERNAL_URL=http://127.0.0.1:8001 WEB_PORT=3001   # other ports
+```
+
+`API_INTERNAL_URL` is read when each request is proxied, not at build time. Make does not
+read it from `.env`: pass it as a variable as above. See
+[apps/web/README.md](apps/web/README.md) and
+[packages/api-client/README.md](packages/api-client/README.md).
+
+### Web troubleshooting
+
+- **`ERR_PNPM_UNSUPPORTED_ENGINE`:** switch to Node 26 (`nvm use`).
+- **`pnpm: command not found`:** `npm install -g pnpm@12.30.1`.
+- **The status page says "Não foi possível contatar a API":** the API is not running on
+  `API_INTERNAL_URL`; `curl http://127.0.0.1:8000/health/ready` to check.
+- **TLS errors from pnpm or Playwright behind a corporate proxy:** export
+  `NODE_EXTRA_CA_CERTS=/path/to/proxy-ca.pem`.
+- **`make e2e-web` cannot find a browser:** run
+  `pnpm --filter @futverso/web exec playwright install chromium`, or point
+  `PW_CHROMIUM_EXECUTABLE` at an installed Chromium.
+- **`make client-check` fails:** `apps/api/openapi.json` changed; run `make client` and
+  commit `packages/api-client/src/schema.gen.ts`.
+
 ## Quick start without Docker
 
 ```bash
 cp .env.example .env        # then edit DATABASE_URL to point at your PostgreSQL
-make setup                  # uv sync --locked inside apps/api
+make setup-api              # uv sync --locked inside apps/api
 make migrate                # alembic upgrade head
 make dev-api                # http://127.0.0.1:8000
 ```
@@ -127,18 +161,21 @@ only reads the process environment.
 | Target | What it does |
 |---|---|
 | `make help` | List targets. |
-| `make setup` | Install the locked environment (`uv sync --locked`). |
+| `make setup` | `setup-api` (`uv sync --locked`) and `setup-web` (`pnpm install --frozen-lockfile`). |
 | `make lock-check` | Fail if `apps/api/uv.lock` is out of sync with `pyproject.toml` (`uv lock --check`). |
-| `make lint` | `ruff check`, `ruff format --check`, `pyright` (strict for `src/`). |
-| `make format` | Apply Ruff fixes and formatting. |
-| `make test` | Unit and API tests. No database needed. |
+| `make lint` | `lint-api` (`ruff check`, `ruff format --check`, `pyright` strict for `src/`) and `lint-web` (ESLint, Prettier check, `tsc`). |
+| `make format` | `format-api` (Ruff) and `format-web` (Prettier). |
+| `make test` | `test-api` (unit and API tests, no database) and `test-web` (Vitest, coverage threshold 80%). |
 | `make test-integration` | Tests against a real PostgreSQL (`TEST_DATABASE_URL` required). |
-| `make test-all` | Every test with coverage; fails under 85%. |
+| `make test-all` | Every API test (unit, API, integration) with coverage; fails under 85%. Web tests are not included. |
 | `make migrate` | `alembic upgrade head`. |
 | `make migrate-check` | `alembic check`: fail if the models and the migrated schema drift. |
 | `make openapi` | Regenerate `apps/api/openapi.json`. |
 | `make openapi-check` | Fail if `apps/api/openapi.json` is out of date. |
-| `make audit` | Audit locked dependencies (runtime and dev) for known vulnerabilities (`uv audit`, OSV). Needs network. |
+| `make audit` | `audit-api` (`uv audit`, OSV, runtime and dev) and `audit-web` (`pnpm audit`: runtime at any severity, dev tooling at high and above). Needs network. |
+| `make client` / `make client-check` | Regenerate / verify the TypeScript client from `apps/api/openapi.json`. |
+| `make dev-web` / `make build-web` / `make start-web` | Run the web app with hot reload / build it / serve the build (`WEB_PORT`, `API_INTERNAL_URL`). |
+| `make e2e-web` | Build, then run Playwright (desktop and mobile, axe) against a stub API. |
 | `make secrets-scan` | Scan the full git history for secrets with gitleaks (`GITLEAKS=/path/to/gitleaks` if not on `PATH`). |
 | `make dev-api` | Run the API on the host with auto-reload. |
 | `make dev` | Build and start the Compose stack and wait until it is healthy. |
@@ -150,11 +187,14 @@ only reads the process environment.
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make seed-demo` | Placeholder: there is no demo data until Stages 02 and 03. |
 
-The web app and Celery are added by later Stage 01 tasks (01.4 and 01.5).
+Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
+`format`, `test`, `audit`) run both halves, so they need Python/uv **and** Node 26/pnpm;
+use the `-api` targets for an API-only environment. The web container (01.4b) and Celery
+(01.5) are added by later Stage 01 tasks.
 
 ## Continuous integration
 
-The `API CI` workflow ([.github/workflows/api-ci.yml](.github/workflows/api-ci.yml),
+The `CI` workflow ([.github/workflows/api-ci.yml](.github/workflows/api-ci.yml),
 [ADR-014](docs/adr/ADR-014-ci-pipeline-github-actions.md)) runs on every pull request to
 `staging` or `production`, on every push to those branches and on manual dispatch. There
 are no path filters. Superseded runs of the same pull request are cancelled; push runs are
@@ -162,29 +202,34 @@ not. The workflow only has `contents: read` and uses no secrets.
 
 | Job | Steps (reproduce locally with) |
 |---|---|
-| `quality` | `make lock-check`, `make setup`, `make lint`, `make openapi-check`, `make audit` |
-| `unit` | `make setup`, `make test` |
-| `integration` | PostgreSQL 17 service (UTF-8); version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
+| `quality` | `make lock-check`, `make setup-api`, `make lint-api`, `make openapi-check`, `make audit-api` |
+| `unit` | `make setup-api`, `make test-api` |
+| `integration` | PostgreSQL 17 service (UTF-8); `make setup-api`; version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
-| `ci-ok` | Fails unless all five jobs succeeded. This is the single check to require in branch protection. |
+| `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
+| `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
+| `ci-ok` | Fails unless all seven jobs succeeded. This is the single check to require in branch protection. |
 
 To reproduce the integration job, point `TEST_DATABASE_URL` and `DATABASE_URL` at an empty
 UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets above.
-`make audit` queries `api.osv.dev`; if OSV is unreachable or down, the target (and the CI
+`make audit-api` queries `api.osv.dev`; if OSV is unreachable or down, the target (and the CI
 `quality` job) fails rather than passing silently, so re-run it once the service is back.
 
 Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes weekly updates
 (Monday 06:00 America/Sao_Paulo, 7-day cooldown) for uv in `apps/api` (minor and patch
 grouped, `build:` commits), the Dockerfile base images (Python stays on 3.13.x) and the
-Compose service images (no major PostgreSQL/Redis upgrades; `build:` commits) and GitHub Actions (grouped, `ci:` commits), targeting `staging`, the
+Compose service images (no major PostgreSQL/Redis upgrades; `build:` commits), the npm
+workspace (minor and patch grouped; no TypeScript, ESLint or `@types/node` majors;
+`build:` commits) and GitHub Actions (grouped, `ci:` commits), targeting `staging`, the
 default branch. Dependabot pull requests are never
 auto-merged.
 
 ## Tests
 
 ```bash
-make test                                   # no PostgreSQL required
+make test-api                               # API only; no PostgreSQL required
+make test-web                               # web only; needs Node 26 and pnpm
 export TEST_DATABASE_URL=postgresql+psycopg://futverso:change-me@localhost:5432/futverso_test
 make test-integration                       # fails if TEST_DATABASE_URL is missing
 make test-all                               # coverage report, --cov-fail-under=85
@@ -205,6 +250,8 @@ the API changes; `make openapi-check` verifies it is in sync. See
 
 ```text
 apps/api/                     FastAPI service (src/futverso), Alembic migrations, tests, Dockerfile
+apps/web/                     Next.js web app (App Router), unit and Playwright tests
+packages/api-client/          TypeScript client generated from apps/api/openapi.json
 infra/postgres/initdb/        PostgreSQL init scripts for the Compose stack
 compose.yaml                  Docker Compose local stack
 docs/                         Product and stage specifications (Portuguese)
@@ -222,3 +269,5 @@ Makefile                      Developer commands
 - [Architecture decision records](docs/adr/README.md)
 - [Development progress](docs/development-progress.md)
 - [API service README](apps/api/README.md)
+- [Web app README](apps/web/README.md)
+- [API client README](packages/api-client/README.md)

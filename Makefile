@@ -1,6 +1,8 @@
 # Futverso developer commands.
-# Host targets run inside apps/api through `uv run`; a root .env file, when present, is
-# passed to uv with --env-file and is never required.
+# API host targets (*-api, test-*, migrate*, openapi*, dev-api) run inside apps/api through
+# `uv run`; a root .env file, when present, is passed to uv with --env-file and is never
+# required. Web targets (*-web, client*) run the pnpm workspace (apps/web, packages/*).
+# setup, lint, format, test and audit aggregate the API and web variants.
 # Docker targets (dev, down, build, logs, ps, dev-migrate, clean-volumes) drive compose.yaml;
 # Compose reads the same .env for variable interpolation only.
 
@@ -16,32 +18,67 @@ GITLEAKS ?= gitleaks
 GIT_COMMIT_SHA ?= $(shell git rev-parse HEAD 2>/dev/null)
 COMPOSE := GIT_COMMIT_SHA=$(GIT_COMMIT_SHA) docker compose
 SERVICE ?=
+PNPM ?= pnpm
+WEB_PORT ?= 3000
+# Server-only address of the API used by the web app's same-origin /api proxy.
+API_INTERNAL_URL ?= http://127.0.0.1:8000
+export NEXT_TELEMETRY_DISABLED := 1
+REQUIRE_PNPM = @command -v $(PNPM) >/dev/null 2>&1 || { \
+	echo "error: pnpm not found on PATH (Node 26 LTS + pnpm 12.30.1, see README)." >&2; \
+	exit 127; }
 
-.PHONY: help setup lock-check lint format test test-integration test-all migrate migrate-check \
-	openapi openapi-check audit secrets-scan dev-api dev down build logs ps dev-migrate \
-	clean-volumes seed-demo
+.PHONY: help setup setup-api setup-web lock-check lint lint-api lint-web format format-api \
+	format-web test test-api test-web test-integration test-all migrate migrate-check openapi \
+	openapi-check client client-check audit audit-api audit-web secrets-scan dev-api dev-web \
+	build-web start-web e2e-web dev down build logs ps dev-migrate clean-volumes seed-demo
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-setup: ## Install the locked Python environment (uv sync --locked)
+setup: setup-api setup-web ## Install the locked API (uv) and web (pnpm) environments
+
+setup-api: ## Install the locked Python environment (uv sync --locked)
 	cd $(API_DIR) && uv sync --locked
+
+setup-web: ## Install the locked Node workspace (pnpm install --frozen-lockfile)
+	$(REQUIRE_PNPM)
+	$(PNPM) install --frozen-lockfile
 
 lock-check: ## Fail if apps/api/uv.lock is out of sync with pyproject.toml (uv lock --check)
 	cd $(API_DIR) && uv lock --check
 
-lint: ## Ruff lint, Ruff format check and Pyright
+lint: lint-api lint-web ## Lint, format-check and type-check the API and the web workspace
+
+lint-api: ## Ruff lint, Ruff format check and Pyright
 	cd $(API_DIR) && $(UV_RUN) ruff check .
 	cd $(API_DIR) && $(UV_RUN) ruff format --check .
 	cd $(API_DIR) && $(UV_RUN) pyright
 
-format: ## Apply Ruff fixes and formatting
+lint-web: ## ESLint, Prettier check and TypeScript type check (web and api-client)
+	$(REQUIRE_PNPM)
+	$(PNPM) lint
+	$(PNPM) format:check
+	$(PNPM) typecheck
+
+format: format-api format-web ## Apply formatting to the API and the web workspace
+
+format-api: ## Apply Ruff fixes and formatting
 	cd $(API_DIR) && $(UV_RUN) ruff check --fix .
 	cd $(API_DIR) && $(UV_RUN) ruff format .
 
-test: ## Unit and API tests (no database required)
+format-web: ## Apply Prettier formatting to the web workspace
+	$(REQUIRE_PNPM)
+	$(PNPM) format
+
+test: test-api test-web ## API unit tests and web unit tests (no database required)
+
+test-api: ## API unit and API tests (no database required)
 	cd $(API_DIR) && $(UV_RUN) pytest -m "not integration"
+
+test-web: ## Vitest unit tests (api-client, and web with a coverage threshold)
+	$(REQUIRE_PNPM)
+	$(PNPM) test
 
 test-integration: ## Integration tests against PostgreSQL (requires TEST_DATABASE_URL)
 	cd $(API_DIR) && FUTVERSO_REQUIRE_DB="$${FUTVERSO_REQUIRE_DB:-1}" $(UV_RUN) pytest -m integration
@@ -61,12 +98,31 @@ openapi: ## Export apps/api/openapi.json
 openapi-check: ## Fail if apps/api/openapi.json is out of date
 	cd $(API_DIR) && $(UV_RUN) python -m futverso.cli.openapi export --check
 
+client: ## Regenerate packages/api-client/src/schema.gen.ts from apps/api/openapi.json
+	$(REQUIRE_PNPM)
+	$(PNPM) --filter @futverso/api-client generate
+
+client-check: ## Fail if the generated TypeScript client is out of date with openapi.json
+	$(REQUIRE_PNPM)
+	$(PNPM) --filter @futverso/api-client check
+
 # Dependency vulnerability audit of uv.lock (runtime and dev groups) against the OSV
 # database (api.osv.dev). Needs network access; a lookup failure fails the target.
 # `uv audit` is a preview command in uv 0.11; --preview-features acknowledges that.
 # Ignored advisories: none. Add `--ignore <ID>` here only with the ID and a justification.
-audit: ## Audit locked dependencies for known vulnerabilities (uv audit, OSV)
+audit: audit-api audit-web ## Audit the API and web dependencies for known vulnerabilities
+
+audit-api: ## Audit locked dependencies for known vulnerabilities (uv audit, OSV)
 	cd $(API_DIR) && uv audit --locked --preview-features audit-command
+
+# Web dependency audit against the npm registry advisories. Runtime dependencies fail on
+# any severity (same policy as the API); dev tooling fails on high and critical.
+# Ignored advisories: none. Add them under auditConfig in pnpm-workspace.yaml only with the
+# GHSA ID and a justification.
+audit-web: ## Audit the pnpm lockfile (runtime: any severity; dev tooling: high and above)
+	$(REQUIRE_PNPM)
+	$(PNPM) audit --prod
+	$(PNPM) audit --dev --audit-level high
 
 secrets-scan: ## Scan the full git history for secrets (gitleaks, must be on PATH)
 	@command -v $(GITLEAKS) >/dev/null 2>&1 || { \
@@ -77,6 +133,22 @@ secrets-scan: ## Scan the full git history for secrets (gitleaks, must be on PAT
 
 dev-api: ## Run the API with auto-reload on http://127.0.0.1:8000
 	cd $(API_DIR) && $(UV_RUN) uvicorn futverso.main:create_app --factory --reload --no-access-log
+
+dev-web: ## Run the web app with hot reload on http://localhost:3000 (WEB_PORT, API_INTERNAL_URL)
+	$(REQUIRE_PNPM)
+	API_INTERNAL_URL=$(API_INTERNAL_URL) $(PNPM) --filter @futverso/web exec next dev --port $(WEB_PORT)
+
+build-web: ## Production build of the web app (next build)
+	$(REQUIRE_PNPM)
+	$(PNPM) --filter @futverso/web build
+
+start-web: ## Serve the production build on http://localhost:3000 (WEB_PORT; run build-web first)
+	$(REQUIRE_PNPM)
+	API_INTERNAL_URL=$(API_INTERNAL_URL) $(PNPM) --filter @futverso/web exec next start --port $(WEB_PORT)
+
+e2e-web: build-web ## Playwright end-to-end tests against the production build and a stub API
+	$(REQUIRE_PNPM)
+	$(PNPM) --filter @futverso/web e2e
 
 dev: ## Build and start the Docker Compose stack (postgres, redis, migrate, api) and wait for health
 	$(COMPOSE) up --detach --build --wait --wait-timeout 120

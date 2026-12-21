@@ -12,3 +12,11 @@ htmlcov/
 
 # Node
 node_modules/
+
+# Web (Next.js, Vitest, Playwright)
+.next/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts

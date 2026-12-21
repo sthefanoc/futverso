@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-21 (task 01.3).
+Last updated: 2026-12-21 (task 01.4a).
 
 ## Status legend
 
@@ -37,8 +37,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 |---|---|---|---|---|
 | 01.1 | Backend API foundation (`apps/api`): settings, logging, request IDs, Problem Details, async DB session, health/version, async Alembic baseline, OpenAPI export, Makefile, ADR-001/002/003/011/013 | — | Merged (2026-12-21, merge commit `081f845`) | [#3](https://github.com/sthefanoc/futverso/pull/3) |
 | 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | Merged (2026-12-21, merge commit `ce5203e`; CI verified by [run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
-| 01.3 | API Dockerfile, Docker Compose (api, postgres 17, redis 8, one-shot migration), Makefile `dev`/`down`/`build`/`logs`/`ps`/`dev-migrate`/`clean-volumes`/`seed-demo`, CI `container` job, ADR-015 | 01.1 | In Review | [#5](https://github.com/sthefanoc/futverso/pull/5) |
-| 01.4 | Next.js web app and generated TypeScript client in `packages/api-client`, ADR-004 | 01.1, 01.3 | Planned | — |
+| 01.3 | API Dockerfile, Docker Compose (api, postgres 17, redis 8, one-shot migration), Makefile `dev`/`down`/`build`/`logs`/`ps`/`dev-migrate`/`clean-volumes`/`seed-demo`, CI `container` job, ADR-015 | 01.1 | Merged (2026-12-21, merge commit `6c7fd9e`; CI [run 50706248421](https://github.com/sthefanoc/futverso/actions/runs/50706248421)) | [#5](https://github.com/sthefanoc/futverso/pull/5) |
+| 01.4a | pnpm workspace (Node 26, pnpm 12.30.1), generated TypeScript client in `packages/api-client`, Next.js web app in `apps/web` with an API status page and a same-origin API proxy, Vitest and Playwright/axe tests, `-web` Make targets, CI `web` and `web-e2e` jobs, Dependabot npm, ADR-004 | 01.1, 01.3 | In Review | [#7](https://github.com/sthefanoc/futverso/pull/7) |
+| 01.4b | Web container image and `web` service in Compose, compose-level web smoke check | 01.4a | Planned | — |
 | 01.5 | Celery worker/beat profile, compose smoke test, ADR-005, Stage 01 closure | 01.3 | Planned | — |
 
 ## Pull request log
@@ -49,7 +50,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#2](https://github.com/sthefanoc/futverso/pull/2) | `staging` → `production` | `production` | Open |
 | [#3](https://github.com/sthefanoc/futverso/pull/3) | Feat add fastapi api foundation | `staging` | Merged |
 | [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | Merged |
-| [#5](https://github.com/sthefanoc/futverso/pull/5) | Feat add docker compose local stack | `staging` | In Review |
+| [#5](https://github.com/sthefanoc/futverso/pull/5) | Feat add docker compose local stack | `staging` | Merged |
+| [#6](https://github.com/sthefanoc/futverso/pull/6) | Build: bump astral-sh/uv from 0.11.32 to 0.14.0 in /apps/api (Dependabot) | `staging` | Open |
+| [#7](https://github.com/sthefanoc/futverso/pull/7) | Feat add nextjs web foundation | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -151,6 +154,48 @@ API image (both pass; the image is now built once, by the `api` service).
 | Demo seed | `make seed-demo` | Prints the placeholder message |
 | GitHub Actions | [run 50705470778](https://github.com/sthefanoc/futverso/actions/runs/50705470778) on PR #5 (`67b68db`, after the independent-review fixes) | All six jobs success: `quality`, `unit`, `integration` (PostgreSQL 17.12, 113 passed, 97.40%), `secrets`, `container` (`uid=10001, size=206 MB`), `ci-ok` |
 
+## Validation results (task 01.4a)
+
+Run locally on 2026-12-21 with Node 26.15.1, pnpm 12.30.1 and Chromium from the sandbox
+(`PW_CHROMIUM_EXECUTABLE`; Playwright 1.66.0).
+
+| Check | Command | Result |
+|---|---|---|
+| Install | `make setup-web` | Pass (frozen lockfile; no dependency build scripts pending) |
+| Client drift | `make client-check` | Pass (up to date) |
+| Lint, format, types | `make lint-web` | Pass (ESLint 0 errors / 0 warnings, Prettier clean, `tsc` clean in both packages) |
+| Unit tests | `make test-web` | api-client 11 passed; web 67 passed (4 files) |
+| Coverage (web, `lib/` + `features/`) | `make test-web` | 100% lines, 98.33% branches (threshold 80%) |
+| Build | `make build-web` | Pass (Next.js 16.5.1, Turbopack): `○ /`, `○ /_not-found`, `ƒ /api/[...path]` |
+| End-to-end | `make e2e-web` (no retries) | 18 passed (9 tests × desktop and mobile) in 6.4 s; axe: 0 violations |
+| Audit | `make audit-web` | No known vulnerabilities (runtime and dev) |
+| Workflow lint / security | actionlint with shellcheck; zizmor 1.33.1 `--offline` (regular and pedantic) | 0 findings (1 existing inline ignore) |
+| Dependabot schema | `check-jsonschema --builtin-schema vendor.dependabot` 0.40.0 | Pass |
+| API regression | `make setup-api lint-api test-api openapi-check` | Pass: Pyright 0 errors, 103 passed / 10 deselected, OpenAPI up to date |
+
+Manual check against the real stack (`make dev` with the sandbox-only override from 01.3,
+then `make build-web start-web`):
+
+| Check | Result |
+|---|---|
+| `GET /` | 200, `<html lang="pt-BR"`, status "API disponível" |
+| `GET /api/health/ready` | 200 `{"status":"ready"}` with `x-request-id` and `cache-control: no-store` |
+| `GET /api/v1/version` | 200, `commit` equal to the branch HEAD |
+| `docker compose stop postgres` | `/api/health/ready` 503 `not_ready`; UI "API no ar, mas o banco de dados não respondeu"; after `start` and "Tentar novamente": "API disponível" |
+| `docker compose stop api` | `/api/health/ready` 502 `UPSTREAM_UNAVAILABLE` Problem Details; UI "Não foi possível contatar a API" with the reference code; after `start` and retry: "API disponível" |
+| `curl -I /` | CSP, `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy`; no `X-Powered-By` |
+| `POST /api/health/ready` | 405 `METHOD_NOT_ALLOWED` Problem Details |
+| `GET /api/v1/%2e%2e/x` | 404 `NOT_FOUND` Problem Details |
+| Rewrites experiment | A temporary `rewrites()` built with `API_INTERNAL_URL=…:8000` and started with `…:18099` still proxied to `:8000`; `routes-manifest.json` contained the build-time address. Not committed; motivates the Route Handler. |
+
+GitHub Actions: [run 50806624397](https://github.com/sthefanoc/futverso/actions/runs/50806624397)
+on PR #7 (`9733962`, after the independent-review fixes): all eight jobs succeeded:
+`quality` 17 s, `unit` 16 s, `integration` 40 s, `secrets` 5 s, `container` 20 s, `web`
+41 s, `web-e2e` 55 s, `ci-ok` 3 s. Annotations: Node 26.13.1, pnpm 12.30.1, Next.js 16.5.1,
+TypeScript 5.9.3; web unit tests 11 + 67 passed, 100% lines; Playwright 18 passed with no
+retries. Earlier green run before those fixes:
+[50804811753](https://github.com/sthefanoc/futverso/actions/runs/50804811753) (`c33d0c2`).
+
 ## Pending decisions
 
 Copied from [00-architecture.md §9](00-architecture.md): name/domain/brand; repository and
@@ -179,9 +224,28 @@ and economy (Stage 10).
 | hadolint image in CI | `HADOLINT_IMAGE` in `.github/workflows/api-ci.yml` is pinned by tag and digest inside an environment variable, which Dependabot does not update. Bump it manually. |
 | Dependabot major/minor ignores | Dependabot ignores PostgreSQL/Redis majors and Python base minors/majors (data-volume and `requires-python` safety). Those upgrades are manual (PostgreSQL: dump/restore, see README and ADR-015). |
 | hatchling | Pinned to `hatchling==1.33.0` in 01.3. uv does not lock build requirements and Dependabot may not bump them, so update it manually. |
+| Web CSP | `script-src 'unsafe-inline'` (Next.js inline bootstrap). A nonce-based CSP needs dynamic rendering of every page. |
+| TypeScript 6/7 | Blocked by the TypeScript ESLint peer range of `eslint-config-next`; stays on 5.9.3 (Dependabot ignores the major). |
+| ESLint 10 | Blocked by plugins in `eslint-config-next`; ESLint 9 is marked deprecated upstream (Dependabot ignores the major). |
+| Node patch drift | `.nvmrc` pins only `26`; local 26.15.1, CI resolved 26.13.1 (`actions/setup-node`). |
+| `minimumReleaseAge` | The 7-day cooldown also delays security fixes; use `minimumReleaseAgeExclude` explicitly when needed. |
+| Corepack | Not bundled with Node 26; pnpm is installed with npm (`npm install -g pnpm@12.30.1`). |
+| Workflow file name | The workflow is named "CI" but the file is still `api-ci.yml`. |
+| `make test-all` | Still API-only (with coverage); web tests run in `make test` / `make test-web`. |
+| shadcn/ui and ECharts | In ADR-004 but not added until a screen needs them (Stage 05). |
+| Playwright browsers in CI | `web-e2e` downloads Chromium on every run (no cache). |
+| `server-only` | Not used; server modules are imported only by the Route Handler. |
+| `API_INTERNAL_URL` and `.env` | Make does not read it from `.env`; pass it as a Make variable. |
+| Web in Compose | Task 01.4b. |
+| Proxy and client IP | The web proxy does not forward `x-forwarded-for`; the API sees the web server as the client. Decide on trusted proxies before any per-client logic in the API (PR #7 review item 2). |
+| Proxy body cap | Resolved in PR #7: bodies are buffered under the 5 s deadline with a 1 MiB cap (over the cap: 502). Raise the cap or stream deliberately when large responses exist. |
+| Framework-level errors on `/api` | An invalid percent-encoding (e.g. `/api/v1/%E0%A4%A`) or `TRACE` gets a plain-text 500 from Next.js before the Route Handler runs, not Problem Details. Nothing reaches the API. |
+| Dependabot and pnpm 12 | Dependabot's npm support may lag pnpm 12 lockfiles. Check the logs of the first Monday run. |
+| Dependabot and the release cooldown | A Dependabot lockfile refresh can pull a transitive dependency younger than `minimumReleaseAge`. pnpm then rejects it and the PR goes red (fails safe); wait for the cooldown or add an explicit exclusion. |
 | HTTP client in lifespan | 01-setup step 2 mentions an HTTP client in the lifespan; none is created until a feature needs one. |
 
 ## Next recommended task
 
-Task 01.4: Next.js web app and the generated TypeScript client in `packages/api-client`
-(from `apps/api/openapi.json`), added to Compose and CI, ADR-004.
+Task 01.4b: web container image (non-root, standalone output) and the `web` service in
+`compose.yaml`, with `API_INTERNAL_URL` pointing at the `api` service, and a Compose smoke
+check in CI.
