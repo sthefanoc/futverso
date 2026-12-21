@@ -11,8 +11,8 @@ built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQ
 Next.js frontend, with Celery arriving in a later Stage 01 task.
 
 > Status: Stage 01 (project foundation) is in progress. The backend API (`apps/api`), its
-> CI, a Docker Compose local stack and the web app foundation (`apps/web`, which shows
-> the API status) exist so far. The web app is not in Compose yet (task 01.4b). See
+> CI, a Docker Compose local stack and the web app (`apps/web`, which shows the API
+> status) exist so far; `make dev` starts the API and the web app together. See
 > [development progress](docs/development-progress.md).
 
 ## Prerequisites
@@ -34,7 +34,9 @@ Next.js frontend, with Celery arriving in a later Stage 01 task.
 
 ```bash
 cp .env.example .env        # placeholders work as is
-make dev                    # build the API image, start postgres 17, redis 8, migrate, api
+make dev                    # build the images, start postgres 17, redis 8, migrate, api, web
+# browse http://localhost:3000 for the web app (it shows the API status)
+curl -i http://127.0.0.1:3000/api/health/ready  # the same probe, through the web proxy
 curl -i http://127.0.0.1:8000/health/ready
 curl -i http://127.0.0.1:8000/api/v1/version   # "commit" is the HEAD the image was built from
 make logs SERVICE=api       # JSON logs
@@ -42,8 +44,10 @@ make down                   # stop; data volumes are kept
 ```
 
 `make dev` waits until every service is healthy and the one-shot `migrate` container has
-applied `alembic upgrade head`. Ports are published on `127.0.0.1` only: API 8000,
-PostgreSQL 5432 and Redis 6379 (override with `API_PORT`, `POSTGRES_PORT`, `REDIS_PORT`).
+applied `alembic upgrade head`. Ports are published on `127.0.0.1` only: web 3000, API
+8000, PostgreSQL 5432 and Redis 6379 (override with `WEB_PORT`, `API_PORT`,
+`POSTGRES_PORT`, `REDIS_PORT`). The web container reaches the API at `http://api:8000`
+over the Compose network and starts only once the API is healthy.
 Redis is not used by the API yet. Compose reads `.env` for interpolation only; the
 containers build their own database URL with the host `postgres`.
 
@@ -88,8 +92,13 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 
 ### Troubleshooting
 
-- **Port already in use:** set `POSTGRES_PORT`, `REDIS_PORT` or `API_PORT` in `.env` and
-  update the host URLs (`DATABASE_URL`, `TEST_DATABASE_URL`) to the new PostgreSQL port.
+- **Port already in use:** set `WEB_PORT`, `POSTGRES_PORT`, `REDIS_PORT` or `API_PORT` in
+  `.env` and update the host URLs (`DATABASE_URL`, `TEST_DATABASE_URL`) to the new
+  PostgreSQL port.
+- **`make dev-web` fails with port 3000 in use:** the web container already serves it.
+  Run `docker compose stop web`, or `make dev-web WEB_PORT=3001`.
+- **The web page says "Não foi possível contatar a API" in Compose:** the API container is
+  down or restarting; `make ps` and `make logs SERVICE=api`.
 - **`database "futverso_test" does not exist`:** the init script only runs on an empty
   volume. Run `docker compose exec postgres createdb -U futverso -E UTF8 futverso_test`.
 - **`make dev` fails on `migrate`:** read `make logs SERVICE=migrate`. A volume created with
@@ -98,14 +107,16 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **`/health/ready` returns 503:** PostgreSQL is down or unreachable; liveness stays 200.
   `make ps` shows the service health.
 - **Building behind a TLS-intercepting proxy:** see
-  [apps/api/README.md](apps/api/README.md#container-image) (optional `build_ca` secret).
+  [apps/api/README.md](apps/api/README.md#container-image) and
+  [apps/web/README.md](apps/web/README.md#container-image) (optional `build_ca` secret).
 - **The reported commit is stale:** the image records `HEAD` at build time, not uncommitted
   changes; outside a git checkout it reports `unknown`.
 
 ## Web app
 
-The web app (`apps/web`, Next.js) runs on the host and talks to the API through its own
-`/api/*` proxy, so start the API first (`make dev` or `make dev-api`).
+`make dev` already runs the web app in a container. For hot reload, run it on the host
+instead (stop the container first, or use another port). It talks to the API through its
+own `/api/*` proxy, so start the API first (`make dev` or `make dev-api`).
 
 ```bash
 make setup-web              # pnpm install --frozen-lockfile
@@ -180,8 +191,8 @@ only reads the process environment.
 | `make dev-api` | Run the API on the host with auto-reload. |
 | `make dev` | Build and start the Compose stack and wait until it is healthy. |
 | `make down` | Stop the Compose stack, keeping the data volumes. |
-| `make build` | Build the API image (`futverso-api:local`). |
-| `make logs` | Follow Compose logs (`SERVICE=api` to filter). |
+| `make build` | Build the API and web images (`futverso-api:local`, `futverso-web:local`). |
+| `make logs` | Follow Compose logs (`SERVICE=api` or `SERVICE=web` to filter). |
 | `make ps` | Show the Compose services. |
 | `make dev-migrate` | Build the API image and re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
@@ -189,8 +200,8 @@ only reads the process environment.
 
 Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
 `format`, `test`, `audit`) run both halves, so they need Python/uv **and** Node 26/pnpm;
-use the `-api` targets for an API-only environment. The web container (01.4b) and Celery
-(01.5) are added by later Stage 01 tasks.
+use the `-api` targets for an API-only environment. Celery (01.5) is added by a later
+Stage 01 task.
 
 ## Continuous integration
 
@@ -207,9 +218,10 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `integration` | PostgreSQL 17 service (UTF-8); `make setup-api`; version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
+| `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
-| `ci-ok` | Fails unless all seven jobs succeeded. This is the single check to require in branch protection. |
+| `ci-ok` | Fails unless all eight jobs succeeded. This is the single check to require in branch protection. |
 
 To reproduce the integration job, point `TEST_DATABASE_URL` and `DATABASE_URL` at an empty
 UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets above.
@@ -218,7 +230,8 @@ UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets ab
 
 Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes weekly updates
 (Monday 06:00 America/Sao_Paulo, 7-day cooldown) for uv in `apps/api` (minor and patch
-grouped, `build:` commits), the Dockerfile base images (Python stays on 3.13.x) and the
+grouped, `build:` commits), the Dockerfile base images (Python stays on 3.13.x, Node on
+its LTS major) and the
 Compose service images (no major PostgreSQL/Redis upgrades; `build:` commits), the npm
 workspace (minor and patch grouped; no TypeScript, ESLint or `@types/node` majors;
 `build:` commits) and GitHub Actions (grouped, `ci:` commits), targeting `staging`, the
@@ -250,7 +263,7 @@ the API changes; `make openapi-check` verifies it is in sync. See
 
 ```text
 apps/api/                     FastAPI service (src/futverso), Alembic migrations, tests, Dockerfile
-apps/web/                     Next.js web app (App Router), unit and Playwright tests
+apps/web/                     Next.js web app (App Router), unit and Playwright tests, Dockerfile
 packages/api-client/          TypeScript client generated from apps/api/openapi.json
 infra/postgres/initdb/        PostgreSQL init scripts for the Compose stack
 compose.yaml                  Docker Compose local stack

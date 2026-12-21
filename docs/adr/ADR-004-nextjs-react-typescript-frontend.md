@@ -53,6 +53,14 @@ Task 01.4 was split by the orchestrator (owner may override):
   with `eslint-config-next`; Prettier; Vitest + Testing Library (coverage threshold 80% for
   lines and branches on `lib/` and `features/`); Playwright + axe against the production
   build and a stub API, with no retries (a flaky test fails the run).
+- **Build output (task 01.4b):** `output: 'standalone'` with `outputFileTracingRoot` at
+  the repository root, so the traced server includes the workspace package and the hoisted
+  pnpm store. The container runs `node apps/web/server.js` (ADR-015). On the host,
+  `make start-web` and the Playwright `webServer` keep `next start` on the same build:
+  verified to serve `/`, `/_next/static/*` and the `/api` proxy correctly, with only the
+  warning `"next start" does not work with "output: standalone" configuration`. Switching
+  the host to the standalone server would need `.next/static` copied next to it on every
+  build, for no gain in local development or tests.
 - **Deferred:** ECharts and shadcn/ui are part of the decision in 00 §2 but are introduced
   with the first screen that needs them (Stage 05), not as unused dependencies now.
 
@@ -101,6 +109,9 @@ Runtime and tool versions are in [ADR-011](ADR-011-reproducible-builds-and-runti
   excludes 6 and 7. ESLint stays on 9 (marked deprecated upstream) because the plugins in
   `eslint-config-next` do not support ESLint 10 yet. Dependabot ignores those majors.
 - Playwright downloads Chromium in CI on every `web-e2e` run (no cache).
+- The host (`next start`) and the image (`node server.js`) run different entrypoints of
+  the same `next build`. Playwright tests the host one; the image is smoke-tested in the
+  CI `web-container` job and in `make dev`.
 - `server-only` is not used: server modules are only imported by the Route Handler, and
   the proxy code is unit tested in Node.
 

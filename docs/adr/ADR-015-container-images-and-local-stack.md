@@ -28,7 +28,7 @@ a sound basis for later deployments.
   (python, uv, `postgres:17.12-trixie`, `redis:8.12.2`). Dependabot's `docker` and
   `docker-compose` ecosystems propose updates. CI keeps `postgres:17` floating on purpose
   (ADR-014); Compose pins it.
-- **Image build:** only the `api` service declares `build`; `migrate` reuses
+- **Image build:** the `api` and `web` services declare `build`; `migrate` reuses
   `futverso-api:local` with `pull_policy: never`.
 - **Migrations:** run by a one-shot `migrate` service from the same image
   (`alembic upgrade head`); the API waits for it to complete successfully. The API never
@@ -39,19 +39,35 @@ a sound basis for later deployments.
 - **Redis:** Redis 8 (8.12.2) is included now, healthchecked but unused by the API until
   task 01.5. The owner confirmed Redis 8 over Valkey (Redis 8 is available under AGPLv3 in
   addition to RSALv2/SSPL).
+- **Web image (task 01.4b):** `apps/web/Dockerfile`, built from the repository root
+  (the app needs the workspace package `@futverso/api-client` and the root
+  `pnpm-lock.yaml`) with a per-Dockerfile allowlist `apps/web/Dockerfile.dockerignore`.
+  Stages: `deps` (pnpm 12.30.1, `pnpm install --frozen-lockfile --filter @futverso/web...`
+  with a BuildKit cache for the store), `build` (`next build` with `output: 'standalone'`),
+  `runtime` (`node:26.15.1-trixie-slim` by digest, `.next/standalone` plus `.next/static`,
+  `node apps/web/server.js`). Same user policy as the API (`10001:10001`); the healthcheck
+  calls `/` with Node's built-in `fetch`. `API_INTERNAL_URL` is a runtime variable read per
+  request (Compose: `http://api:8000`), never a build argument, so one image serves any
+  environment. The `web` service waits for the API to be healthy and publishes
+  `127.0.0.1:${WEB_PORT:-3000}`. `GIT_COMMIT_SHA` only sets the OCI revision label.
 - **Tests:** run on the host against the Compose PostgreSQL on a loopback port, as CI does
   with its service container. The runtime image has no dev dependencies by design, and
   pytest-socket keeps allowing loopback hosts only.
 - **CI:** the `container` job lints the Dockerfile (hadolint), validates `compose.yaml` and
-  builds the image with non-root, import, migrations and commit checks. The full
-  `docker compose up` smoke test belongs to task 01.5.
+  builds the image with non-root, import, migrations and commit checks. The
+  `web-container` job lints and builds the web image and smoke-tests it alone (healthy,
+  `/` in pt-BR, the `/api` proxy answers 502 Problem Details with the API unreachable).
+  The full `docker compose up` smoke test belongs to task 01.5.
 
 ## Consequences
 
 - Images are reproducible from the lockfile and digests; base-image updates are explicit
   Dependabot PRs.
 - The image is 206 MB as reported by the CI runner (mostly the Debian slim base); acceptable
-  for now, revisit with a distroless or smaller base if deployment size matters.
+  for now, revisit with a distroless or smaller base if deployment size matters. The web
+  image is 408 MB locally (`docker image ls`), of which the Node base is 358 MB; the
+  application adds about 37 MB (`/app`), including a 19 MB `sharp`/libvips binary that
+  Next.js traces but this app does not use (no `next/image` optimisation yet).
 - The local PostgreSQL role is the image superuser. Staging and production need separate,
   least-privilege application and migration roles (`MIGRATION_DATABASE_URL`).
 - Redis has no password and is reachable on loopback only, acceptable for local

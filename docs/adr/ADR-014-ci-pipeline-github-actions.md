@@ -76,6 +76,16 @@ history). API jobs now call the `-api` Make targets. Two jobs are added and requ
 Dependabot gains an `npm` entry for the root workspace (weekly, 7-day cooldown, minor and
 patch grouped, `build:` commits; TypeScript, ESLint and `@types/node` majors ignored).
 
+## Update (2026-12-21, task 01.4b)
+
+A `web-container` job is added and required by `ci-ok` (eight jobs). It lints
+`apps/web/Dockerfile` with the same pinned hadolint image, builds the web image from the
+repository root, fails if it runs as root, reports its size, and smoke-tests the container
+alone: healthy within 60 s, `/` contains `lang="pt-BR"`, and `/api/health/ready` answers
+`502 application/problem+json` because `API_INTERNAL_URL` points at a closed port. The
+container is always removed. Dependabot gains a `docker` entry for `/apps/web` (Node base
+minor and patch, majors ignored; ADR-011).
+
 ## References
 
 - [docs/00-architecture.md §5, §7](../00-architecture.md)
