@@ -1,0 +1,266 @@
+# API continuous integration. Every job runs the same Makefile targets developers run
+# locally; inline shell is limited to infrastructure glue (PostgreSQL probe, gitleaks
+# download, result annotations and the ci-ok aggregator). See ADR-014.
+name: API CI
+
+on:
+  pull_request:
+    branches: [staging, production]
+  push:
+    branches: [staging, production]
+  workflow_dispatch:
+
+# Least privilege: read the repository, nothing else. No job requests secrets.
+permissions:
+  contents: read
+
+# Cancel superseded runs of the same pull request; never cancel push runs on
+# staging/production.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Every uv command must use apps/api/uv.lock as is and never re-lock.
+  UV_LOCKED: "1"
+  UV_VERSION: "0.11.32"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Lockfile in sync
+        run: make lock-check
+
+      - name: Install locked environment
+        run: make setup
+
+      - name: Report Python and uv versions
+        run: |
+          cd apps/api
+          echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
+
+      - name: Lint, format check and types
+        run: make lint
+
+      - name: OpenAPI contract in sync
+        run: make openapi-check
+
+      - name: Dependency vulnerability audit
+        run: make audit
+
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Install locked environment
+        run: make setup
+
+      - name: Report Python and uv versions
+        run: |
+          cd apps/api
+          echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
+
+      - name: Unit and API tests
+        run: |
+          rc=0
+          make test 2>&1 | tee "$RUNNER_TEMP/unit.log" || rc=$?
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/unit.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          echo "::notice title=Unit tests::${summary:-no pytest summary found}"
+          exit "$rc"
+
+  integration:
+    name: integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Floating major tag on purpose: CI follows the latest PostgreSQL 17 minor release
+        # (security fixes) and the probe step records the exact version. Trade-off in
+        # ADR-011/ADR-014.
+        image: postgres:17 # zizmor: ignore[unpinned-images]
+        env:
+          POSTGRES_USER: futverso
+          # Non-secret placeholder for an ephemeral, job-scoped container that is only
+          # reachable from this runner. It protects nothing and is not a credential.
+          POSTGRES_PASSWORD: futverso-ci
+          POSTGRES_DB: futverso_test
+          POSTGRES_INITDB_ARGS: --encoding=UTF8
+        options: >-
+          --health-cmd "pg_isready -U futverso -d futverso_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      # Loopback host: pytest-socket only allows 127.0.0.1, ::1 and localhost.
+      TEST_DATABASE_URL: postgresql+psycopg://futverso:futverso-ci@127.0.0.1:5432/futverso_test
+      DATABASE_URL: postgresql+psycopg://futverso:futverso-ci@127.0.0.1:5432/futverso_test
+      FUTVERSO_REQUIRE_DB: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Probe PostgreSQL version and encoding
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          if ! probe="$(docker exec "$PG_CONTAINER" psql -U futverso -d futverso_test -v ON_ERROR_STOP=1 -tA -F '|' \
+            -c "select version(), current_setting('server_encoding'), current_setting('server_version_num')")"; then
+            echo "::error title=PostgreSQL::could not query the postgres service container"
+            exit 1
+          fi
+          IFS='|' read -r pg_version pg_encoding pg_version_num <<< "$probe"
+          echo "::notice title=PostgreSQL::${pg_version} (server_version_num=${pg_version_num}, encoding=${pg_encoding})"
+          {
+            echo "### PostgreSQL service"
+            echo ""
+            echo "| version() | server_version_num | server_encoding |"
+            echo "|---|---|---|"
+            echo "| ${pg_version} | ${pg_version_num} | ${pg_encoding} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$pg_encoding" != "UTF8" ]]; then
+            echo "::error title=PostgreSQL::server_encoding is '${pg_encoding}', expected UTF8"
+            exit 1
+          fi
+          if ! [[ "$pg_version_num" =~ ^[0-9]+$ ]] || (( pg_version_num < 170000 )); then
+            echo "::error title=PostgreSQL::server_version_num is '${pg_version_num}', expected >= 170000"
+            exit 1
+          fi
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Install locked environment
+        run: make setup
+
+      - name: Report Python and uv versions
+        run: |
+          cd apps/api
+          echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
+
+      - name: Migrate an empty database to head
+        run: make migrate
+
+      - name: Models match the migrated schema
+        run: make migrate-check
+
+      - name: Integration tests
+        run: |
+          rc=0
+          make test-integration 2>&1 | tee "$RUNNER_TEMP/integration.log" || rc=$?
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/integration.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          echo "::notice title=Integration tests::${summary:-no pytest summary found}"
+          if (( rc != 0 )); then exit "$rc"; fi
+          if [[ "$summary" != *passed* || "$summary" == *skipped* ]]; then
+            echo "::error title=Integration tests::expected passing tests and 0 skipped"
+            exit 1
+          fi
+
+      - name: All tests with coverage
+        run: |
+          rc=0
+          make test-all 2>&1 | tee "$RUNNER_TEMP/all.log" || rc=$?
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/all.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          coverage="$(grep -Eo 'Total coverage: [0-9.]+%' "$RUNNER_TEMP/all.log" | tail -n 1 || true)"
+          echo "::notice title=All tests::${summary:-no pytest summary found}; ${coverage:-no coverage total found}"
+          if (( rc != 0 )); then exit "$rc"; fi
+          if [[ "$summary" != *passed* || "$summary" == *skipped* ]]; then
+            echo "::error title=All tests::expected passing tests and 0 skipped"
+            exit 1
+          fi
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # gitleaks (MIT) release binary. The checksum is copied from the release's
+      # gitleaks_<version>_checksums.txt and verified before the binary is used.
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$dir"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $dir/$archive" | sha256sum --check --strict
+          tar -xzf "$dir/$archive" -C "$dir" gitleaks
+          echo "GITLEAKS=$dir/gitleaks" >> "$GITHUB_ENV"
+          "$dir/gitleaks" version
+
+      - name: Scan full history for secrets
+        run: make secrets-scan GITLEAKS="$GITLEAKS"
+
+  ci-ok:
+    name: ci-ok
+    needs: [quality, unit, integration, secrets]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to succeed
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          UNIT: ${{ needs.unit.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          SECRETS: ${{ needs.secrets.result }}
+        run: |
+          status=0
+          for job in QUALITY UNIT INTEGRATION SECRETS; do
+            result="${!job}"
+            echo "${job,,}: ${result}"
+            if [[ "$result" != "success" ]]; then
+              echo "::error title=ci-ok::job ${job,,} finished with '${result}'"
+              status=1
+            fi
+          done
+          exit "$status"

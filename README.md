@@ -52,17 +52,49 @@ only reads the process environment.
 |---|---|
 | `make help` | List targets. |
 | `make setup` | Install the locked environment (`uv sync --locked`). |
+| `make lock-check` | Fail if `apps/api/uv.lock` is out of sync with `pyproject.toml` (`uv lock --check`). |
 | `make lint` | `ruff check`, `ruff format --check`, `pyright` (strict for `src/`). |
 | `make format` | Apply Ruff fixes and formatting. |
 | `make test` | Unit and API tests. No database needed. |
 | `make test-integration` | Tests against a real PostgreSQL (`TEST_DATABASE_URL` required). |
 | `make test-all` | Every test with coverage; fails under 85%. |
 | `make migrate` | `alembic upgrade head`. |
+| `make migrate-check` | `alembic check`: fail if the models and the migrated schema drift. |
 | `make openapi` | Regenerate `apps/api/openapi.json`. |
 | `make openapi-check` | Fail if `apps/api/openapi.json` is out of date. |
+| `make audit` | Audit locked dependencies (runtime and dev) for known vulnerabilities (`uv audit`, OSV). Needs network. |
+| `make secrets-scan` | Scan the full git history for secrets with gitleaks (`GITLEAKS=/path/to/gitleaks` if not on `PATH`). |
 | `make dev-api` | Run the API with auto-reload. |
 
-Docker Compose, the web app, CI and Celery are added by later Stage 01 tasks (01.2–01.5).
+Docker Compose, the web app and Celery are added by later Stage 01 tasks (01.3–01.5).
+
+## Continuous integration
+
+The `API CI` workflow ([.github/workflows/api-ci.yml](.github/workflows/api-ci.yml),
+[ADR-014](docs/adr/ADR-014-ci-pipeline-github-actions.md)) runs on every pull request to
+`staging` or `production`, on every push to those branches and on manual dispatch. There
+are no path filters. Superseded runs of the same pull request are cancelled; push runs are
+not. The workflow only has `contents: read` and uses no secrets.
+
+| Job | Steps (reproduce locally with) |
+|---|---|
+| `quality` | `make lock-check`, `make setup`, `make lint`, `make openapi-check`, `make audit` |
+| `unit` | `make setup`, `make test` |
+| `integration` | PostgreSQL 17 service (UTF-8); version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
+| `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
+| `ci-ok` | Fails unless all four jobs succeeded. This is the single check to require in branch protection. |
+
+To reproduce the integration job, point `TEST_DATABASE_URL` and `DATABASE_URL` at an empty
+UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets above.
+`make audit` queries `api.osv.dev`; if OSV is unreachable or down, the target (and the CI
+`quality` job) fails rather than passing silently, so re-run it once the service is back.
+
+Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes weekly updates
+(Monday 06:00 America/Sao_Paulo, 7-day cooldown) for uv in `apps/api` (minor and patch
+grouped, `build:` commits) and for GitHub Actions (grouped, `ci:` commits), targeting
+`staging`. GitHub reads `dependabot.yml` from the default branch, which is `staging`, so
+updates start once this file is merged there. Dependabot pull requests are never
+auto-merged.
 
 ## Tests
 
