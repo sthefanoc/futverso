@@ -327,8 +327,10 @@ jobs:
         run: |
           rc=0
           make test-web 2>&1 | tee "$RUNNER_TEMP/web-unit.log" || rc=$?
-          summary="$(grep -E '^ +Tests +[0-9]' "$RUNNER_TEMP/web-unit.log" | xargs || true)"
-          lines="$(grep -E '^Lines +:' "$RUNNER_TEMP/web-unit.log" | xargs || true)"
+          # Vitest colors its output on Actions; strip ANSI codes before matching.
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/web-unit.log" > "$RUNNER_TEMP/web-unit.txt"
+          summary="$(grep -E '^ +Tests +[0-9]' "$RUNNER_TEMP/web-unit.txt" | paste -sd ',' - | xargs || true)"
+          lines="$(grep -E '^Lines +:' "$RUNNER_TEMP/web-unit.txt" | xargs || true)"
           echo "::notice title=Web unit tests::${summary:-no vitest summary found}; ${lines}"
           exit "$rc"
 
