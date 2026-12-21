@@ -35,7 +35,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 
 | Task | Scope | Depends on | Status | PR |
 |---|---|---|---|---|
-| 01.1 | Backend API foundation (`apps/api`): settings, logging, request IDs, Problem Details, async DB session, health/version, async Alembic baseline, OpenAPI export, Makefile, ADR-001/002/003/011/013 | — | In Review | (added once opened) |
+| 01.1 | Backend API foundation (`apps/api`): settings, logging, request IDs, Problem Details, async DB session, health/version, async Alembic baseline, OpenAPI export, Makefile, ADR-001/002/003/011/013 | — | In Review | [#3](https://github.com/sthefanoc/futverso/pull/3) |
 | 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check) and Dependabot | 01.1 | Planned | — |
 | 01.3 | Dockerfile, Docker Compose (api, postgres, redis, one-shot migration), Makefile `dev`/`down` | 01.1 | Planned | — |
 | 01.4 | Next.js web app and generated TypeScript client in `packages/api-client`, ADR-004 | 01.1, 01.3 | Planned | — |
@@ -47,7 +47,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 |---|---|---|---|
 | [#1](https://github.com/sthefanoc/futverso/pull/1) | Project specifications (docs) | `staging` | Merged |
 | [#2](https://github.com/sthefanoc/futverso/pull/2) | `staging` → `production` | `production` | Open |
-| (pending) | Feat add fastapi api foundation | `staging` | In Review |
+| [#3](https://github.com/sthefanoc/futverso/pull/3) | Feat add fastapi api foundation | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -63,7 +63,7 @@ Run locally on 2026-12-20 with Python 3.13.18, uv 0.11.32 and PostgreSQL 16.15.
 | All tests + coverage | `make test-all` | 106 passed, 98.13% coverage |
 | OpenAPI sync | `make openapi-check` | Pass |
 | Migrations | `make migrate` on an empty database | Pass (baseline applied) |
-| Manual smoke | `make dev-api` + curl | Pass (output in the PR description) |
+| Manual smoke | `make dev-api` + curl | Pass (output in PR #3) |
 
 ## Pending decisions
 
