@@ -10,13 +10,6 @@
 
 name: futverso
 
-x-api-image: &api-image
-  image: futverso-api:local
-  build:
-    context: apps/api
-    args:
-      GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
-
 x-database-url: &database-url "postgresql+psycopg://${POSTGRES_USER:-futverso}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-futverso}"
 
 services:
@@ -62,7 +55,9 @@ services:
 
   migrate:
     # One-shot: applies migrations with the API image, then exits. The API waits for it.
-    <<: *api-image
+    # Reuses the image built by the `api` service (built once; never pulled).
+    image: futverso-api:local
+    pull_policy: never
     command: ["alembic", "upgrade", "head"]
     environment:
       DATABASE_URL: *database-url
@@ -73,7 +68,11 @@ services:
     restart: "no"
 
   api:
-    <<: *api-image
+    image: futverso-api:local
+    build:
+      context: apps/api
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
     environment:
       APP_ENV: ${APP_ENV:-local}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

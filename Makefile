@@ -93,7 +93,8 @@ logs: ## Follow Compose logs (all services, or SERVICE=api|migrate|postgres|redi
 ps: ## Show the status of the Compose services
 	$(COMPOSE) ps --all
 
-dev-migrate: ## Re-run the one-shot migration container against the Compose database
+dev-migrate: ## Build the API image and re-run the one-shot migration against the Compose database
+	$(COMPOSE) build api
 	$(COMPOSE) run --rm migrate
 
 clean-volumes: ## DESTRUCTIVE: delete the Compose data volumes (requires CONFIRM=yes)
