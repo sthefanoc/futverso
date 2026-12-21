@@ -112,6 +112,7 @@ messages or logged tracebacks) and disposed on shutdown. The schema is never cre
 
 ```bash
 make migrate                                           # alembic upgrade head
+make migrate-check                                     # alembic check (CI runs it after migrate)
 cd apps/api
 uv run alembic revision --autogenerate -m "add clubs"  # needs a migrated database
 # Review the generated file in migrations/versions/ before committing it.

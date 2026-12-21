@@ -1,0 +1,65 @@
+# ADR-014: API CI pipeline on GitHub Actions
+
+- Status: Accepted
+- Date: 2026-12-21
+
+## Context
+
+Stage 01 asks for CI that checks lockfile sync, lint and types, unit tests, PostgreSQL
+integration tests, migrations from zero to head and the OpenAPI export (01-setup step 6),
+plus a secrets scan and a dependency audit (00 §7), all without paid services. The
+repository is private on a personal Free account, so Actions minutes are metered and
+branch protection/rulesets are not available.
+
+## Decision
+
+- **One workflow, `.github/workflows/api-ci.yml` (`API CI`)**, triggered by
+  `pull_request` and `push` on `staging` and `production`, and by `workflow_dispatch`.
+  No `pull_request_target` or `workflow_run`.
+- **Always run, no path filters.** A path-filtered required check never reports on PRs
+  that do not touch the filtered paths, which blocks or silently skips them. Running
+  everything on every PR costs minutes but keeps the result unambiguous.
+- **Jobs call Makefile targets** (`lock-check`, `setup`, `lint`, `openapi-check`, `audit`,
+  `test`, `migrate`, `migrate-check`, `test-integration`, `test-all`, `secrets-scan`), so
+  every job can be reproduced locally. Inline shell is limited to infrastructure glue.
+- **Aggregator job `ci-ok`** (`needs` all jobs, `if: always()`, fails unless every result is
+  `success`) gives one stable check name to require once branch protection is available.
+- **Integration on a `postgres:17` service container** reached over `127.0.0.1` (pytest-socket
+  only allows loopback). A probe step records `version()`, `server_version_num` and
+  `server_encoding` and fails unless the server is 17+ and UTF-8. The floating major tag is
+  deliberate: CI follows 17.x minor (security) releases and the probe records the exact
+  version of every run.
+- **Supply chain:** every `uses:` is pinned to a full commit SHA with a version comment;
+  only `actions/checkout` and `astral-sh/setup-uv` are used; uv is pinned (`0.11.32`);
+  `UV_LOCKED=1`; top-level `permissions: contents: read`; `persist-credentials: false`;
+  no secrets. Concurrency cancels superseded PR runs only.
+- **Secrets scan: gitleaks release binary**, downloaded from GitHub releases and verified
+  against a SHA-256 committed in the workflow, run as `gitleaks git` over the full history
+  with `--redact`. Not `gitleaks-action`, which requires a `GITLEAKS_LICENSE` key for
+  organization-owned repositories and adds another third-party action; the MIT-licensed
+  binary needs neither.
+- **Dependency audit: `uv audit`** against OSV, auditing `uv.lock` including the dev group.
+  Chosen over `pip-audit` because it reads `uv.lock` directly (no export step) and ships with
+  the pinned uv. It is a preview command in uv 0.11 (acknowledged with
+  `--preview-features audit-command`); because uv is pinned, behavior only changes with an
+  explicit uv upgrade. A lookup failure (OSV outage) fails the job.
+- **No CodeQL or hosted coverage services** (not free for private repositories / not needed).
+- **Dependabot** (`.github/dependabot.yml`) for `uv` (`/apps/api`) and `github-actions`
+  (`/`), weekly, grouped, targeting `staging`, with a 7-day cooldown. Never auto-merged.
+
+## Consequences
+
+- Every PR spends minutes on all jobs, even docs-only PRs.
+- The PostgreSQL minor version can change between runs; the probe makes that visible.
+- `uv audit` output or flags may change when uv is upgraded; re-check the `audit` target
+  then. Network access to `api.osv.dev` is required.
+- Dependabot only acts once `dependabot.yml` is on the default branch.
+- `ci-ok` cannot be enforced until branch protection is available (paid plan or public
+  repository).
+
+## References
+
+- [docs/00-architecture.md §5, §7](../00-architecture.md)
+- [docs/01-setup.md](../01-setup.md), implementation step 6
+- [ADR-011](ADR-011-reproducible-builds-and-runtime-versions.md),
+  [ADR-013](ADR-013-openapi-contract-artifact.md)
