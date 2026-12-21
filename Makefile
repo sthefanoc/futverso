@@ -147,6 +147,7 @@ start-web: ## Serve the production build on http://localhost:3000 (WEB_PORT; run
 	API_INTERNAL_URL=$(API_INTERNAL_URL) $(PNPM) --filter @futverso/web exec next start --port $(WEB_PORT)
 
 e2e-web: build-web ## Playwright end-to-end tests against the production build and a stub API
+	$(REQUIRE_PNPM)
 	$(PNPM) --filter @futverso/web e2e
 
 dev: ## Build and start the Docker Compose stack (postgres, redis, migrate, api) and wait for health
