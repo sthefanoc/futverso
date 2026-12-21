@@ -192,10 +192,11 @@ That logger is now explicitly silenced.
         )
 ```
 
-The engine also passes libpq `connect_timeout` (the readiness timeout rounded up). Only the
+The engine also passes libpq `connect_timeout` (the readiness timeout rounded up, with the 2-second minimum libpq enforces). Only the
 exception class name is logged; `str(exc)` from a driver error can contain host names or
 more. A test starts a TCP server that accepts connections and never answers; readiness
-returns `503` between 0.4 and 1.5 seconds with a 0.5-second timeout.
+returns `503` in under 2 seconds (asserted lower bound 0.4 s) with a 0.5-second timeout, and
+no pooled connection is left checked out.
 
 ### Async Alembic
 
@@ -236,15 +237,15 @@ PostgreSQL 16.15).
 
 ```text
 $ make test
-======================= 97 passed, 9 deselected in 1.40s =======================
+======================= 99 passed, 9 deselected in 1.41s =======================
 
 $ FUTVERSO_REQUIRE_DB=1 make test-integration
-======================= 9 passed, 97 deselected in 0.78s =======================
+======================= 9 passed, 99 deselected in 0.82s =======================
 
 $ make test-all
-TOTAL                               464      5     70      5    98%
+TOTAL                               466      5     70      5    98%
 Required test coverage of 85% reached. Total coverage: 98.13%
-============================= 106 passed in 2.34s ==============================
+============================= 108 passed in 2.48s ==============================
 ```
 
 `pytest-socket` blocks every non-loopback connection during tests. It worked with psycopg's

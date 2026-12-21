@@ -1,7 +1,7 @@
 """Fixtures for tests that need a real PostgreSQL server.
 
 Set ``TEST_DATABASE_URL`` (for example
-``postgresql+psycopg://futverso:futverso-test@127.0.0.1:55432/futverso_test``). Without it
+``postgresql+psycopg://futverso:change-me@localhost:5432/futverso_test``). Without it
 these tests are skipped, unless ``FUTVERSO_REQUIRE_DB=1`` is set, in which case they fail.
 """
 

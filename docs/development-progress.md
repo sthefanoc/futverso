@@ -58,9 +58,9 @@ Run locally on 2026-12-20 with Python 3.13.18, uv 0.11.32 and PostgreSQL 16.15.
 | Lockfile | `cd apps/api && uv lock --check` | Pass |
 | Install | `make setup` | Pass |
 | Lint and types | `make lint` | Pass (Ruff clean, Pyright 0 errors) |
-| Unit + API tests | `make test` | 97 passed, 9 deselected |
+| Unit + API tests | `make test` | 99 passed, 9 deselected |
 | Integration tests | `FUTVERSO_REQUIRE_DB=1 make test-integration` | 9 passed |
-| All tests + coverage | `make test-all` | 106 passed, 98.13% coverage |
+| All tests + coverage | `make test-all` | 108 passed, 98.13% coverage |
 | OpenAPI sync | `make openapi-check` | Pass |
 | Migrations | `make migrate` on an empty database | Pass (baseline applied) |
 | Manual smoke | `make dev-api` + curl | Pass (output in PR #3) |

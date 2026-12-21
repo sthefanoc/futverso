@@ -191,12 +191,18 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     assert isinstance(exc, StarletteHTTPException)  # noqa: S101 - registered for this type
     phrase = _reason_phrase(exc.status_code)
     code, default_detail = _DEFAULT_HTTP_DETAILS.get(exc.status_code, ("HTTP_ERROR", f"{phrase}."))
-    detail = exc.detail if exc.detail and exc.detail != phrase else default_detail
+    # Only a non-empty, custom string is exposed; structured details are never rendered.
+    raw_detail = cast(object, exc.detail)  # FastAPI allows any JSON-able detail
+    detail = (
+        raw_detail
+        if isinstance(raw_detail, str) and raw_detail and raw_detail != phrase
+        else default_detail
+    )
     return problem_response(
         request,
         status=exc.status_code,
         code=code,
-        detail=str(detail),
+        detail=detail,
         headers=exc.headers,
     )
 

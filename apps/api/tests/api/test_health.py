@@ -127,6 +127,8 @@ async def test_readiness_times_out_on_hanging_server(make_settings: SettingsFact
             started = time.perf_counter()
             response = await client.get("/health/ready")
             elapsed = time.perf_counter() - started
+            engine: AsyncEngine = app.state.engine
+            assert engine.pool.checkedout() == 0  # pyright: ignore[reportAttributeAccessIssue]
     finally:
         for writer in connections:
             writer.close()
@@ -134,5 +136,5 @@ async def test_readiness_times_out_on_hanging_server(make_settings: SettingsFact
         await server.wait_closed()
     assert response.status_code == 503
     assert response.json() == {"status": "not_ready"}
-    assert 0.4 < elapsed < 1.5
+    assert 0.4 < elapsed < 2.0
     assert connections, "the probe should have reached the fake server"

@@ -96,3 +96,21 @@ def test_move_problem_schemas() -> None:
     responses = result["paths"]["/a"]["get"]["responses"]
     assert responses["422"]["content"] == {"application/problem+json": ref}
     assert responses["200"]["content"] == {"application/json": {"schema": {}}}
+
+
+def test_connect_timeout_floor() -> None:
+    from pydantic import SecretStr
+
+    from futverso.core.config import Settings
+    from futverso.core.db import connect_timeout_seconds
+
+    def timeout(value: float) -> int:
+        settings = Settings(
+            DATABASE_URL=SecretStr("postgresql://u:p@h/d"), READINESS_TIMEOUT_SECONDS=value
+        )
+        return connect_timeout_seconds(settings)
+
+    assert timeout(0.5) == 2
+    assert timeout(2.0) == 2
+    assert timeout(2.1) == 3
+    assert timeout(10) == 10

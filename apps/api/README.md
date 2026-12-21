@@ -41,7 +41,7 @@ Makefile passes `../../.env` to `uv run --env-file` when that file exists.
 | `ALLOWED_ORIGINS` | empty | no | Comma-separated explicit origins. `*` is rejected. Empty disables CORS. |
 | `WEB_BASE_URL` | `http://localhost:3000` | no | Public web URL (used by later tasks). |
 | `API_DOCS_ENABLED` | derived | no | Defaults to `true` for `local`/`test`, `false` for `staging`/`production`. |
-| `READINESS_TIMEOUT_SECONDS` | `2.0` | no | Greater than 0, at most 10. Also sets libpq `connect_timeout` (rounded up). |
+| `READINESS_TIMEOUT_SECONDS` | `2.0` | no | Greater than 0, at most 10. Also sets libpq `connect_timeout` (rounded up, minimum 2 s as enforced by libpq). |
 | `GIT_COMMIT_SHA` | unset | no | Reported by `/api/v1/version` if it matches `^[0-9a-f]{7,40}$`, else `unknown`. |
 | `TEST_DATABASE_URL` | unset | yes | Integration tests only. |
 | `FUTVERSO_REQUIRE_DB` | unset | no | `1` makes integration tests fail instead of skip without `TEST_DATABASE_URL`. |

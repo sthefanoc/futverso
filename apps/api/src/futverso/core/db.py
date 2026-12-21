@@ -31,9 +31,17 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+# libpq (and psycopg's async connect) treat any connect_timeout below 2 seconds as 2.
+_MIN_CONNECT_TIMEOUT_SECONDS = 2
+
+
 def connect_timeout_seconds(settings: Settings) -> int:
-    """libpq ``connect_timeout`` (whole seconds, at least 1) derived from readiness timeout."""
-    return max(1, math.ceil(settings.READINESS_TIMEOUT_SECONDS))
+    """libpq ``connect_timeout``: the readiness timeout rounded up, at least 2 seconds.
+
+    The readiness probe is additionally bounded by ``asyncio.timeout``, so a short
+    ``READINESS_TIMEOUT_SECONDS`` still caps probe latency below this value.
+    """
+    return max(_MIN_CONNECT_TIMEOUT_SECONDS, math.ceil(settings.READINESS_TIMEOUT_SECONDS))
 
 
 def create_engine_from_settings(settings: Settings) -> AsyncEngine:

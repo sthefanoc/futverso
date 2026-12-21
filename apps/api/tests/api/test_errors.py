@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import ClassVar
 
 import pytest
-from fastapi import APIRouter, FastAPI, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 
 from futverso.core.errors import AppError
 from futverso.core.logging import configure_logging
@@ -170,3 +170,28 @@ async def test_request_id_generated_when_missing(make_settings: SettingsFactory)
         first = await client.get("/health/live")
         second = await client.get("/health/live")
     assert first.headers["x-request-id"] != second.headers["x-request-id"]
+
+
+async def test_http_exception_details(make_settings: SettingsFactory) -> None:
+    app = create_app(make_settings(), configure_logs=False)
+    router = APIRouter(prefix="/_test")
+
+    @router.get("/custom")
+    async def custom() -> None:  # pyright: ignore[reportUnusedFunction]
+        raise HTTPException(status_code=404, detail="Club not found.")
+
+    @router.get("/structured")
+    async def structured() -> None:  # pyright: ignore[reportUnusedFunction]
+        raise HTTPException(status_code=409, detail={"internal": "state"})
+
+    app.include_router(router)
+    async with running_client(app) as client:
+        custom_response = await client.get("/_test/custom")
+        structured_response = await client.get("/_test/structured")
+    assert custom_response.json()["detail"] == "Club not found."
+    assert custom_response.json()["code"] == "NOT_FOUND"
+    body = structured_response.json()
+    assert structured_response.status_code == 409
+    assert body["code"] == "HTTP_ERROR"
+    assert body["detail"] == "Conflict."
+    assert "internal" not in structured_response.text
