@@ -240,9 +240,54 @@ jobs:
       - name: Scan full history for secrets
         run: make secrets-scan GITLEAKS="$GITLEAKS"
 
+  container:
+    # Lints the Dockerfile, validates compose.yaml and builds the API image. The full
+    # `docker compose up` smoke test belongs to task 01.5 (see ADR-015).
+    name: container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HADOLINT_IMAGE: hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
+      IMAGE: futverso-api:ci
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint Dockerfile (hadolint)
+        run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold warning - < apps/api/Dockerfile
+
+      - name: Validate compose.yaml (no .env)
+        run: docker compose config --quiet
+
+      - name: Build API image
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: docker build --build-arg "GIT_COMMIT_SHA=$GIT_COMMIT_SHA" -t "$IMAGE" apps/api
+
+      - name: Check image
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          uid="$(docker run --rm "$IMAGE" id -u)"
+          if [[ "$uid" == "0" ]]; then
+            echo "::error title=container::image runs as root"
+            exit 1
+          fi
+          docker run --rm "$IMAGE" python -c "import futverso; print(futverso.__version__)"
+          docker run --rm "$IMAGE" alembic heads
+          baked="$(docker run --rm "$IMAGE" printenv GIT_COMMIT_SHA)"
+          if [[ "$baked" != "$GIT_COMMIT_SHA" ]]; then
+            echo "::error title=container::GIT_COMMIT_SHA not baked into the image"
+            exit 1
+          fi
+          size="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
+          echo "::notice title=Image::uid=${uid}, size=$((size / 1000000)) MB"
+
   ci-ok:
     name: ci-ok
-    needs: [quality, unit, integration, secrets]
+    needs: [quality, unit, integration, secrets, container]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -253,9 +298,10 @@ jobs:
           UNIT: ${{ needs.unit.result }}
           INTEGRATION: ${{ needs.integration.result }}
           SECRETS: ${{ needs.secrets.result }}
+          CONTAINER: ${{ needs.container.result }}
         run: |
           status=0
-          for job in QUALITY UNIT INTEGRATION SECRETS; do
+          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER; do
             result="${!job}"
             echo "${job,,}: ${result}"
             if [[ "$result" != "success" ]]; then

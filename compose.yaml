@@ -1,0 +1,96 @@
+# Futverso local development stack (not a production deployment).
+#
+#   make dev    # build and start postgres, redis, the one-shot migration and the API
+#   make down   # stop the stack, keeping the data volumes
+#
+# Values come from the root .env through Compose interpolation only (never `env_file`):
+# the host-oriented URLs in .env (localhost) must not reach the containers. Every variable
+# has a default, so the stack also starts without a .env file. Ports are published on
+# 127.0.0.1 only. The web app joins this file in task 01.4; Celery workers in task 01.5.
+
+name: futverso
+
+x-database-url: &database-url "postgresql+psycopg://${POSTGRES_USER:-futverso}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-futverso}"
+
+services:
+  postgres:
+    image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-futverso}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-futverso}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # TCP on purpose: during first-time initialization the entrypoint runs a temporary
+      # server that listens only on the Unix socket, which would report ready too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  redis:
+    # Not used by the API yet (Celery/cache arrive in task 01.5).
+    image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+      start_interval: 1s
+    restart: unless-stopped
+
+  migrate:
+    # One-shot: applies migrations with the API image, then exits. The API waits for it.
+    # Reuses the image built by the `api` service (built once; never pulled).
+    image: futverso-api:local
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: *database-url
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: futverso-api:local
+    build:
+      context: apps/api
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: *database-url
+      REDIS_URL: redis://redis:6379/0
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3000}
+      READINESS_TIMEOUT_SECONDS: ${READINESS_TIMEOUT_SECONDS:-2.0}
+      # GIT_COMMIT_SHA is baked into the image at build time; do not set it here.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:

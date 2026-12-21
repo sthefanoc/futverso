@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-21 (task 01.2).
+Last updated: 2026-12-21 (task 01.3).
 
 ## Status legend
 
@@ -36,8 +36,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | Task | Scope | Depends on | Status | PR |
 |---|---|---|---|---|
 | 01.1 | Backend API foundation (`apps/api`): settings, logging, request IDs, Problem Details, async DB session, health/version, async Alembic baseline, OpenAPI export, Makefile, ADR-001/002/003/011/013 | — | Merged (2026-12-21, merge commit `081f845`) | [#3](https://github.com/sthefanoc/futverso/pull/3) |
-| 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | In Review (CI runs blocked by account billing) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
-| 01.3 | Dockerfile, Docker Compose (api, postgres, redis, one-shot migration), Makefile `dev`/`down` | 01.1 | Planned | — |
+| 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | Merged (2026-12-21, merge commit `ce5203e`; CI verified by [run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
+| 01.3 | API Dockerfile, Docker Compose (api, postgres 17, redis 8, one-shot migration), Makefile `dev`/`down`/`build`/`logs`/`ps`/`dev-migrate`/`clean-volumes`/`seed-demo`, CI `container` job, ADR-015 | 01.1 | In Review | [#5](https://github.com/sthefanoc/futverso/pull/5) |
 | 01.4 | Next.js web app and generated TypeScript client in `packages/api-client`, ADR-004 | 01.1, 01.3 | Planned | — |
 | 01.5 | Celery worker/beat profile, compose smoke test, ADR-005, Stage 01 closure | 01.3 | Planned | — |
 
@@ -48,7 +48,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#1](https://github.com/sthefanoc/futverso/pull/1) | Project specifications (docs) | `staging` | Merged |
 | [#2](https://github.com/sthefanoc/futverso/pull/2) | `staging` → `production` | `production` | Open |
 | [#3](https://github.com/sthefanoc/futverso/pull/3) | Feat add fastapi api foundation | `staging` | Merged |
-| [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | In Review |
+| [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | Merged |
+| [#5](https://github.com/sthefanoc/futverso/pull/5) | Feat add docker compose local stack | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -97,12 +98,58 @@ UTF-8 PostgreSQL 16.15 cluster on `127.0.0.1` (no PostgreSQL 17 or Docker in the
 
 | Run | Head | Result |
 |---|---|---|
-| [50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716) (attempts 1 and 2) | `5b22dd5` | Not started. Every job failed after about 2 s with no steps: "The job was not started because recent account payments have failed or your spending limit needs to be increased." `ci-ok` also failed (no false green). |
-| [50701169805](https://github.com/sthefanoc/futverso/actions/runs/50701169805) | `a11946d` | Not started (same billing annotation). |
-| [50701279389](https://github.com/sthefanoc/futverso/actions/runs/50701279389) | `87ea10b` | Not started (same billing annotation). |
+| [50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716) (attempts 1 and 2), [50701169805](https://github.com/sthefanoc/futverso/actions/runs/50701169805), [50701279389](https://github.com/sthefanoc/futverso/actions/runs/50701279389), [50701448454](https://github.com/sthefanoc/futverso/actions/runs/50701448454) | PR #4 heads | Not started while the repository was private: "recent account payments have failed or your spending limit needs to be increased". `ci-ok` failed too (no false green). History only. |
+| [50702770823](https://github.com/sthefanoc/futverso/actions/runs/50702770823) | `ce5203e` (push to `staging`) | Not started (same billing block, before the repository became public). |
+| [50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575) | `ce5203e` (`workflow_dispatch` on `staging`) | **Success** after the repository became public: `quality` 17 s, `unit` 20 s, `integration` 36 s, `secrets` 10 s, `ci-ok` 3 s. |
 
-PostgreSQL 17 version, CI Python patch version and CI test counts are pending a run that
-starts; they will be recorded here and in ADR-011.
+Results of run 50702958575 (from the job annotations):
+
+| Item | Value |
+|---|---|
+| PostgreSQL | 17.12 (Debian 17.12-1.pgdg13+1), `server_version_num=170012`, encoding `UTF8` |
+| Python / uv | 3.13.14 / 0.11.32 (`ubuntu-24.04`) |
+| Unit + API tests | 101 passed, 10 deselected |
+| Integration tests | 10 passed, 0 skipped |
+| All tests + coverage | 111 passed, 97.35% coverage |
+| Dependency audit, secrets scan, lint, OpenAPI check | Pass |
+
+## Validation results (task 01.3)
+
+Run locally on 2026-12-21 with Docker Engine 29.9.3, Docker Compose v5.7.1, Python 3.13.18
+and uv 0.11.32. The sandbox cannot download blobs from `ghcr.io` and intercepts TLS, so the
+local image builds used a sandbox-only Compose override (not committed) that substituted an
+equivalent uv 0.11.32 binary for the `ghcr.io/astral-sh/uv` stage and passed the proxy CA
+as the `build_ca` secret. The GitHub `container` job builds the committed Dockerfile as is.
+The rows below were run on the branch before commit `ef2348e` and the independent-review
+fixes; after those, `make dev` and `make dev-migrate` were re-run from a state without the
+API image (both pass; the image is now built once, by the `api` service).
+
+| Check | Command | Result |
+|---|---|---|
+| Lockfile / install | `make lock-check`, `make setup` | Pass |
+| Lint and types | `make lint` | Pass (Ruff clean, Pyright 0 errors) |
+| Unit + API tests | `make test` | 103 passed, 10 deselected (2 new exporter tests) |
+| OpenAPI sync | `make openapi-check` | Pass (byte-identical) |
+| Secrets scan | `make secrets-scan` (gitleaks 8.30.1) | No leaks |
+| Dependency audit | `make audit` | Not runnable here (`api.osv.dev` blocked by the sandbox proxy); covered by CI |
+| Dockerfile lint | hadolint v2.14.0 (`--failure-threshold warning`) | 0 findings |
+| Workflow lint / security | actionlint 1.7.12 with shellcheck 0.11.0; zizmor 1.33.1 `--offline` (regular and pedantic) | 0 findings (1 existing inline ignore) |
+| Dependabot schema | `check-jsonschema --builtin-schema vendor.dependabot` 0.40.0 | Pass (`docker` and `docker-compose` accepted) |
+| Compose config | `docker compose config --quiet`, with and without `.env` | Pass |
+| Stack start | `cp .env.example .env && make dev` (no project image, warm build cache) | Exit 0 in 15 s; api, postgres, redis healthy; migrate exited 0 |
+| Endpoints | curl `/health/live`, `/health/ready`, `/api/v1/version` | 200 ok, 200 ready, `commit` equal to `git rev-parse HEAD` |
+| Migrations | `select version_num from alembic_version` | `068eed79570d` (baseline, head) |
+| PostgreSQL | `select version(), current_setting('server_encoding')` | PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1), UTF8 |
+| Persistence | sentinel row, `make down`, `make dev` | Row still present (table dropped afterwards) |
+| Readiness without DB | `docker compose stop postgres` | `/health/ready` 503 `not_ready` in 0.015 s; `/health/live` 200; back to 200 after `start` |
+| Non-root | `docker compose exec api id` | `uid=10001(futverso) gid=10001(futverso)` |
+| Image | `docker image ls`, `docker history --no-trunc` | 298 MB in the local containerd store (206 MB on the CI runner); no password, proxy, secret or certificate strings in the history |
+| Exporter in image | `python -m futverso.cli.openapi export` | Exit 2: "pass --output (not running from a source checkout)" |
+| Host tests on Compose PostgreSQL 17 | `make migrate-check`; `FUTVERSO_REQUIRE_DB=1 make test-integration`; `FUTVERSO_REQUIRE_DB=1 make test-all` | No new upgrade operations; 10 passed, 0 skipped; 113 passed, 97.40% coverage |
+| Migration failure | `migrate` with a wrong password | Exit 1, `password authentication failed`; password not in the output |
+| Destructive target guard | `make clean-volumes` without `CONFIRM=yes` | Refused, exit 1 |
+| Demo seed | `make seed-demo` | Prints the placeholder message |
+| GitHub Actions | [run 50705470778](https://github.com/sthefanoc/futverso/actions/runs/50705470778) on PR #5 (`67b68db`, after the independent-review fixes) | All six jobs success: `quality`, `unit`, `integration` (PostgreSQL 17.12, 113 passed, 97.40%), `secrets`, `container` (`uid=10001, size=206 MB`), `ci-ok` |
 
 ## Pending decisions
 
@@ -115,22 +162,26 @@ and economy (Stage 10).
 
 | Item | Notes |
 |---|---|
-| PostgreSQL 16 vs 17 | Locally validated on PostgreSQL 16.15 only. The CI integration job (01.2) runs on `postgres:17` and fails unless the server is 17+ and UTF-8, but no run has started yet (account billing). Compose verification is pending in 01.3. |
-| Actions billing and minutes | The repository is private on a Free personal account (2,000 included minutes per month). CI runs are currently refused by GitHub because of a failed payment or spending limit; the owner must fix this in Billing & plans. Each run uses five jobs; billed minutes are rounded up per job. The owner approved making the repository public once the secrets scan is clean (it is: no leaks over the full history); standard GitHub-hosted runners are free for public repositories, so this item becomes moot then. |
-| Dependabot activation | The default branch is now `staging`, so Dependabot starts once PR #4 merges there. Its first PRs will also exercise the CI without secrets. |
-| Branch protection and CodeQL | Not available for private repositories on the Free plan. Both become options once the repository is public (out of scope for 01.2); `ci-ok` is the single check to require. |
+| Branch protection and CodeQL | Available now that the repository is public. Owner option: require the `ci-ok` check on `staging` and `production`, and enable CodeQL. |
+| Python patch drift | CI resolves Python 3.13.14 (uv on the runner) while the sandbox and the container image use 3.13.18; `.python-version` pins only `3.13`. Owner question: pin the patch? |
 | `uv audit` is a preview command | Output and flags may change with a uv upgrade; uv is pinned, so re-check `make audit` when bumping uv. Requires `api.osv.dev`. |
-| Database encoding | `SQL_ASCII` clusters break the psycopg 3 dialect (text returned as bytes). Compose (01.3) must use UTF-8 (the official image default). |
+| Database encoding | `SQL_ASCII` clusters break the psycopg 3 dialect (text returned as bytes). Compose and CI both initialize PostgreSQL with `--encoding=UTF8`. |
+| Local database role | The Compose PostgreSQL user is the image superuser (local development only). Staging and production need separate least-privilege application and migration roles. |
+| Redis in Compose | No password, loopback-only port; unused by the API until 01.5. Owner decision (resolved 2026-12-21): keep Redis 8 (AGPLv3 option) rather than Valkey. |
+| `postgres:17` in CI vs pinned in Compose | CI floats on `postgres:17` (security minors, ADR-014); Compose pins `17.12` by digest and relies on Dependabot. Versions can differ briefly. |
+| OpenAPI exporter path | Resolved in 01.3 (PR #3 review follow-up item 6): outside a source checkout the exporter requires `--output`. |
+| Image size | The API image is 206 MB on the CI runner, mostly the Debian slim base. Revisit if deployment size matters. |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |
 | Problem `type` | All problems use `about:blank` until a public domain/URI scheme for problem types is decided. |
-| pytest-socket | Enabled (`--disable-socket`, loopback hosts only). A non-loopback `TEST_DATABASE_URL` host (for example a Compose service name) will be blocked; 01.3 must allow it explicitly. |
+| pytest-socket | Resolved in 01.3 without changes: tests run on the host against the Compose PostgreSQL on `127.0.0.1` (same model as the CI service container); the runtime image has no dev dependencies, so there is no test container. |
 | Reloader output | With `--reload`, uvicorn's supervisor prints a few plain-text startup lines before the app configures JSON logging. Production runs without `--reload`. |
 | PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input (e.g. `invalid input syntax for type integer: "..."`) and reach logged tracebacks. Consider scrubbing exception text or validating input before it reaches SQL. |
-| hatchling | The build backend is not pinned by `uv.lock` (uv does not lock build requirements). Accepted for now: the package is only installed editable from source; pin it if builds ever drift or when 01.3 builds images. |
+| hadolint image in CI | `HADOLINT_IMAGE` in `.github/workflows/api-ci.yml` is pinned by tag and digest inside an environment variable, which Dependabot does not update. Bump it manually. |
+| Dependabot major/minor ignores | Dependabot ignores PostgreSQL/Redis majors and Python base minors/majors (data-volume and `requires-python` safety). Those upgrades are manual (PostgreSQL: dump/restore, see README and ADR-015). |
+| hatchling | Pinned to `hatchling==1.33.0` in 01.3. uv does not lock build requirements and Dependabot may not bump them, so update it manually. |
 | HTTP client in lifespan | 01-setup step 2 mentions an HTTP client in the lifespan; none is created until a feature needs one. |
 
 ## Next recommended task
 
-First, the owner resolves the Actions billing block so PR #4's CI can run on PostgreSQL 17.
-Then 01.3: Dockerfile and Docker Compose (api, postgres 17, redis, one-shot migration),
-Makefile `dev`/`down`.
+Task 01.4: Next.js web app and the generated TypeScript client in `packages/api-client`
+(from `apps/api/openapi.json`), added to Compose and CI, ADR-004.

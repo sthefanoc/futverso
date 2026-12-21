@@ -137,3 +137,32 @@ The exporter builds the app from fixed placeholder settings (no environment, dat
 lifespan) and writes `json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False)`
 plus a trailing newline. `info.version` is the package version; the git commit is never
 included, so the file is byte-for-byte reproducible.
+
+Without `--output`, the exporter writes to `apps/api/openapi.json` only when it runs from a
+source checkout (a `pyproject.toml` next to the target). In a non-editable install, such as
+the container image, it exits with status 2 and asks for `--output`.
+
+## Container image
+
+`apps/api/Dockerfile` builds a multi-stage image ([ADR-015](../../docs/adr/ADR-015-container-images-and-local-stack.md)):
+
+- Base `python:3.13.18-slim-trixie` and `ghcr.io/astral-sh/uv:0.11.32`, both pinned by tag
+  and digest. Runtime dependencies come from `uv.lock` (`uv sync --locked --no-dev`); the
+  project is installed non-editable into `/app/.venv`. No dev tools, tests or uv in the
+  runtime stage.
+- Runs as the numeric non-root user `10001:10001`; application files are owned by root and
+  read-only for that user.
+- `CMD` starts `uvicorn futverso.main:create_app --factory` on port 8000 without the
+  access log. The same image runs migrations: `alembic upgrade head` (the one-shot
+  `migrate` Compose service).
+- `HEALTHCHECK` calls `/health/live` with the Python standard library (no curl).
+- The `GIT_COMMIT_SHA` build argument is baked into the environment, so
+  `/api/v1/version` reports the commit; `make dev` passes `git rev-parse HEAD`.
+
+```bash
+docker build --build-arg GIT_COMMIT_SHA="$(git rev-parse HEAD)" -t futverso-api:local apps/api
+```
+
+Building behind a TLS-intercepting proxy: pass the proxy's CA bundle as the optional
+BuildKit secret `build_ca` (`--secret id=build_ca,src=/path/to/ca.pem`). It is mounted only
+while `uv sync` runs and never stored in a layer.

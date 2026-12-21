@@ -3,7 +3,7 @@ title: "A CI pipeline you can reproduce with make: GitHub Actions for a FastAPI 
 slug: ci-pipeline
 date: 2026-12-21
 tags: [ci, github-actions, postgresql, uv, security]
-summary: "How Futverso's API CI was designed: every job runs the same Makefile targets developers run, a real PostgreSQL 17 service with a version and encoding probe, SHA-pinned actions, a checksum-verified gitleaks binary, uv audit, an always-run aggregator check and Dependabot targeting staging. Includes what we verified locally and what GitHub refused to run."
+summary: "How Futverso's API CI was designed: every job runs the same Makefile targets developers run, a real PostgreSQL 17 service with a version and encoding probe, SHA-pinned actions, a checksum-verified gitleaks binary, uv audit, an always-run aggregator check and Dependabot targeting staging. Includes what we verified locally and the first green run on PostgreSQL 17.12."
 status: draft
 ---
 
@@ -273,22 +273,37 @@ audited by default and 29 with `--no-dev`, so the dev group is included.
 
 ### On GitHub
 
-The first run on PR #4
-([run 50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716)) never
-started. Every job, including `ci-ok`, failed after about two seconds with no steps, and the
-check annotations said: "The job was not started because recent account payments have
-failed or your spending limit needs to be increased." A re-run produced the same result.
-That is an account billing issue the owner has to resolve; the PostgreSQL 17 version string,
-CI timings and CI test counts will be added here from the first run that starts.
+The first runs on PR #4
+([run 50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716) and three
+more) never started. Every job, including `ci-ok`, failed after about two seconds with no
+steps, and the check annotations said: "The job was not started because recent account
+payments have failed or your spending limit needs to be increased." That was an account
+billing block on a private repository, not a workflow problem. One useful observation came
+out of it: the aggregator reported failure too, so an infrastructure outage shows up as red,
+not as a green PR.
 
-One useful observation came out of it anyway: the aggregator reported failure too, so
-a billing outage shows up as red, not as a green PR.
+After the owner made the repository public, a `workflow_dispatch` run on `staging`
+([run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)) passed
+every job: `quality` in 17 s, `unit` in 20 s, `integration` in 36 s, `secrets` in 10 s and
+`ci-ok` in 3 s. The annotations recorded:
+
+```text
+PostgreSQL: PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) ... (server_version_num=170012, encoding=UTF8)
+Python: Python 3.13.14 / uv 0.11.32 (x86_64-unknown-linux-gnu)
+Unit tests: 101 passed, 10 deselected in 2.10s
+Integration tests: 10 passed, 101 deselected in 1.46s
+All tests: 111 passed in 2.62s; Total coverage: 97.35%
+```
+
+The suite had only run on PostgreSQL 16.15 before; this was its first run on 17. Note the
+Python patch: uv picked 3.13.14 on the runner while the sandbox used 3.13.18, because
+`.python-version` pins only the minor version.
 
 ## Trade-offs
 
-- **Minutes.** Always-run costs minutes on every PR while the repository is private; the
-  Free plan includes 2,000 per month. Five jobs per run, each billed rounded up to the
-  minute.
+- **Minutes.** Always-run costs minutes on every PR. That mattered while the repository was
+  private (2,000 included minutes per month on the Free plan); standard runners are free
+  for public repositories, which it now is.
 - **Floating `postgres:17`.** Runs are not bit-for-bit repeatable across minor releases.
   We accept that for automatic security fixes and record the exact version on every run.
 - **Preview `uv audit`.** Fewer moving parts than pip-audit, at the cost of a preview
@@ -296,10 +311,9 @@ a billing outage shows up as red, not as a green PR.
 - **Dependabot and the default branch.** GitHub reads `dependabot.yml` only from the
   default branch. The default branch was switched from `main` to `staging` during this
   task, so updates start as soon as the file merges into `staging`.
-- **No enforcement yet.** Branch protection is not available on Free private repositories,
-  so `ci-ok` is ready but cannot be required. The owner plans to make the repository public
-  now that the full-history secrets scan is clean; that removes the minutes constraint and
-  makes branch protection and CodeQL available, both left for a later decision.
+- **No enforcement yet.** Branch protection was not available while the repository was
+  private. It is public now, so requiring `ci-ok` and enabling CodeQL are available and left
+  for the owner to decide.
 
 ## Lessons learned
 
@@ -316,10 +330,6 @@ a billing outage shows up as red, not as a green PR.
 
 ## Next steps
 
-- Resolve the Actions billing block and record the first green run, including the exact
-  PostgreSQL 17 version.
-- Task 01.3: Dockerfile and Docker Compose (api, PostgreSQL 17, Redis, one-shot migration),
-  where the integration tests will also need the Compose service host allowed by
-  pytest-socket.
+- Task 01.3: Dockerfile and Docker Compose (api, PostgreSQL 17, Redis, one-shot migration).
 - Task 01.4 extends CI with the web app and the generated API client diff; 01.5 adds a
   Compose smoke test.
