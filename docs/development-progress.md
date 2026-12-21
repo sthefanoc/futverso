@@ -98,6 +98,8 @@ UTF-8 PostgreSQL 16.15 cluster on `127.0.0.1` (no PostgreSQL 17 or Docker in the
 | Run | Head | Result |
 |---|---|---|
 | [50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716) (attempts 1 and 2) | `5b22dd5` | Not started. Every job failed after about 2 s with no steps: "The job was not started because recent account payments have failed or your spending limit needs to be increased." `ci-ok` also failed (no false green). |
+| [50701169805](https://github.com/sthefanoc/futverso/actions/runs/50701169805) | `a11946d` | Not started (same billing annotation). |
+| [50701279389](https://github.com/sthefanoc/futverso/actions/runs/50701279389) | `87ea10b` | Not started (same billing annotation). |
 
 PostgreSQL 17 version, CI Python patch version and CI test counts are pending a run that
 starts; they will be recorded here and in ADR-011.
