@@ -1,0 +1,22 @@
+{
+  "name": "futverso",
+  "private": true,
+  "description": "Futverso monorepo: Node workspace for the web app and the generated API client.",
+  "packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write apps/web packages package.json tsconfig.base.json eslint.config.mjs",
+    "format:check": "prettier --check apps/web packages package.json tsconfig.base.json eslint.config.mjs",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
+  }
+}
