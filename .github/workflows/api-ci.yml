@@ -287,6 +287,70 @@ jobs:
           size="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
           echo "::notice title=Image::uid=${uid}, size=$((size / 1000000)) MB"
 
+  web-container:
+    # Lints the web Dockerfile, builds the standalone Next.js image from the repository root
+    # and smoke-tests it alone. The API is unreachable on purpose: the /api proxy must answer
+    # with a problem document. The composed stack is exercised in task 01.5 (see ADR-015).
+    name: web-container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HADOLINT_IMAGE: hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
+      IMAGE: futverso-web:ci
+      CONTAINER: futverso-web-ci
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint Dockerfile (hadolint)
+        run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold warning - < apps/web/Dockerfile
+
+      - name: Build web image
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: docker build -f apps/web/Dockerfile --build-arg "GIT_COMMIT_SHA=$GIT_COMMIT_SHA" -t "$IMAGE" .
+
+      - name: Check image
+        run: |
+          uid="$(docker run --rm --entrypoint id "$IMAGE" -u)"
+          if [[ "$uid" == "0" ]]; then
+            echo "::error title=web-container::image runs as root"
+            exit 1
+          fi
+          size="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
+          echo "::notice title=Web image::uid=${uid}, size=$((size / 1000000)) MB"
+
+      - name: Smoke test
+        run: |
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:3000:3000 \
+            -e API_INTERNAL_URL=http://127.0.0.1:9 "$IMAGE"
+          status=""
+          for _ in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' "$CONTAINER")"
+            [[ "$status" == "healthy" ]] && break
+            sleep 2
+          done
+          if [[ "$status" != "healthy" ]]; then
+            echo "::error title=web-container::container not healthy (${status})"
+            docker logs "$CONTAINER"
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:3000/ -o home.html
+          grep -q 'lang="pt-BR"' home.html
+          code="$(curl -sS -o problem.json -w '%{http_code} %{content_type}' http://127.0.0.1:3000/api/health/ready)"
+          echo "/api/health/ready -> ${code}"
+          if [[ "$code" != "502 application/problem+json"* ]]; then
+            echo "::error title=web-container::expected a 502 problem document from the /api proxy"
+            cat problem.json
+            exit 1
+          fi
+
+      - name: Remove container
+        if: always()
+        run: docker rm -f "$CONTAINER" || true
+
   web:
     name: web
     runs-on: ubuntu-24.04
@@ -387,7 +451,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [quality, unit, integration, secrets, container, web, web-e2e]
+    needs: [quality, unit, integration, secrets, container, web-container, web, web-e2e]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -399,11 +463,12 @@ jobs:
           INTEGRATION: ${{ needs.integration.result }}
           SECRETS: ${{ needs.secrets.result }}
           CONTAINER: ${{ needs.container.result }}
+          WEB_CONTAINER: ${{ needs.web-container.result }}
           WEB: ${{ needs.web.result }}
           WEB_E2E: ${{ needs.web-e2e.result }}
         run: |
           status=0
-          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER WEB WEB_E2E; do
+          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER WEB_CONTAINER WEB WEB_E2E; do
             result="${!job}"
             echo "${job,,}: ${result}"
             if [[ "$result" != "success" ]]; then
