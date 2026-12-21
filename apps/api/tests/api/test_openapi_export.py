@@ -46,3 +46,22 @@ def test_check_detects_drift(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     target.write_text(json.dumps({"stale": True}))
     assert openapi.main(["export", "--check", "--output", str(target)]) == 1
     assert "out of date" in capsys.readouterr().err
+
+
+def test_default_output_in_source_checkout() -> None:
+    assert openapi.default_output() == openapi.DEFAULT_OUTPUT
+    assert (openapi.DEFAULT_OUTPUT.parent / "pyproject.toml").is_file()
+
+
+def test_requires_output_outside_source_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = tmp_path / "site-packages" / "openapi.json"
+    monkeypatch.setattr(openapi, "DEFAULT_OUTPUT", fake)
+    assert openapi.default_output() is None
+    assert openapi.main(["export"]) == 2
+    assert "pass --output" in capsys.readouterr().err
+    assert not fake.exists()
+    explicit = tmp_path / "explicit.json"
+    assert openapi.main(["export", "--output", str(explicit)]) == 0
+    assert explicit.is_file()
