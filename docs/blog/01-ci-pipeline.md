@@ -304,8 +304,8 @@ a billing outage shows up as red, not as a green PR.
   command locally, and every new check had to become a documented target first.
 - **Test the glue too.** The probe and the skip guard are small shell scripts, but they are
   what stands between "PostgreSQL 16 by accident" and a green build. Running them against a
-  real database with the wrong version caught nothing broken, which is exactly what we wanted
-  to confirm.
+  real database with the wrong version and the wrong encoding proved they fail when they
+  should.
 - **Verify preview tools before trusting them.** A mock service on loopback was enough to
   prove that `uv audit` fails on findings and audits dev dependencies.
 - **Plan for logs you cannot read.** Emitting results as annotations made the run inspectable

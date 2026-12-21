@@ -84,7 +84,7 @@ UTF-8 PostgreSQL 16.15 cluster on `127.0.0.1` (no PostgreSQL 17 or Docker in the
 | Model/schema drift | `make migrate-check` | Pass (no new upgrade operations) |
 | Integration tests | `FUTVERSO_REQUIRE_DB=1 make test-integration` | 10 passed, 0 skipped |
 | All tests + coverage | `FUTVERSO_REQUIRE_DB=1 make test-all` | 111 passed, 97.35% coverage |
-| Secrets scan | `make secrets-scan` (gitleaks 8.30.1, checksum-verified) | No leaks; full history (32 commits) in about 0.2 s; no allowlist needed |
+| Secrets scan | `make secrets-scan` (gitleaks 8.30.1, checksum-verified) | No leaks; full history (34 commits scanned) in about 0.2 s; no allowlist needed |
 | Dependency audit | `make audit` | Not runnable here: the sandbox proxy blocks `api.osv.dev` (exit 2, which also proves an outage fails the target). Behavior verified against a local mock OSV server: exit 0 when clean, exit 1 on findings, 46 packages audited including dev (29 with `--no-dev`). |
 | Workflow lint | `actionlint` 1.7.12 with shellcheck 0.12.0 | 0 findings |
 | Workflow security | `zizmor --offline` 1.33.1 (regular and pedantic personas) | 0 findings; `unpinned-images` on `postgres:17` ignored inline with justification |
