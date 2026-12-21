@@ -1,6 +1,6 @@
 """Session dependency lifecycle with a fake session (no database).
 
-The real-PostgreSQL proof lives in ``tests/integration/test_session.py``.
+The real-PostgreSQL proof lives in ``tests/integration/test_app_database.py``.
 """
 
 from fastapi import APIRouter, FastAPI
