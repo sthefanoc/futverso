@@ -164,10 +164,10 @@ Run locally on 2026-12-21 with Node 26.15.1, pnpm 12.30.1 and Chromium from the 
 | Install | `make setup-web` | Pass (frozen lockfile; no dependency build scripts pending) |
 | Client drift | `make client-check` | Pass (up to date) |
 | Lint, format, types | `make lint-web` | Pass (ESLint 0 errors / 0 warnings, Prettier clean, `tsc` clean in both packages) |
-| Unit tests | `make test-web` | api-client 11 passed; web 55 passed (4 files) |
-| Coverage (web, `lib/` + `features/`) | `make test-web` | 100% lines, 98.91% branches (threshold 80%) |
+| Unit tests | `make test-web` | api-client 11 passed; web 59 passed (4 files) |
+| Coverage (web, `lib/` + `features/`) | `make test-web` | 100% lines, 98.96% branches (threshold 80%) |
 | Build | `make build-web` | Pass (Next.js 16.5.1, Turbopack): `○ /`, `○ /_not-found`, `ƒ /api/[...path]` |
-| End-to-end | `make e2e-web` | 14 passed (7 tests × desktop and mobile) in 7.0 s; axe: 0 violations |
+| End-to-end | `make e2e-web` | 14 passed (7 tests × desktop and mobile) in 6.3 s; axe: 0 violations |
 | Audit | `make audit-web` | No known vulnerabilities (runtime and dev) |
 | Workflow lint / security | actionlint with shellcheck; zizmor 1.33.1 `--offline` (regular and pedantic) | 0 findings (1 existing inline ignore) |
 | Dependabot schema | `check-jsonschema --builtin-schema vendor.dependabot` 0.40.0 | Pass |
@@ -231,6 +231,8 @@ and economy (Stage 10).
 | `server-only` | Not used; server modules are imported only by the Route Handler. |
 | `API_INTERNAL_URL` and `.env` | Make does not read it from `.env`; pass it as a Make variable. |
 | Web in Compose | Task 01.4b. |
+| Proxy and client IP | The web proxy does not forward `x-forwarded-for`; the API sees the web server as the client. Decide on trusted proxies before any per-client logic in the API (PR #7 review item 2). |
+| Proxy timeout and large bodies | The 5 s timeout also covers streaming the body; revisit when large responses exist (PR #7 review item 3). |
 | HTTP client in lifespan | 01-setup step 2 mentions an HTTP client in the lifespan; none is created until a feature needs one. |
 
 ## Next recommended task

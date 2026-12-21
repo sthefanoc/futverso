@@ -32,6 +32,8 @@ segments are rejected (404). Request headers forwarded: `accept`, `accept-langua
 headers kept: `content-type`, `cache-control`, `etag`, `retry-after`, `x-request-id`.
 Errors are Problem Details: 502 `UPSTREAM_UNAVAILABLE`, 504 `UPSTREAM_TIMEOUT` (5 s),
 500 `PROXY_MISCONFIGURED`, 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED`.
+Upstream redirects (3xx other than 304) become 502, because `location` is not relayed
+(it would expose the internal API address).
 
 `API_INTERNAL_URL` is read per request (not baked into the build), must be an `http`/`https`
 origin without credentials, path, query or fragment, and is never logged.

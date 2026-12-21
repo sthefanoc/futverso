@@ -140,11 +140,11 @@ All numbers below are from real runs on 2026-12-21 (Node 26.15.1, pnpm 12.30.1).
 
 | Check | Result |
 |---|---|
-| Unit tests (`make test-web`) | 11 (api-client) + 55 (web) passed |
-| Web coverage (`lib/`, `features/`) | 100% lines, 98.91% branches (threshold 80%) |
+| Unit tests (`make test-web`) | 11 (api-client) + 59 (web) passed |
+| Web coverage (`lib/`, `features/`) | 100% lines, 98.96% branches (threshold 80%) |
 | Lint (`make lint-web`) | ESLint 0 errors / 0 warnings, Prettier clean, `tsc` clean |
 | Build | `○ /` static, `ƒ /api/[...path]` dynamic |
-| Playwright (`make e2e-web`) | 14 passed in 7.0 s (7 tests on 1280×800 and 360×740) |
+| Playwright (`make e2e-web`) | 14 passed in 6.3 s (7 tests on 1280×800 and 360×740) |
 | axe (WCAG 2.0/2.1/2.2 A and AA tags) | 0 violations on desktop and mobile |
 | `pnpm audit` (runtime and dev) | No known vulnerabilities |
 

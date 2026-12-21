@@ -183,6 +183,36 @@ describe('proxyRequest', () => {
     expect(await response.json()).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE', status: 502 });
   });
 
+  it.each([301, 307, 308])('turns an upstream %i redirect into a 502 problem', async (status) => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(null, {
+          status,
+          headers: { location: 'http://api.internal:8000/api/v1/version' },
+        }),
+      ),
+    );
+    const response = await proxyRequest(new Request('http://web.test/api/v1/version'), {
+      apiBase: BASE,
+      fetchImpl,
+    });
+    expect(response.status).toBe(502);
+    expect(response.headers.get('location')).toBeNull();
+    expect(await response.json()).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE' });
+  });
+
+  it('relays a 304 Not Modified response', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(null, { status: 304, headers: { etag: '"v1"' } })),
+    );
+    const response = await proxyRequest(
+      new Request('http://web.test/api/v1/version', { headers: { 'if-none-match': '"v1"' } }),
+      { apiBase: BASE, fetchImpl },
+    );
+    expect(response.status).toBe(304);
+    expect(response.headers.get('etag')).toBe('"v1"');
+  });
+
   it('returns 504 when the API does not answer in time', async () => {
     const fetchImpl = vi.fn<typeof fetch>(
       (_input, init) =>

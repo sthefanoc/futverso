@@ -177,6 +177,13 @@ export async function proxyRequest(request: Request, options: ProxyOptions): Pro
     );
   }
 
+  // `location` is not relayed (it would expose the internal API address), so a redirect
+  // could not be followed by the browser: report it as a gateway error instead.
+  if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+    await response.body?.cancel();
+    return problemResponse('UPSTREAM_UNAVAILABLE', instance, requestId);
+  }
+
   const responseHeaders = filterHeaders(response.headers, RETURNED_RESPONSE_HEADERS);
   if (!responseHeaders.has('x-request-id')) {
     responseHeaders.set('x-request-id', requestId);
