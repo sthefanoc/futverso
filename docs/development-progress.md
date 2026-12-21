@@ -188,12 +188,13 @@ then `make build-web start-web`):
 | `GET /api/v1/%2e%2e/x` | 404 `NOT_FOUND` Problem Details |
 | Rewrites experiment | A temporary `rewrites()` built with `API_INTERNAL_URL=…:8000` and started with `…:18099` still proxied to `:8000`; `routes-manifest.json` contained the build-time address. Not committed; motivates the Route Handler. |
 
-GitHub Actions: [run 50804811753](https://github.com/sthefanoc/futverso/actions/runs/50804811753)
-on PR #7 (`c33d0c2`): all eight jobs succeeded: `quality` 18 s, `unit` 14 s, `integration`
-37 s, `secrets` 6 s, `container` 18 s, `web` 35 s, `web-e2e` 58 s, `ci-ok` 5 s. Annotations:
-Node 26.13.1, pnpm 12.30.1, Next.js 16.5.1, TypeScript 5.9.3; web unit tests 11 + 59 passed,
-100% lines; Playwright 14 passed (Chromium 160 from Chrome for Testing); API 113 passed,
-97.40% coverage on PostgreSQL 17.12.
+GitHub Actions: [run 50806624397](https://github.com/sthefanoc/futverso/actions/runs/50806624397)
+on PR #7 (`9733962`, after the independent-review fixes): all eight jobs succeeded:
+`quality` 17 s, `unit` 16 s, `integration` 40 s, `secrets` 5 s, `container` 20 s, `web`
+41 s, `web-e2e` 55 s, `ci-ok` 3 s. Annotations: Node 26.13.1, pnpm 12.30.1, Next.js 16.5.1,
+TypeScript 5.9.3; web unit tests 11 + 67 passed, 100% lines; Playwright 18 passed with no
+retries. Earlier green run before those fixes:
+[50804811753](https://github.com/sthefanoc/futverso/actions/runs/50804811753) (`c33d0c2`).
 
 ## Pending decisions
 
