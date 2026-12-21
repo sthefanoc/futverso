@@ -127,9 +127,14 @@ value), a new `AppError` base class for domain errors, and `Exception` (500 with
 message; the traceback goes to the log only).
 
 One subtlety: Starlette runs the `Exception` handler inside `ServerErrorMiddleware`, which
-sits *outside* user middleware. By the time it runs, the request-ID middleware has already
-unwound, so it cannot add its header. The middleware therefore also stores the ID in
-`scope["state"]`, and the 500 handler reads it from there and sets `X-Request-ID` itself.
+sits *outside* user middleware, and re-raises after sending the response. The first version
+relied on that handler (reading the request ID from `scope["state"]`), and an independent
+review of the pull request found the consequences: 500 responses carried no CORS headers,
+and the server logged the exception a second time with `request_id: null`. The fix is a
+small pure ASGI `UnhandledExceptionMiddleware`, registered as the innermost user middleware,
+that renders the 500 problem response itself, logs once and does not re-raise (unless the
+response had already started). CORS and request-ID middleware now wrap every 500. Without
+it, the new test failed because the exception escaped the app.
 
 FastAPI always puts a response `model` under `application/json`. A small post-processing
 step moves the `ProblemDetails` schema to `application/problem+json` for the 422/500
@@ -233,19 +238,20 @@ PostgreSQL 16.15).
   `SessionDep` and then raises leaves 0 rows, while a committing endpoint leaves 1;
   `engine.pool.checkedout() == 0` after each request; spies confirm `rollback` then `close`
   on errors and `close` on success; lifespan disposes the engine; Alembic upgrade → check →
-  downgrade → upgrade on a freshly created database.
+  downgrade → upgrade on a freshly created database; a database error raised with a
+  sentinel bound parameter never shows the sentinel in logs.
 
 ```text
 $ make test
-======================= 99 passed, 9 deselected in 1.41s =======================
+====================== 101 passed, 10 deselected in 1.47s ======================
 
 $ FUTVERSO_REQUIRE_DB=1 make test-integration
-======================= 9 passed, 99 deselected in 0.82s =======================
+====================== 10 passed, 101 deselected in 0.86s ======================
 
 $ make test-all
-TOTAL                               466      5     70      5    98%
-Required test coverage of 85% reached. Total coverage: 98.13%
-============================= 108 passed in 2.48s ==============================
+TOTAL                               490      8     76      7    97%
+Required test coverage of 85% reached. Total coverage: 97.35%
+============================= 111 passed in 2.54s ==============================
 ```
 
 `pytest-socket` blocks every non-loopback connection during tests. It worked with psycopg's
@@ -272,7 +278,11 @@ async connections and anyio without changes.
 - Run the real server. The duplicate uvicorn access log only showed up in manual smoke
   testing.
 - Know where your exception handler runs. Starlette's 500 handler lives outside user
-  middleware, so anything it needs must be reachable from the scope.
+  middleware, so its responses skip CORS and its exception is re-raised to the server.
+- `hide_parameters=True` on the engine keeps bound values out of `DBAPIError` messages
+  (an integration test proved they otherwise appear in logged tracebacks). It cannot stop
+  PostgreSQL itself from quoting a value in its own error text (for example
+  `invalid input syntax for type integer: "..."`), which is a remaining logging risk.
 
 ## Next steps
 

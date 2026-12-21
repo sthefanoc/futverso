@@ -58,9 +58,9 @@ Run locally on 2026-12-20 with Python 3.13.18, uv 0.11.32 and PostgreSQL 16.15.
 | Lockfile | `cd apps/api && uv lock --check` | Pass |
 | Install | `make setup` | Pass |
 | Lint and types | `make lint` | Pass (Ruff clean, Pyright 0 errors) |
-| Unit + API tests | `make test` | 99 passed, 9 deselected |
-| Integration tests | `FUTVERSO_REQUIRE_DB=1 make test-integration` | 9 passed |
-| All tests + coverage | `make test-all` | 108 passed, 98.13% coverage |
+| Unit + API tests | `make test` | 101 passed, 10 deselected |
+| Integration tests | `FUTVERSO_REQUIRE_DB=1 make test-integration` | 10 passed |
+| All tests + coverage | `make test-all` | 111 passed, 97.35% coverage |
 | OpenAPI sync | `make openapi-check` | Pass |
 | Migrations | `make migrate` on an empty database | Pass (baseline applied) |
 | Manual smoke | `make dev-api` + curl | Pass (output in PR #3) |
@@ -82,6 +82,7 @@ and economy (Stage 10).
 | Problem `type` | All problems use `about:blank` until a public domain/URI scheme for problem types is decided. |
 | pytest-socket | Enabled (`--disable-socket`, loopback hosts only). A non-loopback `TEST_DATABASE_URL` host (for example a Compose service name) will be blocked; 01.3 must allow it explicitly. |
 | Reloader output | With `--reload`, uvicorn's supervisor prints a few plain-text startup lines before the app configures JSON logging. Production runs without `--reload`. |
+| PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input (e.g. `invalid input syntax for type integer: "..."`) and reach logged tracebacks. Consider scrubbing exception text or validating input before it reaches SQL. |
 | hatchling | The build backend is not pinned by `uv.lock`. |
 | HTTP client in lifespan | 01-setup step 2 mentions an HTTP client in the lifespan; none is created until a feature needs one. |
 

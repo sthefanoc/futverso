@@ -53,8 +53,8 @@ validation errors (`hide_input_in_errors=True`).
 
 | Method and path | Response |
 |---|---|
-| `GET /health/live` | `200 {"status":"ok"}`. Never touches the database. |
-| `GET /health/ready` | `200 {"status":"ready"}` if `SELECT 1` succeeds within `READINESS_TIMEOUT_SECONDS`, otherwise `503 {"status":"not_ready"}`. `Cache-Control: no-store`. |
+| `GET`/`HEAD /health/live` | `200 {"status":"ok"}`. Never touches the database. |
+| `GET`/`HEAD /health/ready` | `200 {"status":"ready"}` if `SELECT 1` succeeds within `READINESS_TIMEOUT_SECONDS`, otherwise `503 {"status":"not_ready"}`. `Cache-Control: no-store`. |
 | `GET /api/v1/version` | `{"service":"futverso-api","version":"0.1.0","commit":"<sha or unknown>"}` |
 | `GET /openapi.json` | Always served. |
 | `GET /docs`, `GET /redoc` | Only when docs are enabled. |
@@ -83,7 +83,7 @@ media type `application/problem+json`:
 | Other `HTTPException` | its status | `HTTP_ERROR` |
 | Request validation | 422 | `VALIDATION_ERROR`, plus `errors: [{loc, msg, type}]` (inputs are never echoed) |
 | `AppError` subclass | `status` class attribute | `code` class attribute |
-| Unhandled exception | 500 | `INTERNAL_ERROR`, fixed generic `detail`; the traceback is only logged |
+| Unhandled exception | 500 | `INTERNAL_ERROR`, fixed generic `detail`; the traceback is logged once, server-side only. Rendered by `UnhandledExceptionMiddleware` inside the middleware stack, so CORS and `X-Request-ID` headers are present |
 
 `instance` is the request path without query string. `request_id` always equals the
 `X-Request-ID` response header. Define domain errors by subclassing
@@ -105,7 +105,8 @@ media type `application/problem+json`:
 `SessionDep` yields one `AsyncSession` per request. The dependency never commits: services
 own the transaction. If the endpoint raises, the session is rolled back; it is always
 closed, returning its connection to the pool. The engine is created in the lifespan
-(`pool_pre_ping=True`) and disposed on shutdown. The schema is never created at startup.
+(`pool_pre_ping=True`, `hide_parameters=True` so bound values never appear in error
+messages or logged tracebacks) and disposed on shutdown. The schema is never created at startup.
 
 ## Migrations
 
