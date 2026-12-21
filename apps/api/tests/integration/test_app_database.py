@@ -1,16 +1,21 @@
 """Request-scoped session behaviour and readiness against a real PostgreSQL server."""
 
+import io
+import json
+import logging
 from collections.abc import Iterator
+from typing import Annotated
 
 import psycopg
 import pytest
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Body, FastAPI
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from futverso.api.deps import SessionDep
 from futverso.core.config import Settings
+from futverso.core.logging import configure_logging
 from futverso.main import create_app
 from tests.conftest import running_client
 
@@ -51,6 +56,12 @@ def _app(database_url: str) -> FastAPI:
         await session.execute(text(f"INSERT INTO {PROBE_TABLE} (id) VALUES (:id)"), {"id": item_id})  # noqa: S608
         await session.commit()
         return {"id": item_id}
+
+    @router.post("/db-error")
+    async def db_error(value: Annotated[str, Body(embed=True)], session: SessionDep) -> None:  # pyright: ignore[reportUnusedFunction]
+        # Division by zero: the server message does not echo the bound value, so anything
+        # leaking the sentinel would come from SQLAlchemy's parameter rendering.
+        await session.execute(text("SELECT CAST(:value AS text), 1 / 0"), {"value": value})
 
     app.include_router(router)
     return app
@@ -131,3 +142,32 @@ async def test_lifespan_disposes_engine_with_open_connections(
         assert engine.pool.checkedin() == 1  # pyright: ignore[reportAttributeAccessIssue]
     assert disposed == [engine]
     assert engine.pool.checkedin() == 0  # pyright: ignore[reportAttributeAccessIssue]
+
+
+@pytest.fixture
+def log_stream() -> Iterator[io.StringIO]:
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    stream = io.StringIO()
+    configure_logging(logging.INFO, stream=stream)
+    yield stream
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
+async def test_sql_parameters_not_logged(database_url: str, log_stream: io.StringIO) -> None:
+    sentinel = "sentinel-param-7f3a9c"
+    app = _app(database_url)
+    async with running_client(app) as client:
+        response = await client.post("/_test/db-error", json={"value": sentinel})
+    assert response.status_code == 500
+    assert sentinel not in response.text
+    output = log_stream.getvalue()
+    error = next(
+        json.loads(line)
+        for line in output.splitlines()
+        if json.loads(line)["message"] == "unhandled exception"
+    )
+    assert error["error_type"] == "DataError"
+    assert "SQL parameters hidden" in error["exception"]
+    assert sentinel not in output

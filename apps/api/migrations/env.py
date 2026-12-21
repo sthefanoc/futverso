@@ -60,6 +60,7 @@ async def run_async_migrations() -> None:
         {"sqlalchemy.url": get_database_url()},
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        hide_parameters=True,
     )
     try:
         async with connectable.connect() as connection:
