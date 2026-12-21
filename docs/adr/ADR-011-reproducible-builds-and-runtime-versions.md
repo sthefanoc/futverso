@@ -91,7 +91,8 @@ The host integration suite and `make test-all` passed against this PostgreSQL 17
 
 - Node 26 LTS: `.nvmrc` = `26` and `engines.node` = `>=26 <27` in the root
   `package.json`; `engineStrict: true` makes pnpm refuse other majors. Used locally:
-  Node 26.15.1. CI installs the latest 26.x from `.nvmrc` and logs the exact version.
+  Node 26.15.1. CI resolves a 26.x from `.nvmrc` and logs the exact version (26.13.1 in
+  [run 50804811753](https://github.com/sthefanoc/futverso/actions/runs/50804811753)).
 - pnpm 12.30.1, pinned in the root `packageManager` field with its SHA-512, which
   `pnpm/action-setup` reads in CI. Node 26 no longer bundles Corepack, so developers install
   pnpm with `npm install -g pnpm@12.30.1`.

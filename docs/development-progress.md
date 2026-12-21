@@ -188,7 +188,12 @@ then `make build-web start-web`):
 | `GET /api/v1/%2e%2e/x` | 404 `NOT_FOUND` Problem Details |
 | Rewrites experiment | A temporary `rewrites()` built with `API_INTERNAL_URL=…:8000` and started with `…:18099` still proxied to `:8000`; `routes-manifest.json` contained the build-time address. Not committed; motivates the Route Handler. |
 
-GitHub Actions: see PR #7 (final run recorded there).
+GitHub Actions: [run 50804811753](https://github.com/sthefanoc/futverso/actions/runs/50804811753)
+on PR #7 (`c33d0c2`): all eight jobs succeeded: `quality` 18 s, `unit` 14 s, `integration`
+37 s, `secrets` 6 s, `container` 18 s, `web` 35 s, `web-e2e` 58 s, `ci-ok` 5 s. Annotations:
+Node 26.13.1, pnpm 12.30.1, Next.js 16.5.1, TypeScript 5.9.3; web unit tests 11 + 59 passed,
+100% lines; Playwright 14 passed (Chromium 160 from Chrome for Testing); API 113 passed,
+97.40% coverage on PostgreSQL 17.12.
 
 ## Pending decisions
 
@@ -221,7 +226,7 @@ and economy (Stage 10).
 | Web CSP | `script-src 'unsafe-inline'` (Next.js inline bootstrap). A nonce-based CSP needs dynamic rendering of every page. |
 | TypeScript 6/7 | Blocked by the TypeScript ESLint peer range of `eslint-config-next`; stays on 5.9.3 (Dependabot ignores the major). |
 | ESLint 10 | Blocked by plugins in `eslint-config-next`; ESLint 9 is marked deprecated upstream (Dependabot ignores the major). |
-| Node patch drift | `.nvmrc` pins only `26`; local 26.15.1, CI takes the latest 26.x. |
+| Node patch drift | `.nvmrc` pins only `26`; local 26.15.1, CI resolved 26.13.1 (`actions/setup-node`). |
 | `minimumReleaseAge` | The 7-day cooldown also delays security fixes; use `minimumReleaseAgeExclude` explicitly when needed. |
 | Corepack | Not bundled with Node 26; pnpm is installed with npm (`npm install -g pnpm@12.30.1`). |
 | Workflow file name | The workflow is named "CI" but the file is still `api-ci.yml`. |
