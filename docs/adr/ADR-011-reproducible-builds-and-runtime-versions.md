@@ -15,9 +15,11 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
   `apps/api/uv.lock` pins exact versions and is committed. `uv lock --check` must pass and
   `make setup` installs with `uv sync --locked`.
 - Python: `requires-python = ">=3.13,<3.14"`, `.python-version` = `3.13`.
-- Build backend: hatchling (src layout, package `futverso`).
+- Build backend: hatchling, pinned to `hatchling==1.33.0` in `[build-system].requires`
+  (task 01.3; uv does not lock build requirements). Bump it manually.
 - PostgreSQL 17 is the target server version. Databases must use UTF-8 encoding.
-- Redis 7+ and Node LTS are deferred to tasks 01.3 and 01.4, which will pin them.
+- Redis is pinned to 8.12.2 in Docker Compose (task 01.3; satisfies "Redis 7+"). Node LTS
+  is deferred to task 01.4.
 
 ### Versions resolved for task 01.1
 
@@ -70,6 +72,21 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
   container patch (3.13.18). `.python-version` pins only `3.13`; the drift is tracked in the
   development progress.
 
+### Verified in Docker Compose (task 01.3)
+
+Run locally on 2026-12-21 with Docker Engine 29.9.3 and Docker Compose v5.7.1:
+
+| Component | Version / pin |
+|---|---|
+| PostgreSQL | 17.12 (Debian 17.12-1.pgdg13+1), `UTF8`; `postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a` |
+| Redis | `redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a` |
+| API base image | `python:3.13.18-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534` (Python 3.13.18) |
+| uv (image build) | `ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c` |
+| hatchling | 1.33.0 |
+
+The host integration suite and `make test-all` passed against this PostgreSQL 17.12 (see
+[development progress](../development-progress.md)).
+
 ## Consequences
 
 - Dependency upgrades are explicit lockfile changes, proposed weekly by Dependabot
@@ -77,7 +94,8 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
   `staging`.
 - The PostgreSQL 16 vs 17 gap is closed: CI runs on 17 (task 01.2) and so does Docker
   Compose (task 01.3).
-- The hatchling build requirement is not pinned by `uv.lock`; pin it if builds ever drift.
+- The hatchling build requirement is pinned in `pyproject.toml` (not in `uv.lock`); bump it
+  manually.
 
 ## References
 

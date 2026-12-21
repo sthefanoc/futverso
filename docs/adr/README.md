@@ -28,3 +28,4 @@ change the decision recorded in §2.
 | ADR-012 | No mandatory ML provider dependency | In 00 §2; formalized in Stage 07/09 |
 | [ADR-013](ADR-013-openapi-contract-artifact.md) | OpenAPI contract as a committed, deterministic artifact | Accepted |
 | [ADR-014](ADR-014-ci-pipeline-github-actions.md) | API CI pipeline on GitHub Actions | Accepted |
+| [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted |
