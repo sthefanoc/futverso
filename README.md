@@ -92,8 +92,9 @@ UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets ab
 Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes weekly updates
 (Monday 06:00 America/Sao_Paulo, 7-day cooldown) for uv in `apps/api` (minor and patch
 grouped, `build:` commits) and for GitHub Actions (grouped, `ci:` commits), targeting
-`staging`. GitHub only reads `dependabot.yml` from the default branch, so updates start once
-the file reaches it.
+`staging`. GitHub reads `dependabot.yml` from the default branch, which is `staging`, so
+updates start once this file is merged there. Dependabot pull requests are never
+auto-merged.
 
 ## Tests
 

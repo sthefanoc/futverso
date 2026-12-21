@@ -286,17 +286,20 @@ a billing outage shows up as red, not as a green PR.
 
 ## Trade-offs
 
-- **Minutes.** Always-run costs minutes on every PR, and the private Free plan includes
-  2,000 per month. Five jobs per run, each billed rounded up to the minute.
+- **Minutes.** Always-run costs minutes on every PR while the repository is private; the
+  Free plan includes 2,000 per month. Five jobs per run, each billed rounded up to the
+  minute.
 - **Floating `postgres:17`.** Runs are not bit-for-bit repeatable across minor releases.
   We accept that for automatic security fixes and record the exact version on every run.
 - **Preview `uv audit`.** Fewer moving parts than pip-audit, at the cost of a preview
   command; pinning uv contains the risk.
 - **Dependabot and the default branch.** GitHub reads `dependabot.yml` only from the
-  default branch. This repository's default branch is `main`, so updates stay inert until
-  the file reaches it or the default branch becomes `staging`.
+  default branch. The default branch was switched from `main` to `staging` during this
+  task, so updates start as soon as the file merges into `staging`.
 - **No enforcement yet.** Branch protection is not available on Free private repositories,
-  so `ci-ok` is ready but cannot be required.
+  so `ci-ok` is ready but cannot be required. The owner plans to make the repository public
+  now that the full-history secrets scan is clean; that removes the minutes constraint and
+  makes branch protection and CodeQL available, both left for a later decision.
 
 ## Lessons learned
 

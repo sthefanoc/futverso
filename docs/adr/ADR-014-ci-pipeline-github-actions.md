@@ -53,9 +53,12 @@ branch protection/rulesets are not available.
 - The PostgreSQL minor version can change between runs; the probe makes that visible.
 - `uv audit` output or flags may change when uv is upgraded; re-check the `audit` target
   then. Network access to `api.osv.dev` is required.
-- Dependabot only acts once `dependabot.yml` is on the default branch.
+- Dependabot reads `dependabot.yml` from the default branch (`staging`), so it starts once
+  this file is merged.
 - `ci-ok` cannot be enforced until branch protection is available (paid plan or public
-  repository).
+  repository). The owner plans to make the repository public; Actions minutes then stop
+  being metered and CodeQL and branch protection become options, to be decided in a later
+  task.
 
 ## References
 

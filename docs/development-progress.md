@@ -114,9 +114,9 @@ and economy (Stage 10).
 | Item | Notes |
 |---|---|
 | PostgreSQL 16 vs 17 | Locally validated on PostgreSQL 16.15 only. The CI integration job (01.2) runs on `postgres:17` and fails unless the server is 17+ and UTF-8, but no run has started yet (account billing). Compose verification is pending in 01.3. |
-| Actions billing and minutes | The repository is private on a Free personal account (2,000 included minutes per month). CI runs are currently refused by GitHub because of a failed payment or spending limit; the owner must fix this in Billing & plans. Each run uses five jobs; billed minutes are rounded up per job. |
-| Dependabot inactive | GitHub reads `dependabot.yml` only from the default branch (`main`). Updates start once it reaches `main` or the default branch becomes `staging`. |
-| Branch protection | Not available for private repositories on the Free plan. `ci-ok` is the single check to require when it becomes available. |
+| Actions billing and minutes | The repository is private on a Free personal account (2,000 included minutes per month). CI runs are currently refused by GitHub because of a failed payment or spending limit; the owner must fix this in Billing & plans. Each run uses five jobs; billed minutes are rounded up per job. The owner approved making the repository public once the secrets scan is clean (it is: no leaks over the full history); standard GitHub-hosted runners are free for public repositories, so this item becomes moot then. |
+| Dependabot activation | The default branch is now `staging`, so Dependabot starts once PR #4 merges there. Its first PRs will also exercise the CI without secrets. |
+| Branch protection and CodeQL | Not available for private repositories on the Free plan. Both become options once the repository is public (out of scope for 01.2); `ci-ok` is the single check to require. |
 | `uv audit` is a preview command | Output and flags may change with a uv upgrade; uv is pinned, so re-check `make audit` when bumping uv. Requires `api.osv.dev`. |
 | Database encoding | `SQL_ASCII` clusters break the psycopg 3 dialect (text returned as bytes). Compose (01.3) must use UTF-8 (the official image default). |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |

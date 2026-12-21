@@ -1,6 +1,6 @@
 # Dependabot version updates. Pull requests target staging, like all other work.
-# Note: GitHub reads this file from the default branch only, so updates start once it
-# reaches the default branch. Dependabot pull requests are never auto-merged.
+# GitHub reads this file from the default branch (staging). Dependabot pull requests are
+# never auto-merged.
 version: 2
 updates:
   - package-ecosystem: uv

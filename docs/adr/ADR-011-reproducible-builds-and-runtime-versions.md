@@ -70,7 +70,8 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
 ## Consequences
 
 - Dependency upgrades are explicit lockfile changes, proposed weekly by Dependabot
-  (`.github/dependabot.yml`, task 01.2) once that file is on the default branch.
+  (`.github/dependabot.yml`, task 01.2) once that file is merged into the default branch,
+  `staging`.
 - The PostgreSQL 16 vs 17 gap stays a tracked risk until the CI integration job has run on
   17 (blocked by account billing at the time of writing) and Compose (01.3) runs on it.
   Nothing in 01.1 uses 17-only features.
