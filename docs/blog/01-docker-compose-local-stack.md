@@ -158,9 +158,14 @@ services get explicit environments, and the database URL is built for the intern
 x-database-url: &database-url "postgresql+psycopg://${POSTGRES_USER:-futverso}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-futverso}"
 ```
 
-The developer's `.env` holds host-oriented URLs (`127.0.0.1:5432`) for running Alembic and
-tests from the host. With `env_file: .env` those would override the container URL and the
+The developer's `.env` holds host-oriented URLs (`localhost:5432` in `.env.example`, or
+`127.0.0.1:5432` as the README suggests for tests) for running Alembic and tests from the
+host. With `env_file: .env` those would override the container URL and the
 API would try to reach PostgreSQL on its own loopback.
+
+Only the `api` service declares `build`; `migrate` reuses the same `futverso-api:local`
+image with `pull_policy: never`, so the image is built once per `make dev` and Compose never
+tries to pull a local-only tag from a registry.
 
 The ordering is expressed with conditions rather than sleeps:
 
@@ -211,13 +216,16 @@ A new `container` job lints the Dockerfile with hadolint, validates `compose.yam
 the image and checks that it runs as a non-root user, imports the package, sees the
 migrations and has the commit baked in. `ci-ok` now requires it. The full
 `docker compose up` smoke test is planned for task 01.5. Dependabot gained the `docker`
-and `docker-compose` ecosystems, so the digest pins do not rot.
+and `docker-compose` ecosystems, so the digest pins do not rot. Major versions of PostgreSQL
+and Redis, and minor or major versions of the Python base, are ignored there: a new
+PostgreSQL major cannot open an older data directory, and CI does not start the Compose
+stack yet, so such an update could pass CI and still break every developer's volume.
 
 ## Tests and results
 
 All of these ran locally on 2026-12-21 with Docker Engine 29.9.3 and Docker Compose
 v5.7.1. The sandbox could not download image blobs from `ghcr.io` and re-terminates TLS, so
-the local builds used an uncommitted Compose override that substituted an identical
+the local builds used an uncommitted Compose override that substituted an equivalent
 uv 0.11.32 binary for the uv stage and passed the proxy CA as the `build_ca` secret. The
 committed Dockerfile is built unmodified by the GitHub `container` job.
 

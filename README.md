@@ -70,6 +70,19 @@ Data lives in the named volumes `futverso_postgres-data` and `futverso_redis-dat
 make clean-volumes CONFIRM=yes
 ```
 
+### Upgrading PostgreSQL to a new major version
+
+Dependabot only proposes minor and patch updates for the Compose images. A new PostgreSQL
+major cannot open the old data volume, so upgrade manually with a dump and restore:
+
+```bash
+docker compose exec postgres pg_dumpall -U futverso > backup.sql
+# change the postgres image in compose.yaml (and its data path if the image requires it)
+make clean-volumes CONFIRM=yes
+make dev
+docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
+```
+
 ### Troubleshooting
 
 - **Port already in use:** set `POSTGRES_PORT`, `REDIS_PORT` or `API_PORT` in `.env` and
@@ -133,7 +146,7 @@ only reads the process environment.
 | `make build` | Build the API image (`futverso-api:local`). |
 | `make logs` | Follow Compose logs (`SERVICE=api` to filter). |
 | `make ps` | Show the Compose services. |
-| `make dev-migrate` | Re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
+| `make dev-migrate` | Build the API image and re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make seed-demo` | Placeholder: there is no demo data until Stages 02 and 03. |
 
@@ -163,8 +176,8 @@ UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets ab
 
 Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes weekly updates
 (Monday 06:00 America/Sao_Paulo, 7-day cooldown) for uv in `apps/api` (minor and patch
-grouped, `build:` commits), the Dockerfile base images and the Compose service images
-(`build:` commits) and GitHub Actions (grouped, `ci:` commits), targeting `staging`, the
+grouped, `build:` commits), the Dockerfile base images (Python stays on 3.13.x) and the
+Compose service images (no major PostgreSQL/Redis upgrades; `build:` commits) and GitHub Actions (grouped, `ci:` commits), targeting `staging`, the
 default branch. Dependabot pull requests are never
 auto-merged.
 

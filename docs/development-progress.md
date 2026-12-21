@@ -120,6 +120,9 @@ and uv 0.11.32. The sandbox cannot download blobs from `ghcr.io` and intercepts 
 local image builds used a sandbox-only Compose override (not committed) that substituted an
 equivalent uv 0.11.32 binary for the `ghcr.io/astral-sh/uv` stage and passed the proxy CA
 as the `build_ca` secret. The GitHub `container` job builds the committed Dockerfile as is.
+The rows below were run on the branch before commit `ef2348e` and the independent-review
+fixes; after those, `make dev` and `make dev-migrate` were re-run from a state without the
+API image (both pass; the image is now built once, by the `api` service).
 
 | Check | Command | Result |
 |---|---|---|
@@ -166,13 +169,15 @@ and economy (Stage 10).
 | Local database role | The Compose PostgreSQL user is the image superuser (local development only). Staging and production need separate least-privilege application and migration roles. |
 | Redis in Compose | No password, loopback-only port; unused by the API until 01.5. Owner decision (resolved 2026-12-21): keep Redis 8 (AGPLv3 option) rather than Valkey. |
 | `postgres:17` in CI vs pinned in Compose | CI floats on `postgres:17` (security minors, ADR-014); Compose pins `17.12` by digest and relies on Dependabot. Versions can differ briefly. |
-| OpenAPI exporter path | Resolved in 01.3 (PR #3 follow-up #6): outside a source checkout the exporter requires `--output`. |
+| OpenAPI exporter path | Resolved in 01.3 (PR #3 review follow-up item 6): outside a source checkout the exporter requires `--output`. |
 | Image size | The API image is 206 MB on the CI runner, mostly the Debian slim base. Revisit if deployment size matters. |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |
 | Problem `type` | All problems use `about:blank` until a public domain/URI scheme for problem types is decided. |
 | pytest-socket | Resolved in 01.3 without changes: tests run on the host against the Compose PostgreSQL on `127.0.0.1` (same model as the CI service container); the runtime image has no dev dependencies, so there is no test container. |
 | Reloader output | With `--reload`, uvicorn's supervisor prints a few plain-text startup lines before the app configures JSON logging. Production runs without `--reload`. |
 | PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input (e.g. `invalid input syntax for type integer: "..."`) and reach logged tracebacks. Consider scrubbing exception text or validating input before it reaches SQL. |
+| hadolint image in CI | `HADOLINT_IMAGE` in `.github/workflows/api-ci.yml` is pinned by tag and digest inside an environment variable, which Dependabot does not update. Bump it manually. |
+| Dependabot major/minor ignores | Dependabot ignores PostgreSQL/Redis majors and Python base minors/majors (data-volume and `requires-python` safety). Those upgrades are manual (PostgreSQL: dump/restore, see README and ADR-015). |
 | hatchling | Pinned to `hatchling==1.33.0` in 01.3. uv does not lock build requirements and Dependabot may not bump them, so update it manually. |
 | HTTP client in lifespan | 01-setup step 2 mentions an HTTP client in the lifespan; none is created until a feature needs one. |
 

@@ -22,10 +22,14 @@ a sound basis for later deployments.
   `migrations/`: no uv, compilers, tests or dev tools.
 - **User:** numeric non-root `10001:10001`; application files are root-owned and read-only.
 - **Pins:** every base and service image is pinned by tag and index digest, written as
-  literal `FROM`/`image:` references so Dependabot can update them
+  literal `FROM`/`image:` references so Dependabot can update them. Dependabot ignores
+  major updates of `postgres` and `redis` and minor/major updates of the `python` base
+  (`requires-python` is `>=3.13,<3.14`); those upgrades are manual.
   (python, uv, `postgres:17.12-trixie`, `redis:8.12.2`). Dependabot's `docker` and
   `docker-compose` ecosystems propose updates. CI keeps `postgres:17` floating on purpose
   (ADR-014); Compose pins it.
+- **Image build:** only the `api` service declares `build`; `migrate` reuses
+  `futverso-api:local` with `pull_policy: never`.
 - **Migrations:** run by a one-shot `migrate` service from the same image
   (`alembic upgrade head`); the API waits for it to complete successfully. The API never
   migrates at startup.
@@ -52,6 +56,12 @@ a sound basis for later deployments.
   least-privilege application and migration roles (`MIGRATION_DATABASE_URL`).
 - Redis has no password and is reachable on loopback only, acceptable for local
   development.
+- A PostgreSQL major upgrade (for example 17 to 18) cannot reuse the existing data volume:
+  dump with `docker compose exec postgres pg_dumpall -U futverso > backup.sql`, change the
+  image, recreate the volume (`make clean-volumes CONFIRM=yes`), start the stack and
+  restore with `docker compose exec -T postgres psql -U futverso -d postgres < backup.sql`.
+  PostgreSQL 18 images also expect a different data path
+  (`/var/lib/postgresql/<major>/docker`), so the volume mount changes with it.
 - Builds behind a TLS-intercepting proxy can pass an extra CA as the optional BuildKit
   secret `build_ca`, which never lands in a layer.
 
