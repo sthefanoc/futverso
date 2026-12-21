@@ -97,7 +97,7 @@ jobs:
         run: |
           rc=0
           make test 2>&1 | tee "$RUNNER_TEMP/unit.log" || rc=$?
-          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/unit.log" | tail -n 1 | tr -d '=' | xargs)"
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/unit.log" | tail -n 1 | tr -d '=' | xargs || true)"
           echo "::notice title=Unit tests::${summary:-no pytest summary found}"
           exit "$rc"
 
@@ -188,7 +188,7 @@ jobs:
         run: |
           rc=0
           make test-integration 2>&1 | tee "$RUNNER_TEMP/integration.log" || rc=$?
-          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/integration.log" | tail -n 1 | tr -d '=' | xargs)"
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/integration.log" | tail -n 1 | tr -d '=' | xargs || true)"
           echo "::notice title=Integration tests::${summary:-no pytest summary found}"
           if (( rc != 0 )); then exit "$rc"; fi
           if [[ "$summary" != *passed* || "$summary" == *skipped* ]]; then
@@ -200,8 +200,8 @@ jobs:
         run: |
           rc=0
           make test-all 2>&1 | tee "$RUNNER_TEMP/all.log" || rc=$?
-          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/all.log" | tail -n 1 | tr -d '=' | xargs)"
-          coverage="$(grep -Eo 'Total coverage: [0-9.]+%' "$RUNNER_TEMP/all.log" | tail -n 1)"
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/all.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          coverage="$(grep -Eo 'Total coverage: [0-9.]+%' "$RUNNER_TEMP/all.log" | tail -n 1 || true)"
           echo "::notice title=All tests::${summary:-no pytest summary found}; ${coverage:-no coverage total found}"
           if (( rc != 0 )); then exit "$rc"; fi
           if [[ "$summary" != *passed* || "$summary" == *skipped* ]]; then
