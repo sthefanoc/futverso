@@ -9,7 +9,8 @@ export default defineConfig({
   // The stub API holds global state switched by the tests.
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
+  // No retries anywhere: a flaky test must fail the run, not pass on a second attempt.
+  retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
