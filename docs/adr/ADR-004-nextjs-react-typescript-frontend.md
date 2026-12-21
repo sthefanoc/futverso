@@ -30,11 +30,14 @@ Task 01.4 was split by the orchestrator (owner may override):
   file is committed with the contract's SHA-256 in its header; `make client-check` fails on
   drift and runs in CI.
 - **Browser to API:** the browser calls only its own origin. A Route Handler
-  (`app/api/[...path]/route.ts`) proxies `GET`/`HEAD` for `/api/v1/*` and
+  (`app/api/[...path]/route.ts`) proxies `GET` for `/api/v1/*` and `GET`/`HEAD` for
   `/api/health/{live,ready}` to `API_INTERNAL_URL`, which is read **at request time**. It
-  forwards an allowlist of headers, validates `x-request-id`, applies a 5 s timeout and
-  answers with RFC 9457 Problem Details (502 unreachable, 504 timeout, 500 misconfigured,
-  404 unknown path, 405 other methods). Next.js `rewrites()` were rejected because their
+  forwards an allowlist of headers and validates `x-request-id`. It buffers the upstream
+  body (1 MiB cap) under a single 5 s deadline and relays only JSON content types. Every
+  `/api/*` response gets a sandboxing CSP (`default-src 'none'; frame-ancestors 'none';
+  sandbox`) and `nosniff`. Failures are RFC 9457 Problem Details: 502 unreachable,
+  redirect, non-JSON or oversized; 504 timeout; 500 misconfigured; 404 unknown path;
+  405 other methods, or `HEAD` outside the health probes. Next.js `rewrites()` were rejected because their
   destinations are serialized into `.next/routes-manifest.json` at build time (verified:
   see Consequences), which would bake the API address into the image built in 01.4b.
 - **Styling:** Tailwind CSS 4 with the system font stack (no web font download).
@@ -44,11 +47,12 @@ Task 01.4 was split by the orchestrator (owner may override):
 - **Security headers:** a baseline Content-Security-Policy (`default-src 'self'`,
   `script-src 'self' 'unsafe-inline'`, `connect-src 'self'`, `frame-ancestors 'none'`,
   `object-src 'none'`), `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`,
-  `Permissions-Policy`, and no `X-Powered-By`.
+  `Permissions-Policy`, and no `X-Powered-By`. `/api/*` gets the stricter API policy
+  above instead of the page policy.
 - **Tooling:** pnpm workspace at the repository root (`apps/web`, `packages/*`); ESLint 9
   with `eslint-config-next`; Prettier; Vitest + Testing Library (coverage threshold 80% for
   lines and branches on `lib/` and `features/`); Playwright + axe against the production
-  build and a stub API.
+  build and a stub API, with no retries (a flaky test fails the run).
 - **Deferred:** ECharts and shadcn/ui are part of the decision in 00 §2 but are introduced
   with the first screen that needs them (Stage 05), not as unused dependencies now.
 

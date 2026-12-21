@@ -137,7 +137,7 @@ read it from `.env`: pass it as a variable as above. See
 
 ```bash
 cp .env.example .env        # then edit DATABASE_URL to point at your PostgreSQL
-make setup                  # uv sync --locked inside apps/api
+make setup-api              # uv sync --locked inside apps/api
 make migrate                # alembic upgrade head
 make dev-api                # http://127.0.0.1:8000
 ```
@@ -167,7 +167,7 @@ only reads the process environment.
 | `make format` | `format-api` (Ruff) and `format-web` (Prettier). |
 | `make test` | `test-api` (unit and API tests, no database) and `test-web` (Vitest, coverage threshold 80%). |
 | `make test-integration` | Tests against a real PostgreSQL (`TEST_DATABASE_URL` required). |
-| `make test-all` | Every test with coverage; fails under 85%. |
+| `make test-all` | Every API test (unit, API, integration) with coverage; fails under 85%. Web tests are not included. |
 | `make migrate` | `alembic upgrade head`. |
 | `make migrate-check` | `alembic check`: fail if the models and the migrated schema drift. |
 | `make openapi` | Regenerate `apps/api/openapi.json`. |
@@ -187,7 +187,9 @@ only reads the process environment.
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make seed-demo` | Placeholder: there is no demo data until Stages 02 and 03. |
 
-Each aggregate also has `-api` and `-web` variants. The web container (01.4b) and Celery
+Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
+`format`, `test`, `audit`) run both halves, so they need Python/uv **and** Node 26/pnpm;
+use the `-api` targets for an API-only environment. The web container (01.4b) and Celery
 (01.5) are added by later Stage 01 tasks.
 
 ## Continuous integration
@@ -200,9 +202,9 @@ not. The workflow only has `contents: read` and uses no secrets.
 
 | Job | Steps (reproduce locally with) |
 |---|---|
-| `quality` | `make lock-check`, `make setup`, `make lint`, `make openapi-check`, `make audit` |
-| `unit` | `make setup`, `make test` |
-| `integration` | PostgreSQL 17 service (UTF-8); version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
+| `quality` | `make lock-check`, `make setup-api`, `make lint-api`, `make openapi-check`, `make audit-api` |
+| `unit` | `make setup-api`, `make test-api` |
+| `integration` | PostgreSQL 17 service (UTF-8); `make setup-api`; version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
@@ -211,7 +213,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 
 To reproduce the integration job, point `TEST_DATABASE_URL` and `DATABASE_URL` at an empty
 UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets above.
-`make audit` queries `api.osv.dev`; if OSV is unreachable or down, the target (and the CI
+`make audit-api` queries `api.osv.dev`; if OSV is unreachable or down, the target (and the CI
 `quality` job) fails rather than passing silently, so re-run it once the service is back.
 
 Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes weekly updates
@@ -226,7 +228,8 @@ auto-merged.
 ## Tests
 
 ```bash
-make test                                   # no PostgreSQL required
+make test-api                               # API only; no PostgreSQL required
+make test-web                               # web only; needs Node 26 and pnpm
 export TEST_DATABASE_URL=postgresql+psycopg://futverso:change-me@localhost:5432/futverso_test
 make test-integration                       # fails if TEST_DATABASE_URL is missing
 make test-all                               # coverage report, --cov-fail-under=85

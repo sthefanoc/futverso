@@ -26,14 +26,31 @@ The browser only calls its own origin. `app/api/[...path]/route.ts` proxies:
 | `/api/v1/<path>` | `${API_INTERNAL_URL}/api/v1/<path>` |
 | `/api/health/live`, `/api/health/ready` | `${API_INTERNAL_URL}/health/live`, `/health/ready` |
 
-Only `GET` and `HEAD` are forwarded (others: 405). Encoded slashes, backslashes and dot
+Only `GET` is forwarded, plus `HEAD` for the two health probes (the API's `/api/v1` routes
+are GET-only, so `HEAD` there is a 405 with `Allow: GET`; other methods: 405 with
+`Allow: GET, HEAD`). Encoded slashes, backslashes and dot
 segments are rejected (404). Request headers forwarded: `accept`, `accept-language`,
 `if-none-match`, `x-request-id` (a new one is generated if missing or malformed). Response
 headers kept: `content-type`, `cache-control`, `etag`, `retry-after`, `x-request-id`.
-Errors are Problem Details: 502 `UPSTREAM_UNAVAILABLE`, 504 `UPSTREAM_TIMEOUT` (5 s),
+Errors are Problem Details: 502 `UPSTREAM_UNAVAILABLE`, 504 `UPSTREAM_TIMEOUT`,
 500 `PROXY_MISCONFIGURED`, 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED`.
-Upstream redirects (3xx other than 304) become 502, because `location` is not relayed
-(it would expose the internal API address).
+
+- **Deadline:** one 5 s timeout covers the whole exchange. The upstream body is buffered
+  (at most 1 MiB) before anything is sent, so a slow body is a 504, never a truncated 200.
+  A larger body is a 502.
+- **Content types:** only `application/json` and `application/problem+json` bodies are
+  relayed. Anything else (for example `text/html`) is a 502, so the API can never serve a
+  document that runs on the web origin.
+- **Response lockdown:** every `/api/*` response carries
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` and
+  `X-Content-Type-Options: nosniff` (set by the proxy and by `next.config.ts`).
+- **Redirects:** upstream 3xx (other than 304) become 502, because `location` is not
+  relayed (it would expose the internal API address).
+- **Framework errors:** a few malformed requests never reach the Route Handler. An invalid
+  percent-encoding such as `/api/v1/%E0%A4%A` and the `TRACE` method get a plain-text
+  `500 Internal Server Error` from Next.js instead of Problem Details (the `TRACE`
+  response still carries the `/api` CSP; the invalid-encoding one does not). No upstream
+  call is made in either case.
 
 `API_INTERNAL_URL` is read per request (not baked into the build), must be an `http`/`https`
 origin without credentials, path, query or fragment, and is never logged.

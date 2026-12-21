@@ -84,17 +84,26 @@ file differs, so an API change without `make client` fails CI.
 
 ### The proxy
 
-The Route Handler forwards only `GET` and `HEAD`, and only two path families:
-`/api/v1/*` (unchanged) and `/api/health/live|ready` (mapped to `/health/*`). Everything
-else is a Problem Details response:
+The Route Handler forwards only two path families: `/api/v1/*` (unchanged, `GET` only,
+because the API's routes there are GET-only) and `/api/health/live|ready` (mapped to
+`/health/*`, `GET` and `HEAD`). Everything else is a Problem Details response:
 
 | Situation | Status | `code` |
 |---|---|---|
-| Other method | 405 | `METHOD_NOT_ALLOWED` |
+| Other method, or `HEAD` outside the health probes | 405 | `METHOD_NOT_ALLOWED` |
 | Unknown path, dot segments, encoded `/` or `\` | 404 | `NOT_FOUND` |
 | API unreachable | 502 | `UPSTREAM_UNAVAILABLE` |
-| No answer in 5 s | 504 | `UPSTREAM_TIMEOUT` |
+| Upstream redirect, non-JSON body, or body over 1 MiB | 502 | `UPSTREAM_UNAVAILABLE` |
+| Headers and body not complete within 5 s | 504 | `UPSTREAM_TIMEOUT` |
 | `API_INTERNAL_URL` missing or invalid in production | 500 | `PROXY_MISCONFIGURED` |
+
+The body is buffered under the same deadline before anything is sent. An earlier
+version only timed the headers, so a slow body could reach the browser as a truncated
+`200`. Only JSON content types are relayed, and every `/api/*` response carries
+`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` plus
+`nosniff`. Without that, an upstream `text/html` response would run as a page on the web
+origin, under the page CSP that allows inline scripts. An independent review found both
+issues.
 
 Headers are allowlisted in both directions, so cookies and other request headers are not
 forwarded and upstream response headers are dropped unless listed. An incoming
@@ -140,18 +149,20 @@ All numbers below are from real runs on 2026-12-21 (Node 26.15.1, pnpm 12.30.1).
 
 | Check | Result |
 |---|---|
-| Unit tests (`make test-web`) | 11 (api-client) + 59 (web) passed |
-| Web coverage (`lib/`, `features/`) | 100% lines, 98.96% branches (threshold 80%) |
+| Unit tests (`make test-web`) | 11 (api-client) + 67 (web) passed |
+| Web coverage (`lib/`, `features/`) | 100% lines, 98.33% branches (threshold 80%) |
 | Lint (`make lint-web`) | ESLint 0 errors / 0 warnings, Prettier clean, `tsc` clean |
 | Build | `○ /` static, `ƒ /api/[...path]` dynamic |
-| Playwright (`make e2e-web`) | 14 passed in 6.3 s (7 tests on 1280×800 and 360×740) |
+| Playwright (`make e2e-web`, no retries) | 18 passed in 6.4 s (9 tests on 1280×800 and 360×740) |
 | axe (WCAG 2.0/2.1/2.2 A and AA tags) | 0 violations on desktop and mobile |
 | `pnpm audit` (runtime and dev) | No known vulnerabilities |
 
 The end-to-end tests run against a small stub API whose state can be switched between
 ready, not ready and down. They check each widget state, the retry flow, the skip link,
 that there is no horizontal overflow on a 360 px screen, the security headers and the
-proxy's 404 and 405 answers.
+proxy's 404 and 405 answers. They also check that an HTML response from the stub API
+becomes a 502, that `/api/*` responses carry the sandbox CSP, and that `HEAD` works only on
+the health probes.
 
 We also ran the page against the real Compose stack:
 
