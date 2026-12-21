@@ -61,20 +61,22 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
 - `postgres:17` is a floating major tag: runs pick up 17.x minor releases (security fixes)
   without a commit, at the cost of runs not being bit-for-bit repeatable. The probe makes
   the exact version of every run visible.
-- **Status: pending.** The first runs on PR #4 (2026-12-21) did not start: GitHub reported
-  "The job was not started because recent account payments have failed or your spending
-  limit needs to be increased". The exact PostgreSQL 17 version and Python patch will be
-  recorded here from the first successful run. Locally, the 01.2 targets were re-validated
-  on PostgreSQL 16.15 (see [development progress](../development-progress.md)).
+- **Verified** by [run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)
+  on `staging` `ce5203e` (2026-12-21): PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1,
+  `server_version_num=170012`, `UTF8`), Python 3.13.14, uv 0.11.32. 111 tests passed with
+  97.35% coverage. Earlier runs did not start because of an account billing block while the
+  repository was private.
+- The CI Python patch (3.13.14, provided by uv on the runner) differs from the local and
+  container patch (3.13.18). `.python-version` pins only `3.13`; the drift is tracked in the
+  development progress.
 
 ## Consequences
 
 - Dependency upgrades are explicit lockfile changes, proposed weekly by Dependabot
   (`.github/dependabot.yml`, task 01.2) once that file is merged into the default branch,
   `staging`.
-- The PostgreSQL 16 vs 17 gap stays a tracked risk until the CI integration job has run on
-  17 (blocked by account billing at the time of writing) and Compose (01.3) runs on it.
-  Nothing in 01.1 uses 17-only features.
+- The PostgreSQL 16 vs 17 gap is closed: CI runs on 17 (task 01.2) and so does Docker
+  Compose (task 01.3).
 - The hatchling build requirement is not pinned by `uv.lock`; pin it if builds ever drift.
 
 ## References

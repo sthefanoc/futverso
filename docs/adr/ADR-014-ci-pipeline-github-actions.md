@@ -55,10 +55,10 @@ branch protection/rulesets are not available.
   then. Network access to `api.osv.dev` is required.
 - Dependabot reads `dependabot.yml` from the default branch (`staging`), so it starts once
   this file is merged.
-- `ci-ok` cannot be enforced until branch protection is available (paid plan or public
-  repository). The owner plans to make the repository public; Actions minutes then stop
-  being metered and CodeQL and branch protection become options, to be decided in a later
-  task.
+- `ci-ok` cannot be enforced until branch protection is configured. Update (2026-12-21):
+  the repository is now public, so Actions minutes are no longer metered and branch
+  protection (requiring `ci-ok`) and CodeQL are available; enabling them is an owner
+  decision.
 
 ## References
 

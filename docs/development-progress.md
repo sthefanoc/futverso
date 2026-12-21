@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-21 (task 01.2).
+Last updated: 2026-12-21 (task 01.3).
 
 ## Status legend
 
@@ -36,7 +36,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | Task | Scope | Depends on | Status | PR |
 |---|---|---|---|---|
 | 01.1 | Backend API foundation (`apps/api`): settings, logging, request IDs, Problem Details, async DB session, health/version, async Alembic baseline, OpenAPI export, Makefile, ADR-001/002/003/011/013 | — | Merged (2026-12-21, merge commit `081f845`) | [#3](https://github.com/sthefanoc/futverso/pull/3) |
-| 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | In Review (CI runs blocked by account billing) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
+| 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | Merged (2026-12-21, merge commit `ce5203e`; CI verified by [run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
 | 01.3 | Dockerfile, Docker Compose (api, postgres, redis, one-shot migration), Makefile `dev`/`down` | 01.1 | Planned | — |
 | 01.4 | Next.js web app and generated TypeScript client in `packages/api-client`, ADR-004 | 01.1, 01.3 | Planned | — |
 | 01.5 | Celery worker/beat profile, compose smoke test, ADR-005, Stage 01 closure | 01.3 | Planned | — |
@@ -48,7 +48,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#1](https://github.com/sthefanoc/futverso/pull/1) | Project specifications (docs) | `staging` | Merged |
 | [#2](https://github.com/sthefanoc/futverso/pull/2) | `staging` → `production` | `production` | Open |
 | [#3](https://github.com/sthefanoc/futverso/pull/3) | Feat add fastapi api foundation | `staging` | Merged |
-| [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | In Review |
+| [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | Merged |
 
 ## Validation results (task 01.1)
 
@@ -97,12 +97,20 @@ UTF-8 PostgreSQL 16.15 cluster on `127.0.0.1` (no PostgreSQL 17 or Docker in the
 
 | Run | Head | Result |
 |---|---|---|
-| [50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716) (attempts 1 and 2) | `5b22dd5` | Not started. Every job failed after about 2 s with no steps: "The job was not started because recent account payments have failed or your spending limit needs to be increased." `ci-ok` also failed (no false green). |
-| [50701169805](https://github.com/sthefanoc/futverso/actions/runs/50701169805) | `a11946d` | Not started (same billing annotation). |
-| [50701279389](https://github.com/sthefanoc/futverso/actions/runs/50701279389) | `87ea10b` | Not started (same billing annotation). |
+| [50700688716](https://github.com/sthefanoc/futverso/actions/runs/50700688716) (attempts 1 and 2), [50701169805](https://github.com/sthefanoc/futverso/actions/runs/50701169805), [50701279389](https://github.com/sthefanoc/futverso/actions/runs/50701279389), [50701448454](https://github.com/sthefanoc/futverso/actions/runs/50701448454) | PR #4 heads | Not started while the repository was private: "recent account payments have failed or your spending limit needs to be increased". `ci-ok` failed too (no false green). History only. |
+| [50702770823](https://github.com/sthefanoc/futverso/actions/runs/50702770823) | `ce5203e` (push to `staging`) | Not started (same billing block, before the repository became public). |
+| [50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575) | `ce5203e` (`workflow_dispatch` on `staging`) | **Success** after the repository became public: `quality` 17 s, `unit` 20 s, `integration` 36 s, `secrets` 10 s, `ci-ok` 3 s. |
 
-PostgreSQL 17 version, CI Python patch version and CI test counts are pending a run that
-starts; they will be recorded here and in ADR-011.
+Results of run 50702958575 (from the job annotations):
+
+| Item | Value |
+|---|---|
+| PostgreSQL | 17.12 (Debian 17.12-1.pgdg13+1), `server_version_num=170012`, encoding `UTF8` |
+| Python / uv | 3.13.14 / 0.11.32 (`ubuntu-24.04`) |
+| Unit + API tests | 101 passed, 10 deselected |
+| Integration tests | 10 passed, 0 skipped |
+| All tests + coverage | 111 passed, 97.35% coverage |
+| Dependency audit, secrets scan, lint, OpenAPI check | Pass |
 
 ## Pending decisions
 
@@ -115,10 +123,8 @@ and economy (Stage 10).
 
 | Item | Notes |
 |---|---|
-| PostgreSQL 16 vs 17 | Locally validated on PostgreSQL 16.15 only. The CI integration job (01.2) runs on `postgres:17` and fails unless the server is 17+ and UTF-8, but no run has started yet (account billing). Compose verification is pending in 01.3. |
-| Actions billing and minutes | The repository is private on a Free personal account (2,000 included minutes per month). CI runs are currently refused by GitHub because of a failed payment or spending limit; the owner must fix this in Billing & plans. Each run uses five jobs; billed minutes are rounded up per job. The owner approved making the repository public once the secrets scan is clean (it is: no leaks over the full history); standard GitHub-hosted runners are free for public repositories, so this item becomes moot then. |
-| Dependabot activation | The default branch is now `staging`, so Dependabot starts once PR #4 merges there. Its first PRs will also exercise the CI without secrets. |
-| Branch protection and CodeQL | Not available for private repositories on the Free plan. Both become options once the repository is public (out of scope for 01.2); `ci-ok` is the single check to require. |
+| Branch protection and CodeQL | Available now that the repository is public. Owner option: require the `ci-ok` check on `staging` and `production`, and enable CodeQL. |
+| Python patch drift | CI resolves Python 3.13.14 (uv on the runner) while the sandbox and the container image use 3.13.18; `.python-version` pins only `3.13`. Owner question: pin the patch? |
 | `uv audit` is a preview command | Output and flags may change with a uv upgrade; uv is pinned, so re-check `make audit` when bumping uv. Requires `api.osv.dev`. |
 | Database encoding | `SQL_ASCII` clusters break the psycopg 3 dialect (text returned as bytes). Compose (01.3) must use UTF-8 (the official image default). |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |
