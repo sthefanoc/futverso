@@ -30,6 +30,8 @@ def test_schema_content() -> None:
     assert schema["info"]["title"] == "Futverso API"
     assert "ProblemDetails" in schema["components"]["schemas"]
     assert set(schema["paths"]) == {"/health/live", "/health/ready", "/api/v1/version"}
+    for probe in ("/health/live", "/health/ready"):
+        assert set(schema["paths"][probe]) == {"get", "head"}
 
 
 def test_committed_file_is_up_to_date(capsys: pytest.CaptureFixture[str]) -> None:

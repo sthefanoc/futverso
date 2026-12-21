@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -31,6 +31,11 @@ class NotReadyResponse(BaseModel):
     status: Literal["not_ready"]
 
 
+_READY_RESPONSES: dict[int | str, dict[str, Any]] = {
+    503: {"model": NotReadyResponse, "description": "Dependencies unavailable"}
+}
+
+
 async def check_database(engine: AsyncEngine) -> None:
     """Run ``SELECT 1`` on a pooled connection; raises on any failure."""
     async with engine.connect() as connection:
@@ -38,6 +43,7 @@ async def check_database(engine: AsyncEngine) -> None:
 
 
 @router.get("/live", response_model=LiveResponse, summary="Liveness probe")
+@router.head("/live", response_model=LiveResponse, summary="Liveness probe (HEAD)")
 async def live() -> JSONResponse:
     """Report that the process is running. Never touches the database."""
     return JSONResponse(LiveResponse(status="ok").model_dump(), headers=_NO_STORE)
@@ -46,8 +52,14 @@ async def live() -> JSONResponse:
 @router.get(
     "/ready",
     response_model=ReadyResponse,
-    responses={503: {"model": NotReadyResponse, "description": "Dependencies unavailable"}},
+    responses=_READY_RESPONSES,
     summary="Readiness probe",
+)
+@router.head(
+    "/ready",
+    response_model=ReadyResponse,
+    responses=_READY_RESPONSES,
+    summary="Readiness probe (HEAD)",
 )
 async def ready(request: Request, settings: SettingsDep) -> JSONResponse:
     """Report whether the database answers ``SELECT 1`` within the readiness timeout."""

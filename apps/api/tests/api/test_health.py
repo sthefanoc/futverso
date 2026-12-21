@@ -138,3 +138,24 @@ async def test_readiness_times_out_on_hanging_server(make_settings: SettingsFact
     assert response.json() == {"status": "not_ready"}
     assert 0.4 < elapsed < 2.0
     assert connections, "the probe should have reached the fake server"
+
+
+async def test_probes_support_head(
+    make_settings: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_app(make_settings(), configure_logs=False)
+    async with running_client(app) as client:
+        live = await client.head("/health/live")
+        not_ready = await client.head("/health/ready")
+
+        async def succeed(engine: AsyncEngine) -> None:
+            return None
+
+        monkeypatch.setattr(health, "check_database", succeed)
+        ready = await client.head("/health/ready")
+    assert live.status_code == 200
+    assert live.headers["cache-control"] == "no-store"
+    assert "x-request-id" in live.headers
+    assert not_ready.status_code == 503
+    assert not_ready.headers["cache-control"] == "no-store"
+    assert ready.status_code == 200

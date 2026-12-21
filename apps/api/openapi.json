@@ -246,6 +246,26 @@
         "tags": [
           "health"
         ]
+      },
+      "head": {
+        "description": "Report that the process is running. Never touches the database.",
+        "operationId": "live_health_live_head",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liveness probe (HEAD)",
+        "tags": [
+          "health"
+        ]
       }
     },
     "/health/ready": {
@@ -275,6 +295,36 @@
           }
         },
         "summary": "Readiness probe",
+        "tags": [
+          "health"
+        ]
+      },
+      "head": {
+        "description": "Report whether the database answers ``SELECT 1`` within the readiness timeout.",
+        "operationId": "ready_health_ready_head",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotReadyResponse"
+                }
+              }
+            },
+            "description": "Dependencies unavailable"
+          }
+        },
+        "summary": "Readiness probe (HEAD)",
         "tags": [
           "health"
         ]
