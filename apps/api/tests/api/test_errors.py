@@ -23,8 +23,8 @@ class TeapotError(AppError):
     type: ClassVar[str] = "https://futverso.test/problems/teapot"
 
 
-def _app_with_test_routes(make_settings: SettingsFactory) -> FastAPI:
-    app = create_app(make_settings(), configure_logs=False)
+def _app_with_test_routes(make_settings: SettingsFactory, **overrides: object) -> FastAPI:
+    app = create_app(make_settings(**overrides), configure_logs=False)
     router = APIRouter(prefix="/_test")
 
     @router.get("/boom")
@@ -143,6 +143,28 @@ async def test_unhandled_error_is_generic_500(
     access = next(r for r in records if r["logger"] == "futverso.access")
     assert access["status_code"] == 500
     assert access["request_id"] == "boom-1"
+
+
+async def test_500_has_cors_and_request_id_and_is_logged_once(
+    make_settings: SettingsFactory, log_stream: io.StringIO
+) -> None:
+    app = _app_with_test_routes(make_settings, ALLOWED_ORIGINS="http://web.test")
+    # raise_app_exceptions=True (default): the exception must not escape the app at all.
+    async with running_client(app) as client:
+        response = await client.get(
+            "/_test/boom", headers={"Origin": "http://web.test", "X-Request-ID": "cors-500"}
+        )
+    assert response.status_code == 500
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["access-control-allow-origin"] == "http://web.test"
+    assert response.headers["x-request-id"] == "cors-500"
+    assert response.json()["request_id"] == "cors-500"
+    records = [json.loads(line) for line in log_stream.getvalue().splitlines()]
+    errors = [r for r in records if r["level"] == "ERROR"]
+    assert len(errors) == 1
+    assert errors[0]["message"] == "unhandled exception"
+    assert errors[0]["request_id"] == "cors-500"
+    assert SECRET_MESSAGE in errors[0]["exception"]  # traceback stays server-side
 
 
 @pytest.mark.parametrize("path", ["/health/live", "/api/v1/nope"])

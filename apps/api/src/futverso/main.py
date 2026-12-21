@@ -12,7 +12,11 @@ from futverso.api import health
 from futverso.api.v1.router import api_v1_router
 from futverso.core.config import Settings, get_settings
 from futverso.core.db import create_engine_from_settings, create_sessionmaker
-from futverso.core.errors import install_exception_handlers, install_problem_openapi
+from futverso.core.errors import (
+    UnhandledExceptionMiddleware,
+    install_exception_handlers,
+    install_problem_openapi,
+)
 from futverso.core.logging import configure_logging
 from futverso.core.request_id import REQUEST_ID_HEADER, RequestContextMiddleware
 
@@ -61,6 +65,9 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
 
     install_exception_handlers(app)
 
+    # Middleware order: the last added is the outermost. UnhandledExceptionMiddleware is
+    # added first (innermost) so CORS and RequestContextMiddleware wrap its 500 responses.
+    app.add_middleware(UnhandledExceptionMiddleware)
     if settings.ALLOWED_ORIGINS:
         app.add_middleware(
             CORSMiddleware,

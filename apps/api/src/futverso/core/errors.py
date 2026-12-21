@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from futverso.core.request_id import (
     REQUEST_ID_HEADER,
@@ -253,8 +254,48 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         )
 
 
+class UnhandledExceptionMiddleware:
+    """Turn unexpected exceptions into a 500 problem response inside the middleware stack.
+
+    Starlette runs ``Exception`` handlers in ``ServerErrorMiddleware``, which sits outside
+    every user middleware: such responses would miss CORS headers, and the exception would
+    be re-raised and logged a second time by the server. Registered as the innermost user
+    middleware, this class renders the 500 itself so that CORS and request-ID middleware
+    still process the response, logs the exception exactly once and does not re-raise.
+    If the response has already started, the exception is re-raised unchanged.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def send_tracking_start(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_tracking_start)
+        except Exception as exc:
+            if response_started:
+                raise
+            response = await unhandled_exception_handler(Request(scope), exc)
+            await response(scope, receive, send)
+
+
 def install_exception_handlers(app: FastAPI) -> None:
-    """Register all Problem Details handlers on ``app``."""
+    """Register all Problem Details handlers on ``app``.
+
+    The ``Exception`` handler remains registered as a last resort for errors raised by
+    outer middleware; endpoint errors are handled by ``UnhandledExceptionMiddleware``.
+    """
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(AppError, app_error_handler)
