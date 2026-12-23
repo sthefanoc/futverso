@@ -114,7 +114,7 @@ client-check: ## Fail if the generated TypeScript client is out of date with ope
 
 # Dependency vulnerability audit of uv.lock (runtime and dev groups) against the OSV
 # database (api.osv.dev). Needs network access; a lookup failure fails the target.
-# `uv audit` is a preview command in uv 0.11; --preview-features acknowledges that.
+# `uv audit` is a preview command in uv 0.14; --preview-features acknowledges that.
 # Ignored advisories: none. Add `--ignore <ID>` here only with the ID and a justification.
 audit: audit-api audit-web ## Audit the API and web dependencies for known vulnerabilities
 

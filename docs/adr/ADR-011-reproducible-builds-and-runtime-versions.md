@@ -56,7 +56,7 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
 ### Verified in CI (task 01.2)
 
 - CI configuration ([ADR-014](ADR-014-ci-pipeline-github-actions.md)): `ubuntu-24.04`
-  runners, uv `0.11.32` (pinned in `setup-uv`), Python from `apps/api/.python-version`
+  runners, uv `0.14.0` (pinned in `setup-uv`; 0.11.32 until 2026-12-23), Python from `apps/api/.python-version`
   (`3.13`, the exact patch is logged by every job), PostgreSQL from the `postgres:17` service
   image. The integration job fails unless `server_version_num >= 170000` and the encoding is
   `UTF8`, and records `version()` in the job summary.
@@ -86,6 +86,14 @@ Run locally on 2026-12-21 with Docker Engine 29.9.3 and Docker Compose v5.7.1:
 
 The host integration suite and `make test-all` passed against this PostgreSQL 17.12 (see
 [development progress](../development-progress.md)).
+
+### uv 0.14.0 (2026-12-23)
+
+uv moves from 0.11.32 to 0.14.0 in CI (`UV_VERSION` in `.github/workflows/api-ci.yml`) and in
+the image build ([PR #6](https://github.com/sthefanoc/futverso/pull/6),
+`ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f`).
+Both pins must name the same version. The tables above record what was verified at the time
+and keep 0.11.32. `uv.lock` did not change.
 
 ### Node and pnpm (task 01.4a)
 

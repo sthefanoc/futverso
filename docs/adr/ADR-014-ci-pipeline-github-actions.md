@@ -30,7 +30,7 @@ branch protection/rulesets are not available.
   deliberate: CI follows 17.x minor (security) releases and the probe records the exact
   version of every run.
 - **Supply chain:** every `uses:` is pinned to a full commit SHA with a version comment;
-  only `actions/checkout` and `astral-sh/setup-uv` are used; uv is pinned (`0.11.32`);
+  only `actions/checkout` and `astral-sh/setup-uv` are used; uv is pinned (`0.14.0`);
   `UV_LOCKED=1`; top-level `permissions: contents: read`; `persist-credentials: false`;
   no secrets. Concurrency cancels superseded PR runs only.
 - **Secrets scan: gitleaks release binary**, downloaded from GitHub releases and verified
@@ -40,7 +40,7 @@ branch protection/rulesets are not available.
   binary needs neither.
 - **Dependency audit: `uv audit`** against OSV, auditing `uv.lock` including the dev group.
   Chosen over `pip-audit` because it reads `uv.lock` directly (no export step) and ships with
-  the pinned uv. It is a preview command in uv 0.11 (acknowledged with
+  the pinned uv. It is a preview command in uv 0.14 (acknowledged with
   `--preview-features audit-command`); because uv is pinned, behavior only changes with an
   explicit uv upgrade. A lookup failure (OSV outage) fails the job.
 - **No CodeQL or hosted coverage services** (not free for private repositories / not needed).
@@ -93,6 +93,13 @@ as `postgres:17`) for the Celery round-trip tests, a probe step that records
 `redis_version` and fails below 8, and `TEST_REDIS_URL=redis://127.0.0.1:6379/15` with
 `FUTVERSO_REQUIRE_REDIS=1`, so a missing Redis fails instead of skipping. The job count is
 unchanged (nine); the full Compose smoke job is task 01.5b.
+
+## Update (2026-12-23, uv 0.14.0)
+
+`UV_VERSION` moves from 0.11.32 to 0.14.0, together with the uv image in
+`apps/api/Dockerfile` ([PR #6](https://github.com/sthefanoc/futverso/pull/6)). Dependabot
+updates the image but not the workflow variable, so every uv upgrade needs a manual change
+here. `uv audit` is still a preview command in 0.14 and accepts the same flags.
 
 ## References
 
