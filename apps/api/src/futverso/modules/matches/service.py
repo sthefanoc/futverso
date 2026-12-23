@@ -1,34 +1,39 @@
 """Match write service: one transactional entry point, ``publish_release`` (ADR-008).
 
 Not exposed over HTTP (the public API is read-only); ingestion (Stage 03) and the admin
-CLI (02.5) call it. Every accepted change becomes a new immutable revision in one new
-dataset release; nothing is updated in place except the match projection.
+CLI (02.5) call it. Every accepted change becomes a new immutable revision or point
+adjustment (ADR-019) in one new dataset release, announced by one outbox event in the
+same transaction (ADR-020); nothing is updated in place except the match projection.
 """
 
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from futverso.core import events
 from futverso.core.errors import AppError
 from futverso.modules.catalog import public
 from futverso.modules.catalog.public import StageContext
 from futverso.modules.matches import repository
 from futverso.modules.matches.errors import (
     CONSTRAINT_ERRORS,
+    InvalidAdjustmentError,
     MatchValidationError,
     MatchVersionConflictError,
     SlotConflictError,
     UnknownReferenceError,
 )
 from futverso.modules.matches.models import (
+    AdjustmentAction,
     DatasetRelease,
     Match,
     MatchRevision,
     MatchStatus,
+    PointAdjustment,
     ReleaseCause,
     TimePrecision,
 )
@@ -44,6 +49,8 @@ from futverso.modules.matches.rules import (
 from futverso.modules.provenance import public as provenance
 
 _INVALID = "The match data does not satisfy the match rules."
+_INVALID_ADJUSTMENT = "The adjustment does not satisfy the adjustment rules."
+MAX_ADJUSTMENT_POINTS = 99
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,12 +80,58 @@ class MatchUpdate:
 
 
 @dataclass(frozen=True, slots=True)
+class NewAdjustment:
+    """A points deduction (negative) or award (positive) to a stage member (ADR-019).
+
+    ``slot`` is a stable key for idempotent re-imports of the same decision.
+    """
+
+    stage_id: uuid.UUID
+    participation_id: uuid.UUID
+    points: int
+    reason: str
+    effective_on: date
+    effective_round_id: uuid.UUID | None = None
+    decision_uri: str | None = None
+    slot: str | None = None
+    source_record_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AdjustmentAmendment:
+    """Replaces an adjustment in effect with new points (same stage member)."""
+
+    supersedes_id: uuid.UUID
+    points: int
+    reason: str
+    effective_on: date
+    effective_round_id: uuid.UUID | None = None
+    decision_uri: str | None = None
+    source_record_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AdjustmentRevocation:
+    """Withdraws an adjustment in effect (for example, a penalty overturned on appeal)."""
+
+    supersedes_id: uuid.UUID
+    reason: str
+    effective_on: date
+    decision_uri: str | None = None
+    source_record_id: uuid.UUID | None = None
+
+
+type AdjustmentChange = NewAdjustment | AdjustmentAmendment | AdjustmentRevocation
+
+
+@dataclass(frozen=True, slots=True)
 class PublishResult:
     """``release`` is None when every change was a no-op (nothing was written)."""
 
     release: DatasetRelease | None
     match_ids: list[uuid.UUID] = field(default_factory=list[uuid.UUID])
     revisions_written: int = 0
+    adjustment_ids: list[uuid.UUID] = field(default_factory=list[uuid.UUID])
 
 
 def revision_state(revision: MatchRevision) -> MatchState:
@@ -152,6 +205,8 @@ def _domain_error(exc: IntegrityError) -> AppError | None:
     if constraint in CONSTRAINT_ERRORS:
         known = CONSTRAINT_ERRORS[constraint]
         return type(known)(known.detail)
+    if isinstance(constraint, str) and constraint.startswith("ck_point_adjustment_"):
+        return InvalidAdjustmentError(_INVALID_ADJUSTMENT)
     if isinstance(constraint, str) and constraint.startswith("ck_"):
         return MatchValidationError(_INVALID)
     return None
@@ -180,6 +235,15 @@ class _PendingUpdate:
     change: MatchUpdate
     match: Match
     checksum: str
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingAdjustment:
+    """A validated adjustment row waiting for its release version."""
+
+    stage_id: uuid.UUID
+    participation_id: uuid.UUID
+    change: AdjustmentChange
 
 
 _Pending = _PendingNew | _PendingUpdate
@@ -228,14 +292,20 @@ async def publish_release(
     *,
     cause: ReleaseCause,
     created_by: str,
-    changes: Sequence[NewMatch | MatchUpdate],
+    changes: Sequence[NewMatch | MatchUpdate] = (),
+    adjustments: Sequence[AdjustmentChange] = (),
     note: str | None = None,
 ) -> PublishResult:
-    """Publish ``changes`` as one dataset release, all or nothing.
+    """Publish ``changes`` and ``adjustments`` as one dataset release, all or nothing.
 
     No-op changes (the same material state as the current revision, or an identical
-    fixture in an existing slot) are dropped; when nothing is left no release is created.
-    Only a ``correction`` may leave the status graph or change a published result.
+    fixture or root adjustment in an existing slot) are dropped; when nothing is left no
+    release and no event is created. Only a ``correction`` may leave the status graph or
+    change a published result. Every release enqueues exactly one ``data.changed`` outbox
+    event in the same transaction (ADR-020).
+
+    Adjustments (ADR-019): an amendment or revocation supersedes one ``apply`` row that
+    nothing supersedes yet, published in an earlier release.
 
     Licence gate (ADR-018): a change may name the ``source_record_id`` it was observed in,
     and every ``ingestion`` change must. The record's source must be approved for storage
@@ -244,9 +314,11 @@ async def publish_release(
 
     Raises:
         MatchValidationError (and subclasses): a rule or database CHECK is violated.
-        MatchVersionConflictError: a match moved on since ``expected_version``.
-        SlotConflictError: the slot holds a different match.
-        UnknownReferenceError: a stage, match or source record does not exist.
+        InvalidAdjustmentError: an adjustment rule is violated.
+        MatchVersionConflictError: a match moved on since ``expected_version``, or the
+            superseded adjustment is already superseded.
+        SlotConflictError: the slot holds a different match or adjustment.
+        UnknownReferenceError: a stage, match, adjustment or source record does not exist.
         SourceUsageNotPermittedError: a record's source may not be published.
     """
     updates = [change for change in changes if isinstance(change, MatchUpdate)]
@@ -254,10 +326,17 @@ async def publish_release(
         raise MatchValidationError("A match may change only once per release.")
     for change in changes:
         check_kickoff(change.state, change.observed_at)
-        if cause == ReleaseCause.INGESTION and change.source_record_id is None:
-            raise MatchValidationError("An ingested change needs its source record.")
+    for adjustment in adjustments:
+        _check_adjustment(adjustment)
+    superseded = [item.supersedes_id for item in adjustments if not isinstance(item, NewAdjustment)]
+    if len(set(superseded)) != len(superseded):
+        raise MatchVersionConflictError("An adjustment may be superseded only once.")
+    if cause == ReleaseCause.INGESTION and any(
+        item.source_record_id is None for item in (*changes, *adjustments)
+    ):
+        raise MatchValidationError("An ingested change needs its source record.")
     try:
-        return await _publish(session, cause, created_by, note, changes, updates)
+        return await _publish(session, cause, created_by, note, changes, updates, adjustments)
     except IntegrityError as exc:
         await session.rollback()
         error = _domain_error(exc)
@@ -279,12 +358,14 @@ async def _publish(
     note: str | None,
     changes: Sequence[NewMatch | MatchUpdate],
     updates: list[MatchUpdate],
+    adjustments: Sequence[AdjustmentChange],
 ) -> PublishResult:
+    # Lock order: publication, matches, sources, superseded adjustments (ADR-019).
     await repository.lock_publication(session)
     matches = await repository.lock_matches(session, [change.match_id for change in updates])
     if len(matches) != len(updates):
         raise UnknownReferenceError("The match does not exist.")
-    await _check_sources(session, changes)
+    await _check_sources(session, [*changes, *adjustments])
     revisions = await repository.get_revisions(
         session, [match.current_revision_id for match in matches.values()]
     )
@@ -301,7 +382,8 @@ async def _publish(
             )  # fmt: skip
         if planned is not None:
             pending.append(planned)
-    if not pending:
+    pending_adjustments = await _plan_adjustments(session, adjustments)
+    if not pending and not pending_adjustments:
         await session.rollback()
         return PublishResult(release=None)
 
@@ -313,14 +395,134 @@ async def _publish(
     )
     session.add(release)
     await session.flush()
+    # Enqueued before the rows it announces: any later failure rolls it back with them.
+    await _enqueue_data_changed(session, release, pending, pending_adjustments)
     match_ids: list[uuid.UUID] = []
     for item in pending:
         match_ids.append(await _write(session, release.version, item))
+    adjustment_ids: list[uuid.UUID] = []
+    for adjustment in pending_adjustments:
+        adjustment_ids.append(await _write_adjustment(session, release.version, adjustment))
     await session.commit()
-    return PublishResult(release=release, match_ids=match_ids, revisions_written=len(pending))
+    return PublishResult(
+        release=release,
+        match_ids=match_ids,
+        revisions_written=len(pending),
+        adjustment_ids=adjustment_ids,
+    )
 
 
-async def _check_sources(session: AsyncSession, changes: Sequence[NewMatch | MatchUpdate]) -> None:
+async def _enqueue_data_changed(
+    session: AsyncSession,
+    release: DatasetRelease,
+    pending: Sequence[_Pending],
+    adjustments: Sequence[_PendingAdjustment],
+) -> None:
+    """One bounded ``data.changed`` event: counts and stage ids, never a list of rows."""
+    stage_ids = {
+        item.change.stage_id if isinstance(item, _PendingNew) else item.match.stage_id
+        for item in pending
+    } | {item.stage_id for item in adjustments}
+    await events.enqueue(
+        session,
+        event_type=events.DATA_CHANGED,
+        aggregate_type="dataset_release",
+        aggregate_id=str(release.version),
+        dataset_version=release.version,
+        payload={
+            "schema_version": 1,
+            "dataset_version": release.version,
+            "cause": release.cause,
+            "stage_ids": sorted(str(stage_id) for stage_id in stage_ids),
+            "match_revisions": len(pending),
+            "point_adjustments": len(adjustments),
+        },
+    )
+
+
+def _check_adjustment(item: AdjustmentChange) -> None:
+    """The rules that need no database (the CHECKs enforce them again)."""
+    if not isinstance(item, AdjustmentRevocation) and (
+        item.points == 0 or abs(item.points) > MAX_ADJUSTMENT_POINTS
+    ):
+        raise InvalidAdjustmentError("Adjustment points must be non-zero and within 99.")
+    if not item.reason.strip():
+        raise InvalidAdjustmentError("An adjustment needs a reason.")
+
+
+def _same_root(row: PointAdjustment, new: NewAdjustment) -> bool:
+    return (
+        row.supersedes_id is None
+        and row.action == AdjustmentAction.APPLY
+        and (row.participation_id, row.points, row.reason, row.effective_on)
+        == (new.participation_id, new.points, new.reason, new.effective_on)
+        and (row.effective_round_id, row.decision_uri, row.source_record_id)
+        == (new.effective_round_id, new.decision_uri, new.source_record_id)
+    )
+
+
+async def _plan_adjustments(
+    session: AsyncSession, adjustments: Sequence[AdjustmentChange]
+) -> list[_PendingAdjustment]:
+    superseded = [item.supersedes_id for item in adjustments if not isinstance(item, NewAdjustment)]
+    targets = await repository.lock_adjustments(session, superseded)
+    if len(targets) != len(superseded):
+        raise UnknownReferenceError("The adjustment does not exist.")
+    if any(target.action != AdjustmentAction.APPLY for target in targets.values()):
+        raise InvalidAdjustmentError("A revoked adjustment cannot be superseded.")
+    if await repository.superseded_ids(session, superseded):
+        raise MatchVersionConflictError("The adjustment was already superseded.")
+    planned: list[_PendingAdjustment] = []
+    for item in adjustments:
+        if not isinstance(item, NewAdjustment):
+            target = targets[item.supersedes_id]
+            planned.append(_PendingAdjustment(target.stage_id, target.participation_id, item))
+            continue
+        await _stage(session, item.stage_id)
+        if item.slot is not None:
+            existing = await repository.get_adjustment_by_slot(session, item.stage_id, item.slot)
+            if existing is not None:
+                if _same_root(existing, item):
+                    continue  # re-import of an identical decision
+                raise SlotConflictError(
+                    "The stage already has a different adjustment in this slot."
+                )
+        planned.append(_PendingAdjustment(item.stage_id, item.participation_id, item))
+    return planned
+
+
+async def _write_adjustment(
+    session: AsyncSession, dataset_version: int, item: _PendingAdjustment
+) -> uuid.UUID:
+    change = item.change
+    row = PointAdjustment(
+        id=uuid.uuid4(),
+        stage_id=item.stage_id,
+        participation_id=item.participation_id,
+        action=AdjustmentAction.APPLY,
+        reason=change.reason,
+        decision_uri=change.decision_uri,
+        effective_on=change.effective_on,
+        source_record_id=change.source_record_id,
+        dataset_version=dataset_version,
+    )
+    if isinstance(change, AdjustmentRevocation):
+        row.action = AdjustmentAction.REVOKE
+    else:
+        row.points = change.points
+        row.effective_round_id = change.effective_round_id
+    if isinstance(change, NewAdjustment):
+        row.slot = change.slot
+    else:
+        row.supersedes_id = change.supersedes_id
+    session.add(row)
+    await session.flush()
+    return row.id
+
+
+async def _check_sources(
+    session: AsyncSession, changes: Sequence[NewMatch | MatchUpdate | AdjustmentChange]
+) -> None:
     """Locks the sources after the matches (lock order: publication, matches, sources)."""
     record_ids = {change.source_record_id for change in changes} - {None}
     records = await provenance.lock_publishable_records(

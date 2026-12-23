@@ -3,6 +3,7 @@
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +12,14 @@ from futverso.modules.catalog import service as catalog_service
 from futverso.modules.catalog.models import Round, Season, Stage, StageMembership, StageType
 from futverso.modules.matches.models import MatchStatus, ReleaseCause, TimePrecision
 from futverso.modules.matches.rules import MatchState, Score
-from futverso.modules.matches.service import MatchUpdate, NewMatch, PublishResult, publish_release
+from futverso.modules.matches.service import (
+    AdjustmentChange,
+    MatchUpdate,
+    NewAdjustment,
+    NewMatch,
+    PublishResult,
+    publish_release,
+)
 from tests.fixtures.catalog import league_config
 from tests.integration.catalog.structure_builders import make_cup, make_participations, make_season
 
@@ -108,8 +116,34 @@ async def publish(
     session: AsyncSession,
     *changes: NewMatch | MatchUpdate,
     cause: ReleaseCause = ReleaseCause.MANUAL,
+    adjustments: tuple[AdjustmentChange, ...] = (),
 ) -> PublishResult:
-    return await publish_release(session, cause=cause, created_by=CREATED_BY, changes=changes)
+    return await publish_release(
+        session, cause=cause, created_by=CREATED_BY, changes=changes, adjustments=adjustments
+    )
+
+
+DECIDED_ON = date(2031, 9, 1)
+
+
+def deduction(
+    stage_id: uuid.UUID, participation_id: uuid.UUID, points: int = -3, **kwargs: Any
+) -> NewAdjustment:
+    """A fictional disciplinary decision."""
+    return NewAdjustment(
+        stage_id=stage_id,
+        participation_id=participation_id,
+        points=points,
+        reason=kwargs.pop("reason", "Fictional disciplinary decision"),
+        effective_on=kwargs.pop("effective_on", DECIDED_ON),
+        **kwargs,
+    )
+
+
+async def adjust(session: AsyncSession, *adjustments: AdjustmentChange) -> list[uuid.UUID]:
+    result = await publish(session, adjustments=adjustments)
+    assert result.release is not None
+    return result.adjustment_ids
 
 
 async def create_match(

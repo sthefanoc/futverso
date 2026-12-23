@@ -33,6 +33,12 @@ class NotStageMemberError(MatchValidationError):
     code: ClassVar[str] = "NOT_STAGE_MEMBER"
 
 
+class InvalidAdjustmentError(MatchValidationError):
+    """A point adjustment violates a rule (points, reason, dates or lineage)."""
+
+    code: ClassVar[str] = "INVALID_ADJUSTMENT"
+
+
 class UnknownReferenceError(MatchValidationError):
     code: ClassVar[str] = "UNKNOWN_REFERENCE"
 
@@ -83,5 +89,27 @@ CONSTRAINT_ERRORS: dict[str, AppError] = {
     "fk_match_revision_venue_id_venue": UnknownReferenceError("The venue does not exist."),
     "fk_match_revision_source_record_id_source_record": UnknownReferenceError(
         "The source record does not exist."
+    ),
+    # Point adjustments (02.4b, ADR-019).
+    "uq_point_adjustment_supersedes_id": MatchVersionConflictError(
+        "The adjustment was already superseded."
+    ),
+    "uq_point_adjustment_stage_id_slot": SlotConflictError(
+        "The stage already has an adjustment in this slot."
+    ),
+    "fk_point_adjustment_stage_id_participation_id_stage_membership": NotStageMemberError(
+        "The participant is not a member of the stage."
+    ),
+    "fk_point_adjustment_effective_round_id_stage_id_round": UnknownReferenceError(
+        "The round does not exist in this stage."
+    ),
+    "fk_point_adjustment_supersedes_lineage": UnknownReferenceError(
+        "The superseded adjustment does not exist for this stage member."
+    ),
+    "fk_point_adjustment_source_record_id_source_record": UnknownReferenceError(
+        "The source record does not exist."
+    ),
+    "fk_point_adjustment_dataset_version_dataset_release": UnknownReferenceError(
+        "The release does not exist."
     ),
 }

@@ -336,6 +336,66 @@ Partial unique index `(source_id, entity_type, external_id) WHERE status IN ('pr
 Trigger `trg_external_mapping_guard`: never deleted, identity immutable, and the status
 only moves `proposed → confirmed | rejected` or `confirmed → retired`.
 
+## Point adjustments and outbox (task 02.4b, revision `00ea59b095b0`)
+
+Points deductions and awards published through `dataset_release`
+([ADR-019](adr/ADR-019-point-adjustments.md)), and the transactional outbox
+([ADR-020](adr/ADR-020-transactional-outbox.md)).
+
+```mermaid
+erDiagram
+    stage_membership ||--o{ point_adjustment : "is adjusted"
+    round |o--o{ point_adjustment : "takes effect in"
+    point_adjustment |o--o| point_adjustment : "supersedes"
+    dataset_release ||--o{ point_adjustment : "publishes"
+    source_record |o--o{ point_adjustment : "evidences"
+```
+
+### point_adjustment (immutable)
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `stage_id`, `participation_id` | uuid | no | FK `stage_membership (stage_id, participation_id)` |
+| `effective_round_id` | uuid | yes | FK `round (id, stage_id)`: a round of the same stage |
+| `action` | varchar(8) | no | `apply`, `revoke` |
+| `points` | smallint | yes | set exactly on `apply` rows; −99 to 99, never 0 |
+| `reason` | varchar(500) | no | not blank |
+| `decision_uri` | varchar(2048) | yes | `https://`, no userinfo, query or fragment |
+| `effective_on` | date | no | 1850–2199 (a date, never an invented midnight) |
+| `supersedes_id` | uuid | yes | FK `point_adjustment (id, stage_id, participation_id)`: the same stage member; unique (a linear lineage); required on `revoke` rows; never the row itself |
+| `slot` | varchar(40) | yes | slug pattern; only on root rows; `(stage_id, slot)` unique |
+| `source_record_id` | uuid | yes | FK `source_record`; passes the licence gate |
+| `dataset_version` | bigint | no | FK `dataset_release` |
+| `created_at` | timestamptz | no | |
+
+Indexes `(stage_id, effective_on)`, `(participation_id)`, `(source_record_id)` and
+`(dataset_version)`. Triggers: `trg_point_adjustment_immutable` (no UPDATE or DELETE,
+`matches_row_immutable()`) and `trg_point_adjustment_supersedes` (BEFORE INSERT: the
+superseded row is an `apply` row of an earlier release). The adjustments in effect at
+version V are the `apply` rows published at or before V that no row published at or
+before V supersedes (`matches.public.stage_adjustments_as_of`).
+
+### outbox_event
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `event_type` | varchar(64) | no | dotted lowercase, e.g. `data.changed` |
+| `aggregate_type`, `aggregate_id` | varchar(32), varchar(64) | no | `^[a-z][a-z0-9_]{0,31}$`; not blank |
+| `dataset_version` | bigint | yes | `>= 1`; no FK (core never references module tables) |
+| `payload` | jsonb | no | an object; at most 65,536 bytes of jsonb text |
+| `attempts` | integer | no | default 0, `>= 0`, only increases |
+| `next_attempt_at` | timestamptz | no | default `now()` |
+| `delivered_at` | timestamptz | yes | set once |
+| `last_error` | varchar(64) | yes | an error code (`^[A-Z][A-Z0-9_]{0,63}$`), never a message |
+| `created_at` | timestamptz | no | |
+
+Partial index `ix_outbox_event_pending (next_attempt_at, id) WHERE delivered_at IS NULL`
+serves the `FOR UPDATE SKIP LOCKED` claim. Trigger `trg_outbox_event_guard`: only
+`attempts` (upwards), `next_attempt_at`, `last_error` and a first `delivered_at` change;
+only delivered events can be deleted. Every release writes one `data.changed` event
+(`aggregate_type` `dataset_release`, `aggregate_id` the version) whose payload is
+`{schema_version, dataset_version, cause, stage_ids, match_revisions, point_adjustments}`.
+
 ### API mapping (task 02.1b)
 
 Read-only endpoints under `/api/v1` (pagination contract:
