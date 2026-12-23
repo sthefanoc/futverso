@@ -34,6 +34,7 @@ def test_schema_content() -> None:
         "/health/ready",
         "/api/v1/version",
         *CATALOG_ERRORS,
+        *MATCH_ERRORS,
     }
     for probe in ("/health/live", "/health/ready"):
         assert set(schema["paths"][probe]) == {"get", "head"}
@@ -51,11 +52,20 @@ CATALOG_ERRORS = {
 }
 
 
-def test_catalog_routes_declare_problem_responses() -> None:
+MATCH_ERRORS = {
+    "/api/v1/matches": {"400", "422", "500"},
+    "/api/v1/matches/{match_id}": {"404", "422", "500"},
+}
+
+
+@pytest.mark.parametrize(
+    ("tag", "routes"), [("catalog", CATALOG_ERRORS), ("matches", MATCH_ERRORS)]
+)
+def test_routes_declare_problem_responses(tag: str, routes: dict[str, set[str]]) -> None:
     paths = openapi.build_schema()["paths"]
-    for path, errors in CATALOG_ERRORS.items():
+    for path, errors in routes.items():
         operation = paths[path]["get"]
-        assert operation["tags"] == ["catalog"]
+        assert operation["tags"] == [tag]
         responses = operation["responses"]
         assert set(responses) == {"200", *errors}, path
         for status in errors:
@@ -80,6 +90,28 @@ def test_catalog_schemas_hide_internal_fields() -> None:
     ):  # fmt: skip
         properties = set(schemas[name]["properties"])
         assert not properties & (internal - allowed.get(name, set())), name
+
+
+MATCH_SCHEMAS = (
+    "Match", "MatchList", "MatchListMeta", "MatchSide", "Kickoff", "ScorePair", "RevisionRef",
+)  # fmt: skip
+
+
+def test_match_schemas_hide_internal_fields() -> None:
+    schemas = openapi.build_schema()["components"]["schemas"]
+    internal = {
+        "slot", "checksum", "note", "sort_on", "sort_at", "current_revision_id",
+        "current_version", "created_at", "updated_at", "time_precision", "scheduled_at",
+    }  # fmt: skip
+    for name in MATCH_SCHEMAS:
+        assert not set(schemas[name]["properties"]) & internal, name
+
+
+def test_match_list_query_exposes_from_not_from_() -> None:
+    parameters = openapi.build_schema()["paths"]["/api/v1/matches"]["get"]["parameters"]
+    assert [parameter["name"] for parameter in parameters] == [
+        "season_id", "stage_id", "round_id", "club_id", "status", "from", "to", "limit", "cursor",
+    ]  # fmt: skip
 
 
 def test_committed_file_is_up_to_date(capsys: pytest.CaptureFixture[str]) -> None:

@@ -37,7 +37,7 @@ def test_timestamp_round_trip_is_utc_with_microseconds() -> None:
 
 def test_naive_timestamp_cannot_be_encoded() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
-        timestamp_key(datetime(2031, 8, 8, 23, 30))  # noqa: DTZ001 - the case under test
+        timestamp_key(datetime(2031, 8, 8, 23, 30))
 
 
 @pytest.mark.parametrize(
@@ -51,8 +51,8 @@ def test_naive_timestamp_cannot_be_encoded() -> None:
         "20310808",
         "2031-02-30",
         "2031-13-01",
-        "٢٠٣١-٠٨-٠٨",  # Arabic-Indic digits
-        "２０３１-０８-０８",  # full-width digits
+        "\u0662\u0660\u0663\u0661-\u0660\u0668-\u0660\u0668",  # Arabic-Indic digits
+        "\uff12\uff10\uff13\uff11-\uff10\uff18-\uff10\uff18",  # full-width digits
         "2031-08-08T00:00:00",
     ],
 )
@@ -75,7 +75,7 @@ def test_malformed_date_keys_are_rejected(value: str) -> None:
         "2031-02-30T23:30:00.000000Z",
         "2031-08-08T24:00:00.000000Z",
         "2031-08-08T23:30:00.000000z",
-        "２０３１-08-08T23:30:00.000000Z",
+        "\uff12\uff10\uff13\uff11-08-08T23:30:00.000000Z",
     ],
 )
 def test_malformed_timestamp_keys_are_rejected(value: str) -> None:
