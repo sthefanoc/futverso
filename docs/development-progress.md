@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 02.2a).
+Last updated: 2026-12-23 (task 02.2b).
 
 ## Status legend
 
@@ -49,8 +49,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 |---|---|---|---|---|
 | 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | Merged (2026-12-23, `12fad93`) | [#17](https://github.com/sthefanoc/futverso/pull/17) |
 | 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Merged (2026-12-23, `5880ab2`) | [#18](https://github.com/sthefanoc/futverso/pull/18) |
-| 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | In Review | [#20](https://github.com/sthefanoc/futverso/pull/20) |
-| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Planned | |
+| 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
+| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | In Review | [#21](https://github.com/sthefanoc/futverso/pull/21) |
 | 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2b | Planned | |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3 | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
@@ -78,7 +78,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#17](https://github.com/sthefanoc/futverso/pull/17) | Feat add catalog schema and immutable rulesets | `staging` | Merged (2026-12-23, `12fad93`) |
 | [#18](https://github.com/sthefanoc/futverso/pull/18) | Feat add catalog read api and client | `staging` | Merged (2026-12-23, `5880ab2`) |
 | [#19](https://github.com/sthefanoc/futverso/pull/19) | Build promote uv alignment and task 02.1 to production | `production` | Merged (2026-12-23, `e84ee42`) |
-| [#20](https://github.com/sthefanoc/futverso/pull/20) | Feat add competition structure schema | `staging` | In Review |
+| [#20](https://github.com/sthefanoc/futverso/pull/20) | Feat add competition structure schema | `staging` | Merged (2026-12-23, `3ad6ff4`) |
+| [#21](https://github.com/sthefanoc/futverso/pull/21) | Feat add stage and round read api | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -506,9 +507,27 @@ Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 17.12 (a th
 
 `CI` on the PR head `b431bec` (after the review fix), [run 51368582400](https://github.com/sthefanoc/futverso/actions/runs/51368582400): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 73 integration tests passed, 0 skipped; full suite 315 passed, coverage 98.39%; `compose-smoke` 82 s (the one-shot migration brought the Compose database to `4270b90f978f`). The first head, `e4661d8`, also passed all ten jobs ([run 51367671516](https://github.com/sthefanoc/futverso/actions/runs/51367671516)).
 
+`CI` on `staging` after the merge of #20 (`3ad6ff4`), [run 51371427738](https://github.com/sthefanoc/futverso/actions/runs/51371427738): all ten jobs succeeded.
+
+## Validation results (task 02.2b)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 16.15 (a throwaway
+UTF8 cluster from the PG16 binaries; CI is authoritative on 17.12), Redis 8, Node
+26.15.1 and pnpm 12.30.1.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api lint-web` | Pass (Ruff clean, Pyright strict 0 errors, ESLint and `tsc` clean) |
+| Contract | `make openapi-check client-check` | Pass; `openapi.json` and `schema.gen.ts` regenerated in the same commit as the endpoints (`a9f425c`) |
+| Migrations | `make migrate migrate-check` | Pass; no migration in 02.2b |
+| Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 340 passed, 0 skipped; coverage 98.46%; `queries.py`, `router.py`, `schemas.py` 100% |
+| Structure API | `pytest tests/integration/catalog/test_structure_api.py tests/api/test_catalog_errors.py tests/api/test_openapi_export.py` | 57 passed in 3 consecutive runs |
+| Round walk | `test_round_walk_of_a_24_club_league` | 46 rounds in 7 pages with `limit=7`, each once, in the database `ORDER BY sequence, id` order |
+| Client | `make test-web` | 67 passed (15 in `packages/api-client`) |
+
 ## Next recommended task
 
-**02.2b Stage and round read API**, after 02.2a merges: `GET /seasons/{season_id}/stages`
-(with the effective ruleset, its source and the group codes) and
-`GET /stages/{stage_id}/rounds` on the ADR-016 contract, with strict integer cursor keys;
-OpenAPI and TypeScript client regenerated in the same commit. Then 02.3 (matches).
+**02.3 Matches**, after 02.2b merges: `dataset_release`, `match` (composite foreign keys to
+`stage`, `round`, `participation` and `venue`; legs of a knockout tie), `match_revision`
+(status machine, regular-time goals separate from penalties, time precision and date-only
+kickoffs), the current-match projection and `GET /matches`.
