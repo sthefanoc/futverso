@@ -583,7 +583,7 @@ Approved by the owner on 2026-12-23:
   `TRANSITIONS[finished]` is `{finished}`; only `cause=correction` may award a finished
   match.
 
-Defaults implemented in 02.4a, **pending owner confirmation before merge**
+Owner decisions approved on 2026-12-23 and implemented in 02.4a
 ([ADR-018](adr/ADR-018-source-provenance-and-licence-gate.md)):
 
 1. Rejecting a source blocks new records, mappings and publications. Purging payloads
@@ -592,8 +592,8 @@ Defaults implemented in 02.4a, **pending owner confirmation before merge**
 2. `provenance` is a leaf module (`provenance.models` imports only `core.db`).
 3. Point adjustments are stage-scoped, within ±99 points (recorded only; 02.4b).
 4. Licence states are `pending`, `approved` and `rejected`.
-5. Only `finished → awarded` becomes correction-only. Open question: should
-   `awarded → finished` be correction-only too?
+5. Only `finished → awarded` becomes correction-only. Whether `awarded → finished` should
+   also be correction-only stays open (decide later).
 
 ## Validation results (task 02.4a)
 

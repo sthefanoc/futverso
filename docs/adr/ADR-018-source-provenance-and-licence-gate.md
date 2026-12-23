@@ -1,7 +1,7 @@
 # ADR-018: Source provenance and the licence gate
 
-- Status: Accepted; the five owner decisions below are defaults **pending owner
-  confirmation before merge**
+- Status: Accepted; the five owner decisions below were approved by the owner on
+  2026-12-23
 - Date: 2026-12-23
 
 ## Context
@@ -24,7 +24,7 @@ ADR-008 says published revisions are never overwritten.
   - `source_record`: one raw observation, deduplicated by
     `(source, record_type, external_id, checksum)`;
   - `external_mapping`: a reviewed `(source, entity type, external id) → canonical id`.
-- **Licence states.** **Owner default (pending confirmation).** `pending`, `approved` and
+- **Licence states.** **Owner decision (approved 2026-12-23).** `pending`, `approved` and
   `rejected`. A new source is `pending` with every use off. A CHECK allows a use only on
   an `approved` source, and approval needs a `terms_url` and a review date and reviewer.
   Synthetic sources (fictional data, `.example` URLs only, also a CHECK) may be approved
@@ -46,7 +46,7 @@ ADR-008 says published revisions are never overwritten.
   started during a review wait for it and then see its result (PostgreSQL re-reads a
   locked row after the wait). Lock order everywhere: publication advisory lock →
   matches by id → sources by id, so there is no deadlock.
-- **Rejection.** **Owner default (pending confirmation).** Rejecting a source blocks new
+- **Rejection.** **Owner decision (approved 2026-12-23).** Rejecting a source blocks new
   records, mappings and publications. Purging payloads stays allowed (it is how a
   rejection is honoured). Published revisions and their checksums stay: they are the
   history standings were computed from. How published data is taken down, if a licence
@@ -66,14 +66,14 @@ ADR-008 says published revisions are never overwritten.
 - **Expand-only columns.** `club_alias.source_id` (nullable, FK `source`) and
   `match_revision.source_record_id` (nullable, FK `source_record`, partial index on the
   linked rows). Both are additive: no existing row changes.
-- **Boundaries.** **Owner default (pending confirmation).** `provenance.models` is a leaf
+- **Boundaries.** **Owner decision (approved 2026-12-23).** `provenance.models` is a leaf
   (it imports only `core.db`). The catalog and matches models import it only to register
   the referenced tables; `matches.service` reads it only through `provenance.public`; the
   provenance service reads the other modules only through their `public` facades.
   `core` never imports a module. AST tests enforce all of this.
-- **Recorded for 02.4b (not implemented here).** **Owner default (pending confirmation).**
+- **Recorded for 02.4b (not implemented here).** **Owner decision (approved 2026-12-23).**
   Point adjustments are stage-scoped, within ±99 points.
-- **Awarded over finished.** **Owner default (pending confirmation).** Only
+- **Awarded over finished.** **Owner decision (approved 2026-12-23).** Only
   `finished → awarded` becomes correction-only (`TRANSITIONS[finished] = {finished}`),
   following the owner's 2026-12-23 decision that an awarded result over a played match is
   a correction. Whether `awarded → finished` should also be correction-only is open.
