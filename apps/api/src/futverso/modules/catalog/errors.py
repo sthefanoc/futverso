@@ -30,6 +30,24 @@ class AliasConflictError(CatalogConflictError):
     code: ClassVar[str] = "ALIAS_CONFLICT"
 
 
+class SequenceConflictError(CatalogConflictError):
+    """Two stages of a season, or two rounds of a stage, with the same sequence."""
+
+    code: ClassVar[str] = "SEQUENCE_CONFLICT"
+
+
+class ParticipationConflictError(CatalogConflictError):
+    code: ClassVar[str] = "PARTICIPATION_CONFLICT"
+
+
+class MembershipConflictError(CatalogConflictError):
+    code: ClassVar[str] = "MEMBERSHIP_CONFLICT"
+
+
+class RoundNumberConflictError(CatalogConflictError):
+    code: ClassVar[str] = "ROUND_NUMBER_CONFLICT"
+
+
 class CatalogValidationError(AppError):
     """The data violates a catalog rule (format, range or reference)."""
 
@@ -43,6 +61,18 @@ class RulesetCompetitionMismatchError(CatalogValidationError):
 
 class UnknownReferenceError(CatalogValidationError):
     code: ClassVar[str] = "UNKNOWN_REFERENCE"
+
+
+class SeasonMismatchError(CatalogValidationError):
+    """A stage membership joins a stage and a participation of different seasons."""
+
+    code: ClassVar[str] = "SEASON_MISMATCH"
+
+
+class InvalidGroupAssignmentError(CatalogValidationError):
+    """``group_code`` missing on a group stage member, or present on any other stage."""
+
+    code: ClassVar[str] = "INVALID_GROUP_ASSIGNMENT"
 
 
 class InvalidRulesetError(CatalogValidationError):

@@ -4,11 +4,20 @@ import uuid
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import or_, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from futverso.modules.catalog.models import Club, ClubAlias, Competition, Ruleset, Season
+from futverso.modules.catalog.models import (
+    Club,
+    ClubAlias,
+    Competition,
+    Participation,
+    Ruleset,
+    Season,
+    Stage,
+    StageMembership,
+)
 
 
 async def get_competition(session: AsyncSession, competition_id: uuid.UUID) -> Competition | None:
@@ -38,6 +47,39 @@ async def get_season(session: AsyncSession, season_id: uuid.UUID) -> Season | No
         .where(Season.id == season_id)
         .options(selectinload(Season.competition), selectinload(Season.ruleset))
     )
+
+
+async def get_stage(session: AsyncSession, stage_id: uuid.UUID) -> Stage | None:
+    return await session.get(Stage, stage_id)
+
+
+async def get_participation(
+    session: AsyncSession, participation_id: uuid.UUID
+) -> Participation | None:
+    return await session.get(Participation, participation_id)
+
+
+async def list_season_stages(session: AsyncSession, season_id: uuid.UUID) -> Sequence[Stage]:
+    """Every stage of a season ordered by ``sequence``, ruleset overrides loaded."""
+    result = await session.scalars(
+        select(Stage)
+        .where(Stage.season_id == season_id)
+        .options(selectinload(Stage.ruleset_override))
+        .order_by(Stage.sequence, Stage.id)
+    )
+    return result.all()
+
+
+async def count_stage_members(
+    session: AsyncSession, season_id: uuid.UUID
+) -> Sequence[tuple[uuid.UUID, str | None, int]]:
+    """``(stage_id, group_code, members)`` for every populated stage or group of a season."""
+    result = await session.execute(
+        select(StageMembership.stage_id, StageMembership.group_code, func.count(StageMembership.id))
+        .where(StageMembership.season_id == season_id)
+        .group_by(StageMembership.stage_id, StageMembership.group_code)
+    )
+    return [(stage_id, group_code, members) for stage_id, group_code, members in result.all()]
 
 
 async def get_club(session: AsyncSession, club_id: uuid.UUID) -> Club | None:

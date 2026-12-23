@@ -47,7 +47,21 @@ def _tables(url: str) -> set[str]:
 
 
 BASELINE = "068eed79570d"
+CATALOG_CORE = "3f9246a44bb2"
 CATALOG_TABLES = {"competition", "ruleset", "season", "club", "club_alias"}
+STRUCTURE_TABLES = {"venue", "participation", "stage", "stage_membership", "round"}
+
+
+def _season_unique_constraints(url: str) -> set[str]:
+    engine = create_engine(_sync_url(url))
+    try:
+        with engine.connect() as connection:
+            return {
+                str(constraint["name"])
+                for constraint in inspect(connection).get_unique_constraints("season")
+            }
+    finally:
+        engine.dispose()
 
 
 def _routines(url: str) -> tuple[set[str], set[str]]:
@@ -86,13 +100,19 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
 
     command.upgrade(config, "head")
     assert _version_rows(fresh_database_url) == [head]
-    assert _tables(fresh_database_url) == {"alembic_version", *CATALOG_TABLES}
+    assert _tables(fresh_database_url) == {"alembic_version", *CATALOG_TABLES, *STRUCTURE_TABLES}
+    assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
     assert _routines(fresh_database_url) == (
         {"trg_ruleset_immutable"},
         {"catalog_ruleset_immutable"},
     )
 
     command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, CATALOG_CORE)
+    assert _version_rows(fresh_database_url) == [CATALOG_CORE]
+    assert _tables(fresh_database_url) == {"alembic_version", *CATALOG_TABLES}
+    assert "uq_season_id_competition_id" not in _season_unique_constraints(fresh_database_url)
 
     command.downgrade(config, BASELINE)
     assert _version_rows(fresh_database_url) == [BASELINE]
@@ -136,3 +156,4 @@ def test_offline_sql_generation(capsys: pytest.CaptureFixture[str]) -> None:
     assert "CREATE TABLE alembic_version" in output
     assert "CREATE TABLE club (" in output
     assert "CREATE TRIGGER trg_ruleset_immutable" in output
+    assert "CREATE TABLE stage_membership (" in output
