@@ -1,7 +1,6 @@
 import io
 import json
 import logging
-from collections.abc import Iterator
 
 import pytest
 
@@ -50,17 +49,6 @@ def test_formatter_renders_exception() -> None:
         )
     payload = json.loads(JsonFormatter().format(record))
     assert "RuntimeError: boom" in payload["exception"]
-
-
-@pytest.fixture
-def restore_root_logger() -> Iterator[None]:
-    root = logging.getLogger()
-    access = logging.getLogger("uvicorn.access")
-    handlers, level, access_propagate = list(root.handlers), root.level, access.propagate
-    yield
-    root.handlers[:] = handlers
-    root.setLevel(level)
-    access.propagate = access_propagate
 
 
 @pytest.mark.usefixtures("restore_root_logger")

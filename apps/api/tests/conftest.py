@@ -1,5 +1,6 @@
 """Shared test fixtures. Unit and API tests never need a running database."""
 
+import logging
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -26,6 +27,7 @@ _ENV_VARS = (
     "API_DOCS_ENABLED",
     "READINESS_TIMEOUT_SECONDS",
     "GIT_COMMIT_SHA",
+    "WORKER_HEARTBEAT_SECONDS",
 )
 
 
@@ -70,3 +72,18 @@ async def running_client(
         transport = ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions)
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             yield client
+
+
+@pytest.fixture
+def restore_root_logger() -> Iterator[None]:
+    """Restore root logger handlers and level changed by configure_logging()."""
+    root = logging.getLogger()
+    access = logging.getLogger("uvicorn.access")
+    trace = logging.getLogger("celery.app.trace")
+    handlers, level, access_propagate = list(root.handlers), root.level, access.propagate
+    trace_level = trace.level
+    yield
+    root.handlers[:] = handlers
+    root.setLevel(level)
+    access.propagate = access_propagate
+    trace.setLevel(trace_level)
