@@ -1,9 +1,10 @@
 """Match ORM models (ADR-008).
 
-``dataset_release`` and ``match_revision`` are append-only: database triggers reject every
-UPDATE and DELETE. ``match`` holds the match identity (immutable, guarded by a trigger)
-and the current projection: a pointer to its latest revision plus copies of the columns
-the list endpoint sorts and filters on, verified at COMMIT by deferred constraint triggers.
+``dataset_release``, ``match_revision`` and ``point_adjustment`` (ADR-019) are append-only:
+database triggers reject every UPDATE and DELETE. ``match`` holds the match identity
+(immutable, guarded by a trigger) and the current projection: a pointer to its latest
+revision plus copies of the columns the list endpoint sorts and filters on, verified at
+COMMIT by deferred constraint triggers.
 """
 
 import uuid
@@ -54,6 +55,11 @@ class TimePrecision(StrEnum):
     EXACT = "exact"
     DATE_ONLY = "date_only"
     UNKNOWN = "unknown"
+
+
+class AdjustmentAction(StrEnum):
+    APPLY = "apply"
+    REVOKE = "revoke"
 
 
 class ReleaseCause(StrEnum):
@@ -294,5 +300,84 @@ class MatchRevision(Base):
     # The observation this revision was published from; not part of ``checksum``.
     source_record_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("source_record.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PointAdjustment(Base):
+    """A points deduction or award to a stage member, published in a release (ADR-019).
+
+    Never updated or deleted. An amendment is a new ``apply`` row and a revocation a new
+    ``revoke`` row, each superseding exactly one earlier ``apply`` row of the same stage
+    member (``supersedes_id``: a linear lineage, checked at INSERT by a trigger).
+    """
+
+    __tablename__ = "point_adjustment"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["stage_id", "participation_id"],
+            ["stage_membership.stage_id", "stage_membership.participation_id"],
+            name="fk_point_adjustment_stage_id_participation_id_stage_membership",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["effective_round_id", "stage_id"],
+            ["round.id", "round.stage_id"],
+            name="fk_point_adjustment_effective_round_id_stage_id_round",
+            ondelete="RESTRICT",
+        ),
+        # A row supersedes only a row of the same stage member.
+        ForeignKeyConstraint(
+            ["supersedes_id", "stage_id", "participation_id"],
+            [
+                "point_adjustment.id",
+                "point_adjustment.stage_id",
+                "point_adjustment.participation_id",
+            ],
+            name="fk_point_adjustment_supersedes_lineage",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("id", "stage_id", "participation_id"),
+        UniqueConstraint("supersedes_id"),  # each row is superseded at most once
+        UniqueConstraint("stage_id", "slot"),
+        CheckConstraint(_in_list("action", AdjustmentAction), name="action_valid"),
+        CheckConstraint("(action = 'apply') = (points IS NOT NULL)", name="points_iff_apply"),
+        CheckConstraint("points BETWEEN -99 AND 99 AND points <> 0", name="points_range"),
+        CheckConstraint(
+            "action <> 'revoke' OR supersedes_id IS NOT NULL", name="revoke_supersedes"
+        ),
+        CheckConstraint("supersedes_id <> id", name="not_self_superseding"),
+        CheckConstraint("slot IS NULL OR supersedes_id IS NULL", name="slot_on_root_only"),
+        CheckConstraint(r"slot ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="slot_format"),
+        CheckConstraint("btrim(reason) <> ''", name="reason_not_blank"),
+        CheckConstraint(
+            r"decision_uri ~ '^https://[^/?#@[:space:]]+(/[^?#[:space:]]*)?$'",
+            name="decision_uri_format",
+        ),
+        CheckConstraint(
+            "effective_on BETWEEN '1850-01-01'::date AND '2199-12-31'::date",
+            name="effective_on_plausible",
+        ),
+        Index("ix_point_adjustment_stage_id_effective_on", "stage_id", "effective_on"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
+    stage_id: Mapped[uuid.UUID] = mapped_column()
+    participation_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    effective_round_id: Mapped[uuid.UUID | None] = mapped_column()
+    action: Mapped[str] = mapped_column(String(8))
+    points: Mapped[int | None] = mapped_column(SmallInteger)
+    reason: Mapped[str] = mapped_column(String(500))
+    decision_uri: Mapped[str | None] = mapped_column(String(2048))
+    effective_on: Mapped[date] = mapped_column(Date)
+    supersedes_id: Mapped[uuid.UUID | None] = mapped_column()
+    slot: Mapped[str | None] = mapped_column(String(40))
+    source_record_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("source_record.id", ondelete="RESTRICT"), index=True
+    )
+    dataset_version: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("dataset_release.version", ondelete="RESTRICT"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

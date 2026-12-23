@@ -1,5 +1,6 @@
 from sqlalchemy import DateTime
 
+import futverso.core.events  # pyright: ignore[reportUnusedImport]
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.matches.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
@@ -18,17 +19,28 @@ CATALOG_TABLES = {
     "stage_membership",
     "round",
 }
-MATCH_TABLES = {"dataset_release", "match", "match_revision"}
+MATCH_TABLES = {"dataset_release", "match", "match_revision", "point_adjustment"}
 PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
+CORE_TABLES = {"outbox_event"}
 # Append-only tables: no ``updated_at``. A release has ``published_at`` instead of
 # ``created_at``.
-# ``source_record`` only allows purging its payload: it has no ``updated_at`` either.
-IMMUTABLE_TABLES = {"ruleset", "dataset_release", "match_revision", "source_record"}
+# ``source_record`` only allows purging its payload: it has no ``updated_at`` either, nor
+# has ``outbox_event``, whose delivery columns say when it changed.
+NO_UPDATED_AT_TABLES = {
+    "ruleset",
+    "dataset_release",
+    "match_revision",
+    "point_adjustment",
+    "source_record",
+    "outbox_event",
+}
 POSTGRES_MAX_IDENTIFIER = 63
 
 
-def test_models_register_the_catalog_match_and_provenance_tables() -> None:
-    assert set(Base.metadata.tables) == CATALOG_TABLES | MATCH_TABLES | PROVENANCE_TABLES
+def test_models_register_the_catalog_match_provenance_and_core_tables() -> None:
+    assert set(Base.metadata.tables) == (
+        CATALOG_TABLES | MATCH_TABLES | PROVENANCE_TABLES | CORE_TABLES
+    )
 
 
 def test_constraint_and_index_names_are_unique_and_short() -> None:
@@ -52,7 +64,7 @@ def test_timestamps_except_on_immutable_tables() -> None:
     for name, table in Base.metadata.tables.items():
         created = "published_at" if name == "dataset_release" else "created_at"
         assert created in table.columns, name
-        assert ("updated_at" in table.columns) == (name not in IMMUTABLE_TABLES), name
+        assert ("updated_at" in table.columns) == (name not in NO_UPDATED_AT_TABLES), name
 
 
 def test_every_violable_constraint_maps_to_a_domain_error() -> None:

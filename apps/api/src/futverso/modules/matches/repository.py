@@ -5,11 +5,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import Row, Select, func, or_, select, text, tuple_
+from sqlalchemy import Row, Select, exists, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from futverso.modules.matches.models import DatasetRelease, Match, MatchRevision
+from futverso.modules.matches.models import (
+    AdjustmentAction,
+    DatasetRelease,
+    Match,
+    MatchRevision,
+    PointAdjustment,
+)
 
 # hashtextextended('futverso.dataset_release', 0), computed once. Every publication takes
 # this transaction-level advisory lock, so release versions are gapless and commit in
@@ -66,6 +73,66 @@ async def stage_revisions_as_of(
         .where(Match.stage_id == stage_id, MatchRevision.dataset_version <= dataset_version)
         .ext(distinct_on(MatchRevision.match_id))
         .order_by(MatchRevision.match_id, MatchRevision.dataset_version.desc())
+    )
+    return result.all()
+
+
+async def lock_adjustments(
+    session: AsyncSession, ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, PointAdjustment]:
+    """The adjustments to supersede, locked ``FOR UPDATE`` in id order (after the sources)."""
+    if not ids:
+        return {}
+    rows = await session.scalars(
+        select(PointAdjustment)
+        .where(PointAdjustment.id.in_(ids))
+        .order_by(PointAdjustment.id)
+        .with_for_update()
+    )
+    return {row.id: row for row in rows}
+
+
+async def superseded_ids(session: AsyncSession, ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    """The ids among ``ids`` that a later row already supersedes."""
+    if not ids:
+        return set()
+    rows = await session.scalars(
+        select(PointAdjustment.supersedes_id).where(PointAdjustment.supersedes_id.in_(ids))
+    )
+    return {row for row in rows if row is not None}
+
+
+async def get_adjustment_by_slot(
+    session: AsyncSession, stage_id: uuid.UUID, slot: str
+) -> PointAdjustment | None:
+    return await session.scalar(
+        select(PointAdjustment).where(
+            PointAdjustment.stage_id == stage_id, PointAdjustment.slot == slot
+        )
+    )
+
+
+async def stage_adjustments_as_of(
+    session: AsyncSession, stage_id: uuid.UUID, dataset_version: int
+) -> Sequence[PointAdjustment]:
+    """The ``apply`` rows of the stage in effect at ``dataset_version``, by (effective_on, id).
+
+    In effect: published at or before the version and not superseded (amended or
+    revoked) by a row published at or before it.
+    """
+    later = aliased(PointAdjustment)
+    result = await session.scalars(
+        select(PointAdjustment)
+        .where(
+            PointAdjustment.stage_id == stage_id,
+            PointAdjustment.action == AdjustmentAction.APPLY,
+            PointAdjustment.dataset_version <= dataset_version,
+            ~exists().where(
+                later.supersedes_id == PointAdjustment.id,
+                later.dataset_version <= dataset_version,
+            ),
+        )
+        .order_by(PointAdjustment.effective_on, PointAdjustment.id)
     )
     return result.all()
 

@@ -53,8 +53,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Merged (2026-12-23, `8ad117f`) | [#22](https://github.com/sthefanoc/futverso/pull/22) |
 | 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | Merged | [#24](https://github.com/sthefanoc/futverso/pull/24) (`30aae7f`) |
 | 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Merged (2026-12-23, `5a6c37e`) | [#26](https://github.com/sthefanoc/futverso/pull/26) |
-| 02.4a | `source` (licence review), `source_record` (checksum, purge-only), `external_mapping` (reviewed lifecycle), guard triggers; the `publish_release` licence gate; `club_alias.source_id`, `match_revision.source_record_id`; finished → awarded correction-only; ADR-018 | 02.3b | In Review | [#28](https://github.com/sthefanoc/futverso/pull/28) |
-| 02.4b | `point_adjustment`, `outbox_event`; ADR-019, ADR-020 | 02.4a | Planned | |
+| 02.4a | `source` (licence review), `source_record` (checksum, purge-only), `external_mapping` (reviewed lifecycle), guard triggers; the `publish_release` licence gate; `club_alias.source_id`, `match_revision.source_record_id`; finished → awarded correction-only; ADR-018 | 02.3b | Merged (2026-12-23, `76a140e`, [staging run 51426496429](https://github.com/sthefanoc/futverso/actions/runs/51426496429)) | [#28](https://github.com/sthefanoc/futverso/pull/28) |
+| 02.4b | `point_adjustment` (stage-scoped, ±99, supersede/revoke lineage, as-of reads) published through `dataset_release`; `outbox_event` in `core/events.py` with one `data.changed` event per release; ADR-019, ADR-020 | 02.4a | In Review | [#30](https://github.com/sthefanoc/futverso/pull/30) |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
 
 ## Pull request log
@@ -88,7 +88,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#25](https://github.com/sthefanoc/futverso/pull/25) | Build promote task 02.3a to production | `production` | Merged (2026-12-23, `1b3c974`) |
 | [#26](https://github.com/sthefanoc/futverso/pull/26) | Feat add match list api and client | `staging` | Merged (2026-12-23, `5a6c37e`) |
 | [#27](https://github.com/sthefanoc/futverso/pull/27) | Build promote task 02.3b to production | `production` | Merged (2026-12-23; `production` at `278156f`) |
-| [#28](https://github.com/sthefanoc/futverso/pull/28) | Feat add source provenance and licence gate | `staging` | In Review |
+| [#28](https://github.com/sthefanoc/futverso/pull/28) | Feat add source provenance and licence gate | `staging` | Merged (2026-12-23, `76a140e`) |
+| [#29](https://github.com/sthefanoc/futverso/pull/29) | Build promote task 02.4a to production | `production` | Merged (2026-12-23; `production` at `45fa3d9`) |
+| [#30](https://github.com/sthefanoc/futverso/pull/30) | Feat add point adjustments and outbox | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -410,9 +412,12 @@ are listed separately below.
 | Ruleset config v1 is provisional | `RulesetConfigV1` may still be amended in place while no ruleset rows exist in a shared database; after that any change is `schema_version: 2`. Stage 04 is its first consumer. | Orchestrator | Stage 04 |
 | Slug renames | Slugs are public URL keys with no redirect mechanism; treat them as stable (ADR-006). | Orchestrator | Stage 05 (first public pages) |
 | UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). `match_revision` (the first high-volume table, 02.3a) keeps UUIDv4: its reads go through `(match_id, version)` and `(match_id, dataset_version)`, not the primary key. | Orchestrator | Revisit at Stage 03 volumes |
-| Publication lock | Every `publish_release` takes one global advisory lock, so publications are serialized (ADR-008). | Orchestrator | Partition per competition if ingestion contends (Stage 03) |
+| Publication lock | Every `publish_release` takes one global advisory lock, so publications are serialized (ADR-008); since 02.4b it also covers point adjustments (ADR-019). | Orchestrator | Partition per competition if ingestion contends (Stage 03) |
 | Two-legged aggregates | Extra time and penalties on the last leg are checked against the knockout rules, but the aggregate (and away goals) is not; standings own it. | Orchestrator | Stage 04 |
 | Match write path is internal | `publish_release` has no HTTP endpoint; ingestion (Stage 03) and the admin CLI (02.5) call it. Least-privilege roles must also remove `UPDATE`/`DELETE`/`TRUNCATE` on `dataset_release` and `match_revision` from the application role. | Orchestrator | 02.5 / first deployed environment |
+| Outbox relay | `outbox_event` rows accumulate: no relay task, schedule, retry/backoff policy, dead-letter state or retention of delivered rows yet; delivery will be at least once (ADR-020). | Orchestrator | Stage 03/04 (first consumer) |
+| Adjustment scope | Only point adjustments to one stage member: no season- or competition-wide sanctions, deducted goals or score-less forfeits (ADR-019). | Owner (domain) | Stage 04, if a regulation needs them |
+| Append-only privileges | When database roles exist, the application role must lose `UPDATE`/`DELETE` on `point_adjustment` and `DELETE` on undelivered `outbox_event` rows, as for `match_revision` and `source_record` (the triggers already refuse them). | Orchestrator | First deployed environment |
 | Withdrawn and excluded clubs | Participations keep `status`/`left_on` and their memberships; whether their results count is a regulation rule, not modelled yet (ruleset v2). | Orchestrator | Stage 04 |
 | Group code rule is service-only | `group_code` required on `group` stages and forbidden elsewhere is checked by `add_stage_member`, not by PostgreSQL (ADR-017). | Orchestrator | Revisit if another writer appears (Stage 03) |
 | Structure check is deferred | `check_season_structure` (advancement targets, group and knockout rules) is not enforced on write; it must be run, and 02.5 wires it into `validate-rules`. | Orchestrator | 02.5 |
@@ -590,7 +595,8 @@ Owner decisions approved on 2026-12-23 and implemented in 02.4a
    stays allowed. Published revisions and their checksums stay. The takedown procedure is
    decided at the Stage 03 licence gate.
 2. `provenance` is a leaf module (`provenance.models` imports only `core.db`).
-3. Point adjustments are stage-scoped, within ±99 points (recorded only; 02.4b).
+3. Point adjustments are stage-scoped, within ±99 points (implemented in 02.4b,
+   [ADR-019](adr/ADR-019-point-adjustments.md)).
 4. Licence states are `pending`, `approved` and `rejected`.
 5. Only `finished → awarded` becomes correction-only. Whether `awarded → finished` should
    also be correction-only stays open (decide later).
@@ -610,7 +616,25 @@ throwaway UTF8 cluster; CI is authoritative on 17).
 | Licence gate | `test_publish_gate.py` | Ingestion without a record, unknown records, pending or display-less sources refuse the whole release; rejection keeps published revisions |
 | Concurrency | `test_provenance_concurrency.py` | Review waits for an in-flight publication; a publication waits for a review and sees the rejection; 2 passed in 3 consecutive runs, no sleeps |
 
+## Validation results (task 02.4b)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0 and PostgreSQL 16 (a throwaway
+UTF8 cluster; CI is authoritative on 17).
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api` | Pass (Ruff, Pyright strict 0 errors) |
+| Contract | `make openapi-check` | Pass; `openapi.json` and the TypeScript client unchanged (no endpoint) |
+| Migrations | `alembic upgrade head`, `alembic check`, `test_migrations.py` | Pass; `00ea59b095b0` round trip to `9f27a55eb1ca` and back; no drift |
+| Full suite | `pytest --cov=futverso` (with `TEST_DATABASE_URL`) | 599 passed, 3 skipped (Redis, not run locally; CI runs them); coverage 99%; `core/events.py` 100%, `matches/service.py` 99%, `matches/repository.py` 100% |
+| Snapshots per version | `test_snapshots_per_version.py` | Versions 1–6 (fixtures, results, a −3 deduction, its amendment to −6 with a score correction, the revocation) read the same after the last release, revisions, adjustments and the derived points table included; row counts never decrease; one event per release |
+| Atomicity | `test_outbox.py::test_a_failed_publication_leaves_no_event` | A failure on the second write leaves 0 releases, revisions, adjustments and events |
+| Concurrency | `test_adjustments.py::test_concurrent_supersedes_have_one_winner`, `test_outbox.py::test_concurrent_claims_are_disjoint` | One winner and one `VERSION_CONFLICT`; two claims get disjoint sets without waiting; the 40 new tests passed in 3 consecutive runs, no sleeps |
+| Claim plan | `EXPLAIN` of `events.claim_query` | `Limit → LockRows → Index Scan using ix_outbox_event_pending` |
+
 ## Next recommended task
 
-**02.4b Adjustments and outbox**, after 02.4a merges: `point_adjustment` (stage-scoped,
-±99) and `outbox_event`; ADR-019 and ADR-020.
+**02.5 Admin CLI, seed and Stage 02 closure**, after 02.4b merges: `import-rules`,
+`validate-rules` (wiring `check_season_structure`), `map-club`, `add-adjustment`; a
+synthetic two-edition seed wired to `make seed-demo`; ERD completion; the Stage 02
+article and acceptance checklist.

@@ -50,6 +50,7 @@ BASELINE = "068eed79570d"
 CATALOG_CORE = "3f9246a44bb2"
 STRUCTURE = "4270b90f978f"
 MATCHES = "f9bcbf0100bc"
+PROVENANCE = "9f27a55eb1ca"
 CATALOG_TABLES = {"competition", "ruleset", "season", "club", "club_alias"}
 STRUCTURE_TABLES = {"venue", "participation", "stage", "stage_membership", "round"}
 MATCH_TABLES = {"dataset_release", "match", "match_revision"}
@@ -68,6 +69,13 @@ PROVENANCE_FUNCTIONS = {
     "provenance_source_record_guard",
     "provenance_mapping_guard",
 }
+ADJUSTMENT_TABLES = {"point_adjustment", "outbox_event"}
+ADJUSTMENT_TRIGGERS = {
+    "trg_point_adjustment_immutable",
+    "trg_point_adjustment_supersedes",
+    "trg_outbox_event_guard",
+}
+ADJUSTMENT_FUNCTIONS = {"matches_check_supersedes", "core_outbox_guard"}
 
 
 def _columns(url: str, table: str) -> set[str]:
@@ -104,7 +112,7 @@ def _routines(url: str) -> tuple[set[str], set[str]]:
                     text(
                         "SELECT proname FROM pg_proc"
                         " WHERE proname LIKE 'catalog\\_%' OR proname LIKE 'matches\\_%'"
-                        " OR proname LIKE 'provenance\\_%'"
+                        " OR proname LIKE 'provenance\\_%' OR proname LIKE 'core\\_%'"
                     )
                 )
             )
@@ -137,16 +145,36 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         *STRUCTURE_TABLES,
         *MATCH_TABLES,
         *PROVENANCE_TABLES,
+        *ADJUSTMENT_TABLES,
     }
     assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
     assert _routines(fresh_database_url) == (
-        {"trg_ruleset_immutable", *MATCH_TRIGGERS, *PROVENANCE_TRIGGERS},
-        {"catalog_ruleset_immutable", *MATCH_FUNCTIONS, *PROVENANCE_FUNCTIONS},
+        {"trg_ruleset_immutable", *MATCH_TRIGGERS, *PROVENANCE_TRIGGERS, *ADJUSTMENT_TRIGGERS},
+        {
+            "catalog_ruleset_immutable",
+            *MATCH_FUNCTIONS,
+            *PROVENANCE_FUNCTIONS,
+            *ADJUSTMENT_FUNCTIONS,
+        },
     )
     assert "source_id" in _columns(fresh_database_url, "club_alias")
     assert "source_record_id" in _columns(fresh_database_url, "match_revision")
 
     command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, PROVENANCE)
+    assert _version_rows(fresh_database_url) == [PROVENANCE]
+    assert _tables(fresh_database_url) == {
+        "alembic_version",
+        *CATALOG_TABLES,
+        *STRUCTURE_TABLES,
+        *MATCH_TABLES,
+        *PROVENANCE_TABLES,
+    }
+    assert _routines(fresh_database_url) == (
+        {"trg_ruleset_immutable", *MATCH_TRIGGERS, *PROVENANCE_TRIGGERS},
+        {"catalog_ruleset_immutable", *MATCH_FUNCTIONS, *PROVENANCE_FUNCTIONS},
+    )
 
     command.downgrade(config, MATCHES)
     assert _version_rows(fresh_database_url) == [MATCHES]
@@ -223,3 +251,5 @@ def test_offline_sql_generation(capsys: pytest.CaptureFixture[str]) -> None:
     assert "CREATE CONSTRAINT TRIGGER trg_match_projection_consistent" in output
     assert "CREATE TABLE source_record (" in output
     assert "CREATE TRIGGER trg_source_record_guard" in output
+    assert "CREATE TABLE point_adjustment (" in output
+    assert "CREATE TRIGGER trg_outbox_event_guard" in output
