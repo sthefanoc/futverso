@@ -226,6 +226,24 @@ async def test_seasons_list_and_detail(session: AsyncSession, client: AsyncClien
     assert "created_at" not in detail.text
 
 
+async def test_season_cursor_is_bound_to_its_competition(
+    session: AsyncSession, client: AsyncClient
+) -> None:
+    league = await _competition(session, "liga-ficticia")
+    cup = await _competition(session, "copa-imaginaria")
+    for label in ("2031", "2032"):
+        await _season(session, league, label, version=f"{label}-v1")
+        await _season(session, cup, label, version=f"{label}-v1")
+    first = await client.get("/api/v1/competitions/liga-ficticia/seasons", params={"limit": 1})
+    cursor = first.json()["next_cursor"]
+    assert cursor is not None
+    other = await client.get(
+        "/api/v1/competitions/copa-imaginaria/seasons", params={"limit": 1, "cursor": cursor}
+    )
+    assert other.status_code == 400
+    assert other.json()["code"] == "INVALID_CURSOR"
+
+
 async def test_navigation_uses_only_identifiers_from_responses(
     session: AsyncSession, client: AsyncClient
 ) -> None:
