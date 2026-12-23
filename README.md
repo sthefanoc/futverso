@@ -10,10 +10,12 @@ Futverso is a modular football analytics, simulation, gaming and fantasy platfor
 built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQL and a
 Next.js frontend, with Celery workers (Redis broker) for background jobs.
 
-> Status: Stage 01 (project foundation) is in progress. The backend API (`apps/api`), its
-> CI, a Docker Compose local stack and the web app (`apps/web`, which shows the API
-> status) and an optional Celery worker and beat exist so far; `make dev` starts the API
-> and the web app together, `make dev-workers` adds the worker and beat. See
+> Status: Stage 01 (project foundation) is complete once task 01.5b is merged. The backend
+> API (`apps/api`), its CI, a Docker Compose local stack, the web app (`apps/web`, which
+> shows the API status) and an optional Celery worker and beat exist; `make dev` starts the
+> API and the web app together, `make dev-workers` adds the worker and beat, and
+> `make compose-smoke` checks the whole stack end to end. There is no football data or
+> domain model yet: that starts in Stage 02. See
 > [development progress](docs/development-progress.md).
 
 ## Prerequisites
@@ -223,6 +225,7 @@ only reads the process environment.
 | `make ps` | Show the Compose services. |
 | `make dev-migrate` | Build the API image and re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
+| `make compose-smoke` | Full-stack smoke test, the same script CI runs, in a throwaway Compose project (`futverso-smoke`): build, start everything including the workers, probe it, then delete that project's containers and volumes. Uses the same ports as `make dev`, so stop that first. |
 | `make seed-demo` | Placeholder: there is no demo data until Stages 02 and 03. |
 
 Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
@@ -245,9 +248,10 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
+| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, no password in the logs; logs dumped on failure, project always removed |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
-| `ci-ok` | Fails unless all eight jobs succeeded. This is the single check to require in branch protection. |
+| `ci-ok` | Fails unless all nine jobs succeeded. This is the single check to require in branch protection. |
 
 To reproduce the integration job, point `TEST_DATABASE_URL` and `DATABASE_URL` at an empty
 UTF-8 database on `127.0.0.1` whose role has `CREATEDB`, then run the targets above.
