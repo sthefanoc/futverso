@@ -74,7 +74,7 @@ async def club_ids_for_participations(
             Participation.id.in_(set(participation_ids))
         )
     )
-    return {participation_id: club_id for participation_id, club_id in rows.tuples()}
+    return {participation_id: club_id for participation_id, club_id in rows}
 
 
 async def participation_ids_for_club(session: AsyncSession, club_id: uuid.UUID) -> list[uuid.UUID]:

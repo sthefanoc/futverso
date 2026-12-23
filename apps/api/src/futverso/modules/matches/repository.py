@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import Select, func, or_, select, text, tuple_
+from sqlalchemy import Row, Select, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,7 +83,7 @@ class MatchFilters:
     date_to: date | None = None
 
 
-type MatchRow = tuple[Match, MatchRevision, datetime]
+type MatchRow = Row[Match, MatchRevision, datetime]
 
 
 def _current() -> Select[Match, MatchRevision, datetime]:
@@ -134,9 +134,9 @@ async def list_matches(
     rows = await session.execute(
         query.order_by(Match.sort_on, Match.sort_at, Match.id).limit(fetch)
     )
-    return rows.tuples().all()
+    return rows.all()
 
 
 async def get_current_match(session: AsyncSession, match_id: uuid.UUID) -> MatchRow | None:
     rows = await session.execute(_current().where(Match.id == match_id))
-    return rows.tuples().first()
+    return rows.first()
