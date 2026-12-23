@@ -192,7 +192,8 @@ class SourceRecord(Base):
     checksum: Mapped[str] = mapped_column(CHAR(64))
     acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reference_uri: Mapped[str | None] = mapped_column(String(2048))
-    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # ``none_as_null``: Python None is SQL NULL (absent or purged), never JSON null.
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     payload_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
