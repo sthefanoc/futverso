@@ -46,11 +46,10 @@ def _positive_float(raw: str) -> float:
 
 def _echo(raw: str) -> str:
     try:
-        validated = validate_echo(raw)
+        validate_echo(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
-    assert validated is not None  # noqa: S101  # raw is a str, so validate_echo returns it
-    return validated
+    return raw
 
 
 def _parse(argv: Sequence[str] | None) -> argparse.Namespace:

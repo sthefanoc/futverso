@@ -44,7 +44,8 @@ def test_ping_rejects_invalid_echo(echo: object) -> None:
     outcome = ping.apply(kwargs={"echo": echo})
     assert outcome.failed()
     assert isinstance(outcome.result, ValueError)
-    assert str(echo) not in str(outcome.result) or echo == ""
+    # Fixed message: the rejected value is never echoed back.
+    assert str(outcome.result) == "echo must be 1-64 characters from [A-Za-z0-9._-]"
 
 
 def test_validate_echo_accepts_none_and_safe_tokens() -> None:
