@@ -56,8 +56,8 @@ PostgreSQL 17, Redis 7+) and record the exact versions resolved.
 ### Verified in CI (task 01.2)
 
 - CI configuration ([ADR-014](ADR-014-ci-pipeline-github-actions.md)): `ubuntu-24.04`
-  runners, uv `0.14.0` (pinned in `setup-uv`; 0.11.32 until 2026-12-23), Python from `apps/api/.python-version`
-  (`3.13`, the exact patch is logged by every job), PostgreSQL from the `postgres:17` service
+  runners, uv `0.14.0` (pinned in `setup-uv`; originally 0.11.32), Python from
+  `apps/api/.python-version` (`3.13`, the exact patch is logged by every job), PostgreSQL from the `postgres:17` service
   image. The integration job fails unless `server_version_num >= 170000` and the encoding is
   `UTF8`, and records `version()` in the job summary.
 - `postgres:17` is a floating major tag: runs pick up 17.x minor releases (security fixes)
