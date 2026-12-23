@@ -65,8 +65,10 @@ a sound basis for later deployments.
   `DATABASE_URL` (required by Settings, unused by tasks so far), and wait for Redis to be
   healthy. The image's HTTP `HEALTHCHECK` is inherited by every container built from it,
   so it is replaced: `worker` runs `celery inspect ping` against its own node name
-  (`worker@<hostname>`, interval 60 s, `start_interval` 2 s) and `beat` disables the
-  check. `worker` uses the prefork pool with concurrency 1 and a 30 s warm-shutdown grace
+  (`worker@<hostname>`, interval 60 s, `start_interval` 2 s) and `beat` checks that its
+  schedule store exists (`test -s /tmp/celerybeat-schedule`). Task 01.5b replaced the
+  original `disable: true`, because Compose v2.38 (GitHub runners) fails `up --wait` on a
+  container whose healthcheck is disabled. `worker` uses the prefork pool with concurrency 1 and a 30 s warm-shutdown grace
   period. Exactly one `beat` runs (ADR-005); its schedule file is `/tmp/celerybeat-schedule`
   because `/app` is read-only for uid 10001. `make down` and `make clean-volumes` include
   the profile so the worker and beat stop too.
