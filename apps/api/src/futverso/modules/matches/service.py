@@ -159,16 +159,25 @@ async def _stage(session: AsyncSession, stage_id: uuid.UUID) -> StageContext:
     return context
 
 
-@dataclass(slots=True)
-class _Pending:
-    """A validated change waiting for its release version."""
+@dataclass(frozen=True, slots=True)
+class _PendingNew:
+    """A validated new fixture waiting for its release version."""
 
-    state: MatchState
-    observed_at: datetime
+    change: NewMatch
+    season_id: uuid.UUID
     checksum: str
-    match: Match | None = None
-    new: NewMatch | None = None
-    season_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingUpdate:
+    """A validated new state of a locked match waiting for its release version."""
+
+    change: MatchUpdate
+    match: Match
+    checksum: str
+
+
+_Pending = _PendingNew | _PendingUpdate
 
 
 async def _plan_new(session: AsyncSession, change: NewMatch, checksum: str) -> _Pending | None:
@@ -188,13 +197,7 @@ async def _plan_new(session: AsyncSession, change: NewMatch, checksum: str) -> _
             if same_identity and current[existing.current_revision_id].checksum == checksum:
                 return None  # re-import of an identical fixture
             raise SlotConflictError("The stage already has a different match in this slot.")
-    return _Pending(
-        state=change.state,
-        observed_at=change.observed_at,
-        checksum=checksum,
-        new=change,
-        season_id=context.season_id,
-    )
+    return _PendingNew(change=change, season_id=context.season_id, checksum=checksum)
 
 
 async def _plan_update(
@@ -212,9 +215,7 @@ async def _plan_update(
         return None  # the same observed state: no new revision
     check_transition(revision_state(previous), change.state, correction=correction)
     check_score(change.state, await _stage(session, match.stage_id), match.leg)
-    return _Pending(
-        state=change.state, observed_at=change.observed_at, checksum=checksum, match=match
-    )
+    return _PendingUpdate(change=change, match=match, checksum=checksum)
 
 
 async def publish_release(
@@ -305,8 +306,8 @@ async def _publish(
 
 
 async def _write(session: AsyncSession, dataset_version: int, item: _Pending) -> uuid.UUID:
-    if item.new is not None and item.season_id is not None:
-        new = item.new
+    if isinstance(item, _PendingNew):
+        new = item.change
         revision_id = uuid.uuid4()
         match = Match(
             id=uuid.uuid4(),
@@ -319,25 +320,23 @@ async def _write(session: AsyncSession, dataset_version: int, item: _Pending) ->
             slot=new.slot,
             current_revision_id=revision_id,
             current_version=1,
-            status=item.state.status,
-            time_precision=item.state.time_precision,
-            local_date=item.state.local_date,
-            scheduled_at=item.state.scheduled_at,
+            status=new.state.status,
+            time_precision=new.state.time_precision,
+            local_date=new.state.local_date,
+            scheduled_at=new.state.scheduled_at,
         )
         session.add(match)
         await session.flush()  # the match first; its pointer is checked at COMMIT
         revision = _revision(
-            match.id, 1, dataset_version, item.state, item.observed_at, item.checksum,
-            revision_id,
-        )  # fmt: skip
+            match.id, 1, dataset_version, new.state, new.observed_at, item.checksum, revision_id
+        )
         session.add(revision)
         await session.flush()
         return match.id
-    assert item.match is not None  # noqa: S101 - _Pending holds a match or a new fixture
     match = item.match
     revision = _revision(
-        match.id, match.current_version + 1, dataset_version, item.state, item.observed_at,
-        item.checksum,
+        match.id, match.current_version + 1, dataset_version, item.change.state,
+        item.change.observed_at, item.checksum,
     )  # fmt: skip
     session.add(revision)
     await session.flush()

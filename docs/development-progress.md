@@ -51,7 +51,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Merged (2026-12-23, `5880ab2`) | [#18](https://github.com/sthefanoc/futverso/pull/18) |
 | 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
 | 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Merged (2026-12-23, `8ad117f`) | [#22](https://github.com/sthefanoc/futverso/pull/22) |
-| 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | In Review | |
+| 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | In Review | [#24](https://github.com/sthefanoc/futverso/pull/24) |
 | 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Planned | |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3b | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
@@ -83,6 +83,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#21](https://github.com/sthefanoc/futverso/pull/21) | Build promote task 02.2a to production | `production` | Merged (2026-12-23, `878a811`) |
 | [#22](https://github.com/sthefanoc/futverso/pull/22) | Feat add stage and round read api | `staging` | Merged (2026-12-23, `8ad117f`) |
 | [#23](https://github.com/sthefanoc/futverso/pull/23) | Build promote task 02.2b to production | `production` | Merged (2026-12-23, `320b408`) |
+| [#24](https://github.com/sthefanoc/futverso/pull/24) | Feat add match revisions and dataset releases | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
