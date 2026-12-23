@@ -41,8 +41,8 @@ def _ruleset(
     return row[0]
 
 
-def test_ruleset_rows_cannot_be_updated_or_deleted(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_ruleset_rows_cannot_be_updated_or_deleted(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         ruleset_id = _ruleset(connection, _competition(connection))
         for statement in (
             "UPDATE ruleset SET version = '2031-v2' WHERE id = %s",
@@ -67,17 +67,17 @@ def test_ruleset_rows_cannot_be_updated_or_deleted(catalog_conninfo: str) -> Non
     ],
 )
 def test_ruleset_check_constraints(
-    catalog_conninfo: str, overrides: dict[str, str], constraint: str
+    migrated_conninfo: str, overrides: dict[str, str], constraint: str
 ) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         competition_id = _competition(connection)
         with pytest.raises(errors.CheckViolation) as caught:
             _ruleset(connection, competition_id, **overrides)  # pyright: ignore[reportArgumentType]
         assert caught.value.diag.constraint_name == constraint
 
 
-def test_season_ruleset_must_belong_to_the_same_competition(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_season_ruleset_must_belong_to_the_same_competition(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         first = _competition(connection, "liga-ficticia")
         second = _competition(connection, "copa-imaginaria")
         foreign_ruleset = _ruleset(connection, second)
@@ -90,8 +90,8 @@ def test_season_ruleset_must_belong_to_the_same_competition(catalog_conninfo: st
         assert caught.value.diag.constraint_name == "fk_season_ruleset_id_competition_id_ruleset"
 
 
-def test_alias_is_not_globally_unique_but_unique_per_club(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_alias_is_not_globally_unique_but_unique_per_club(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         clubs = [
             connection.execute(
                 "INSERT INTO club (slug, canonical_name, country_code) "
@@ -116,8 +116,8 @@ def test_alias_is_not_globally_unique_but_unique_per_club(catalog_conninfo: str)
         )
 
 
-def test_catalog_indexes_exist(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_catalog_indexes_exist(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         rows = connection.execute(
             "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'club_alias'"
         ).fetchall()
@@ -126,7 +126,7 @@ def test_catalog_indexes_exist(catalog_conninfo: str) -> None:
     assert "UNIQUE" not in definitions["ix_club_alias_normalized_name"]
 
 
-def test_check_constraints_reject_bad_rows(catalog_conninfo: str) -> None:
+def test_check_constraints_reject_bad_rows(migrated_conninfo: str) -> None:
     cases: list[tuple[LiteralString, str]] = [
         (
             "INSERT INTO competition (slug, name, country_code, category) "
@@ -159,15 +159,15 @@ def test_check_constraints_reject_bad_rows(catalog_conninfo: str) -> None:
             "ck_club_state_code_format",
         ),
     ]
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         for statement, constraint in cases:
             with pytest.raises(errors.CheckViolation) as caught:
                 connection.execute(statement)
             assert caught.value.diag.constraint_name == constraint
 
 
-def test_stored_config_is_jsonb_object(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_stored_config_is_jsonb_object(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         ruleset_id = _ruleset(connection, _competition(connection), config=json.dumps({"a": 1}))
         row = connection.execute(
             "SELECT jsonb_typeof(config) FROM ruleset WHERE id = %s", (ruleset_id,)
