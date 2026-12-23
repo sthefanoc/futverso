@@ -54,11 +54,9 @@ def test_task_run_logs_completion_without_arguments_or_result(
 
 @pytest.mark.usefixtures("restore_root_logger")
 def test_setup_logging_signal_installs_json_and_quiets_trace_logger(
-    make_settings: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+    make_settings: SettingsFactory,
 ) -> None:
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:1/d")
-    monkeypatch.setenv("LOG_LEVEL", "INFO")
-    create_celery_app(make_settings())
+    create_celery_app(make_settings(LOG_LEVEL="WARNING"))
     logging.getLogger(TRACE_LOGGER).setLevel(logging.NOTSET)
     responses = setup_logging.send(
         sender=None, loglevel="INFO", logfile=None, format="", colorize=False
@@ -67,4 +65,5 @@ def test_setup_logging_signal_installs_json_and_quiets_trace_logger(
     ours = [h for h in logging.getLogger().handlers if getattr(h, "_futverso_handler", False)]
     assert len(ours) == 1
     assert isinstance(ours[0].formatter, JsonFormatter)
+    assert logging.getLogger().level == logging.WARNING  # LOG_LEVEL from the app settings
     assert logging.getLogger(TRACE_LOGGER).level == logging.WARNING

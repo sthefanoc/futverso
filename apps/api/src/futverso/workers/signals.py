@@ -10,7 +10,6 @@ from typing import Any
 
 from celery.signals import setup_logging, task_postrun, task_prerun
 
-from futverso.core.config import get_settings
 from futverso.core.logging import configure_logging, task_context_var
 
 logger = logging.getLogger("futverso.workers")
@@ -21,6 +20,8 @@ logger = logging.getLogger("futverso.workers")
 TRACE_LOGGER = "celery.app.trace"
 
 _started: dict[str, float] = {}
+# Set by connect_signals() from the settings the app factory was given.
+_log_level = logging.INFO
 
 
 def configure_worker_logging(**_: Any) -> None:
@@ -29,7 +30,7 @@ def configure_worker_logging(**_: Any) -> None:
     Connecting a receiver to ``setup_logging`` stops Celery from installing its own
     handlers on the root logger.
     """
-    configure_logging(get_settings().log_level_number)
+    configure_logging(_log_level)
     logging.getLogger(TRACE_LOGGER).setLevel(logging.WARNING)
 
 
@@ -56,8 +57,14 @@ def clear_task_context(task_id: str | None = None, state: str | None = None, **_
     task_context_var.set(None)
 
 
-def connect_signals() -> None:
-    """Connect the receivers (idempotent: each uses a fixed ``dispatch_uid``)."""
+def connect_signals(log_level: int = logging.INFO) -> None:
+    """Connect the receivers (idempotent: each uses a fixed ``dispatch_uid``).
+
+    ``log_level`` is the level the JSON logging is configured with when Celery starts a
+    worker or beat process (``LOG_LEVEL`` from the app's settings).
+    """
+    global _log_level
+    _log_level = log_level
     setup_logging.connect(configure_worker_logging, dispatch_uid="futverso.setup_logging")
     task_prerun.connect(bind_task_context, dispatch_uid="futverso.task_prerun")
     task_postrun.connect(clear_task_context, dispatch_uid="futverso.task_postrun")

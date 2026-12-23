@@ -31,7 +31,7 @@ def create_celery_app(settings: Settings | None = None) -> Celery:
     ``REDIS_URL`` (broker and result backend) is unwrapped only here.
     """
     settings = settings or get_settings()
-    connect_signals()
+    connect_signals(settings.log_level_number)
     redis_url = settings.REDIS_URL.get_secret_value()
     app = Celery("futverso", include=["futverso.workers.tasks"])
     app.conf.update(
