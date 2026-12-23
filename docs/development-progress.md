@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 02.2b).
+Last updated: 2026-12-23 (task 02.3a).
 
 ## Status legend
 
@@ -50,9 +50,10 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | Merged (2026-12-23, `12fad93`) | [#17](https://github.com/sthefanoc/futverso/pull/17) |
 | 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Merged (2026-12-23, `5880ab2`) | [#18](https://github.com/sthefanoc/futverso/pull/18) |
 | 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
-| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | In Review | [#22](https://github.com/sthefanoc/futverso/pull/22) |
-| 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2b | Planned | |
-| 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3 | Planned | |
+| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Merged (2026-12-23, `8ad117f`) | [#22](https://github.com/sthefanoc/futverso/pull/22) |
+| 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | In Review | [#24](https://github.com/sthefanoc/futverso/pull/24) |
+| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Planned | |
+| 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3b | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
 
 ## Pull request log
@@ -79,8 +80,10 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#18](https://github.com/sthefanoc/futverso/pull/18) | Feat add catalog read api and client | `staging` | Merged (2026-12-23, `5880ab2`) |
 | [#19](https://github.com/sthefanoc/futverso/pull/19) | Build promote uv alignment and task 02.1 to production | `production` | Merged (2026-12-23, `e84ee42`) |
 | [#20](https://github.com/sthefanoc/futverso/pull/20) | Feat add competition structure schema | `staging` | Merged (2026-12-23, `3ad6ff4`) |
-| [#21](https://github.com/sthefanoc/futverso/pull/21) | Build promote task 02.2a to production | `production` | Open |
-| [#22](https://github.com/sthefanoc/futverso/pull/22) | Feat add stage and round read api | `staging` | In Review |
+| [#21](https://github.com/sthefanoc/futverso/pull/21) | Build promote task 02.2a to production | `production` | Merged (2026-12-23, `878a811`) |
+| [#22](https://github.com/sthefanoc/futverso/pull/22) | Feat add stage and round read api | `staging` | Merged (2026-12-23, `8ad117f`) |
+| [#23](https://github.com/sthefanoc/futverso/pull/23) | Build promote task 02.2b to production | `production` | Merged (2026-12-23, `320b408`) |
+| [#24](https://github.com/sthefanoc/futverso/pull/24) | Feat add match revisions and dataset releases | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -401,7 +404,10 @@ are listed separately below.
 | PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input and reach logged tracebacks. Partly resolved in 02.1a: catalog services map constraint and data errors to fixed-text domain errors raised `from None`; an unmapped `IntegrityError` still propagates as is (a 500 with a generic body). | Orchestrator | Each new write path |
 | Ruleset config v1 is provisional | `RulesetConfigV1` may still be amended in place while no ruleset rows exist in a shared database; after that any change is `schema_version: 2`. Stage 04 is its first consumer. | Orchestrator | Stage 04 |
 | Slug renames | Slugs are public URL keys with no redirect mechanism; treat them as stable (ADR-006). | Orchestrator | Stage 05 (first public pages) |
-| UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). | Orchestrator | High-volume tables (02.3) |
+| UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). `match_revision` (the first high-volume table, 02.3a) keeps UUIDv4: its reads go through `(match_id, version)` and `(match_id, dataset_version)`, not the primary key. | Orchestrator | Revisit at Stage 03 volumes |
+| Publication lock | Every `publish_release` takes one global advisory lock, so publications are serialized (ADR-008). | Orchestrator | Partition per competition if ingestion contends (Stage 03) |
+| Two-legged aggregates | Extra time and penalties on the last leg are checked against the knockout rules, but the aggregate (and away goals) is not; standings own it. | Orchestrator | Stage 04 |
+| Match write path is internal | `publish_release` has no HTTP endpoint; ingestion (Stage 03) and the admin CLI (02.5) call it. Least-privilege roles must also remove `UPDATE`/`DELETE`/`TRUNCATE` on `dataset_release` and `match_revision` from the application role. | Orchestrator | 02.5 / first deployed environment |
 | Withdrawn and excluded clubs | Participations keep `status`/`left_on` and their memberships; whether their results count is a regulation rule, not modelled yet (ruleset v2). | Orchestrator | Stage 04 |
 | Group code rule is service-only | `group_code` required on `group` stages and forbidden elsewhere is checked by `add_stage_member`, not by PostgreSQL (ADR-017). | Orchestrator | Revisit if another writer appears (Stage 03) |
 | Structure check is deferred | `check_season_structure` (advancement targets, group and knockout rules) is not enforced on write; it must be run, and 02.5 wires it into `validate-rules`. | Orchestrator | 02.5 |
@@ -528,9 +534,25 @@ UTF8 cluster from the PG16 binaries; CI is authoritative on 17.12), Redis 8, Nod
 
 `CI` on the PR head `7d8fecd` (after the review fix), [run 51373690134](https://github.com/sthefanoc/futverso/actions/runs/51373690134): all ten jobs succeeded (`integration` 61 s, `compose-smoke` 85 s). The first head, `026b2bd`, also passed all ten jobs ([run 51372967092](https://github.com/sthefanoc/futverso/actions/runs/51372967092)).
 
+`CI` on `staging` after the merge of #22 (`8ad117f`), [run 51374677253](https://github.com/sthefanoc/futverso/actions/runs/51374677253): all ten jobs succeeded. Promoted to `production` by #23 (`320b408`).
+
+## Validation results (task 02.3a)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 16.15 (a throwaway
+UTF8 cluster; CI is authoritative on 17) and Redis 8.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api` | Pass (Ruff clean, Pyright strict 0 errors) |
+| Contract | `make openapi-check` | Pass; `openapi.json` unchanged (no endpoint in 02.3a) |
+| Migrations | `make migrate migrate-check`; `test_migrations.py` | Pass; `f9bcbf0100bc` round trip to `4270b90f978f` and back; `alembic check` sees no drift for the deferred `use_alter` pointer, the generated sort columns or the triggers |
+| Full suite | `make test-all` | 463 passed (110 integration), 0 skipped; coverage 98.65%; `modules/matches` 100% except two defensive lines of `service.py` (98%); `catalog/public.py` 100% |
+| Match scenarios | `pytest tests/integration/matches tests/unit/matches` | Postponed and rescheduled, two-legged tie on penalties, one-leg final 1-1 (5-4), awarded and abandoned, idempotent re-imports, all-or-nothing releases, as-of snapshots, raw-SQL immutability, deterministic concurrency; 130 passed (with the migration and naming tests) in 3 consecutive runs |
+| No fixed counts | `grep -rnE '\b(38\|20)\b' apps/api/src/futverso/modules/matches` | No match |
+
 ## Next recommended task
 
-**02.3 Matches**, after 02.2b merges: `dataset_release`, `match` (composite foreign keys to
-`stage`, `round`, `participation` and `venue`; legs of a knockout tie), `match_revision`
-(status machine, regular-time goals separate from penalties, time precision and date-only
-kickoffs), the current-match projection and `GET /matches`.
+**02.3b Matches API**, after 02.3a merges: `GET /matches` (filters by season, stage, round
+and participation; keyset order `(sort_on, sort_at, id)`; unknown filter ids return 200
+with an empty list) and `GET /matches/{id}` with its current revision, on the ADR-016
+contract, plus the OpenAPI and TypeScript client.

@@ -11,15 +11,19 @@ are skipped, unless ``FUTVERSO_REQUIRE_REDIS=1`` is set, in which case they fail
 
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from psycopg import sql
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from futverso.core.config import normalize_database_url
+from futverso.core.db import create_sessionmaker
 
 API_ROOT = Path(__file__).resolve().parents[2]
 ALEMBIC_INI = API_ROOT / "alembic.ini"
@@ -75,3 +79,64 @@ def fresh_database_url(database_url: str, database_conninfo: str) -> Iterator[st
             admin.execute(
                 sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
             )
+
+
+# Every application table except alembic_version, emptied after each test. TRUNCATE does
+# not fire row triggers, so it also empties the immutable tables (ruleset, revisions).
+TRUNCATE_ALL = """
+DO $$
+DECLARE tables text;
+BEGIN
+    SELECT string_agg(format('%I', tablename), ', ') INTO tables
+    FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version';
+    IF tables IS NOT NULL THEN
+        EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE';
+    END IF;
+END $$
+"""
+
+
+@pytest.fixture(scope="session")
+def migrated_database_url(database_url: str, database_conninfo: str) -> Iterator[str]:
+    """A database migrated to head once per session, under its own unique name.
+
+    ``futverso_test`` (migrated by ``make migrate`` in CI) is never touched.
+    """
+    name = f"futverso_migrated_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(database_conninfo, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    url = make_url(database_url).set(database=name).render_as_string(hide_password=False)
+    try:
+        # Synchronous on purpose: migrations/env.py runs its own event loop.
+        config = Config(str(ALEMBIC_INI))
+        config.attributes["database_url"] = url
+        config.attributes["configure_logger"] = False
+        command.upgrade(config, "head")
+        yield url
+    finally:
+        with psycopg.connect(database_conninfo, autocommit=True) as admin:
+            admin.execute(
+                sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+            )
+
+
+@pytest.fixture
+def migrated_conninfo(migrated_database_url: str) -> Iterator[str]:
+    """libpq conninfo of the migrated database; every table is truncated after the test."""
+    conninfo = libpq_conninfo(make_url(migrated_database_url))
+    yield conninfo
+    with psycopg.connect(conninfo, autocommit=True) as connection:
+        connection.execute(TRUNCATE_ALL)
+
+
+@pytest.fixture
+async def session(
+    migrated_database_url: str, migrated_conninfo: str
+) -> AsyncIterator[AsyncSession]:
+    del migrated_conninfo  # requested for its truncate-after-test teardown
+    engine = create_async_engine(migrated_database_url, hide_parameters=True)
+    try:
+        async with create_sessionmaker(engine)() as db_session:
+            yield db_session
+    finally:
+        await engine.dispose()

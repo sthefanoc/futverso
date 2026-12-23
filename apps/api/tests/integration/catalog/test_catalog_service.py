@@ -109,14 +109,14 @@ async def test_register_ruleset_version_conflict(session: AsyncSession) -> None:
 
 
 async def test_concurrent_identical_registration_returns_one_row(
-    catalog_database_url: str, session: AsyncSession
+    migrated_database_url: str, session: AsyncSession
 ) -> None:
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from futverso.core.db import create_sessionmaker
 
     competition = await _competition(session)
-    engine = create_async_engine(catalog_database_url, hide_parameters=True)
+    engine = create_async_engine(migrated_database_url, hide_parameters=True)
     factory = create_sessionmaker(engine)
     try:
 
