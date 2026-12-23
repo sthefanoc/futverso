@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 02.3a).
+Last updated: 2026-12-23 (task 02.3b).
 
 ## Status legend
 
@@ -51,8 +51,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Merged (2026-12-23, `5880ab2`) | [#18](https://github.com/sthefanoc/futverso/pull/18) |
 | 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
 | 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Merged (2026-12-23, `8ad117f`) | [#22](https://github.com/sthefanoc/futverso/pull/22) |
-| 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | In Review | [#24](https://github.com/sthefanoc/futverso/pull/24) |
-| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Planned | |
+| 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | Merged | [#24](https://github.com/sthefanoc/futverso/pull/24) (`30aae7f`) |
+| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | In Review | feat/match-list-api |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3b | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
 
@@ -83,7 +83,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#21](https://github.com/sthefanoc/futverso/pull/21) | Build promote task 02.2a to production | `production` | Merged (2026-12-23, `878a811`) |
 | [#22](https://github.com/sthefanoc/futverso/pull/22) | Feat add stage and round read api | `staging` | Merged (2026-12-23, `8ad117f`) |
 | [#23](https://github.com/sthefanoc/futverso/pull/23) | Build promote task 02.2b to production | `production` | Merged (2026-12-23, `320b408`) |
-| [#24](https://github.com/sthefanoc/futverso/pull/24) | Feat add match revisions and dataset releases | `staging` | In Review |
+| [#24](https://github.com/sthefanoc/futverso/pull/24) | Feat add match revisions and dataset releases | `staging` | Merged (2026-12-23, `30aae7f`) |
+| [#25](https://github.com/sthefanoc/futverso/pull/25) | Build promote task 02.3a to production | `production` | Merged (2026-12-23, `1b3c974`) |
+| feat/match-list-api | Feat add match list api and client | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -550,9 +552,26 @@ UTF8 cluster; CI is authoritative on 17) and Redis 8.
 | Match scenarios | `pytest tests/integration/matches tests/unit/matches` | Postponed and rescheduled, two-legged tie on penalties, one-leg final 1-1 (5-4), awarded and abandoned, idempotent re-imports, all-or-nothing releases, as-of snapshots, raw-SQL immutability, deterministic concurrency; 130 passed (with the migration and naming tests) in 3 consecutive runs |
 | No fixed counts | `grep -rnE '\b(38\|20)\b' apps/api/src/futverso/modules/matches` | No match |
 
+`CI` on `staging` after the merge of #24 (`30aae7f`), [run 51414024080](https://github.com/sthefanoc/futverso/actions/runs/51414024080): all ten jobs succeeded. Promoted to `production` by #25 (`1b3c974`).
+
+## Validation results (task 02.3b)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 16.15 (a throwaway
+UTF8 cluster; CI is authoritative on 17), Redis 8, Node 26.15.1 and pnpm 12.30.1.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api lint-web` | Pass (Ruff clean, Pyright strict 0 errors; ESLint, Prettier and `tsc` clean) |
+| Contract | `make openapi-check client-check` | Pass; two new paths and seven new schemas (`Match`, `MatchList`, `MatchListMeta`, `MatchSide`, `Kickoff`, `ScorePair`, `RevisionRef`) |
+| Migrations | `make migrate migrate-check` | Pass; no migration in 02.3b, no drift |
+| Full suite | `make test-all` | 523 passed, 0 skipped; coverage 98.80%; `matches/queries.py`, `repository.py`, `router.py`, `schemas.py`, `core/pagination.py` and `catalog/public.py` 100% |
+| Keyset walk | `test_walk_over_mixed_precisions_returns_each_match_once_in_db_order` | 30 matches (exact, date-only and unknown kickoffs) at `limit=7`: 5 pages, each match once, same order as `ORDER BY sort_on, sort_at, id`; unknown dates last, date-only after the timed matches of the day |
+| Cursor strictness | `test_pagination_keys.py`, `test_match_errors.py` | 27 key cases (spaces, signs, non-ASCII digits, 30 February, missing microseconds, offsets other than `Z`, non-canonical UUIDs; sentinels accepted) and 10 forged or replayed cursors, all 400 |
+| Stability | new API, error and key tests | 57 passed in 3 consecutive runs |
+| Client | `make test-web` | 67 passed (api-client 17) |
+
 ## Next recommended task
 
-**02.3b Matches API**, after 02.3a merges: `GET /matches` (filters by season, stage, round
-and participation; keyset order `(sort_on, sort_at, id)`; unknown filter ids return 200
-with an empty list) and `GET /matches/{id}` with its current revision, on the ADR-016
-contract, plus the OpenAPI and TypeScript client.
+**02.4 Sources and mappings**, after 02.3b merges: `source`, `source_record`,
+`external_mapping`, `point_adjustment` and `outbox_event`, plus `club_alias.source_id`;
+revisions are never deleted.

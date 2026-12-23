@@ -291,3 +291,24 @@ Not exposed: `stage.competition_id` (it only exists for the composite foreign ke
 for both lists are the integer `sequence` (as a string) plus the `id`; the sequence key is
 parsed strictly (ASCII digits, no sign or leading zero, at most 32767) and both cursors
 are bound to the parent id from the path.
+
+### API mapping (task 02.3b)
+
+| Endpoint | Source | Sort | Notes |
+|---|---|---|---|
+| `GET /matches` | `match` joined to its current `match_revision` (`current_revision_id`) and that revision's `dataset_release.published_at`; club ids through `catalog.public` | `sort_on, sort_at, id` | filters `season_id`, `stage_id`, `round_id`, `club_id` (home or away, any participation of the club), `status`, `from`/`to` (inclusive, on `match.local_date`, so unknown dates are excluded); unknown filter ids return `[]`; `meta.dataset_version` is `max(dataset_release.version)` |
+| `GET /matches/{match_id}` | same, one match | | unknown match is 404 |
+
+Kickoff order is null-safe: `sort_on`/`sort_at` are the generated columns, so date-only
+kickoffs follow the timed kickoffs of the same day and unknown dates come last. The
+cursor carries three typed keys, each parsed strictly: the date (`YYYY-MM-DD`), the
+timestamp (`YYYY-MM-DDTHH:MM:SS.ffffffZ`, UTC, exactly six fractional digits; the sort
+sentinels are valid keys) and the canonical lowercase UUID. Each list request reads the
+page and `meta.dataset_version` from one `REPEATABLE READ` snapshot.
+
+Response shape: `kickoff {precision, local_date, at}` from the revision's
+`time_precision`, `local_date` and `scheduled_at` (UTC); `score` is regular time,
+`extra_time` the goals scored in extra time only, `penalties` the shoot-out, each `null`
+when absent; `revision {version, dataset_version, observed_at, published_at}`. Not
+exposed: `match.slot`, `checksum`, `note`, `sort_on`/`sort_at`, `current_revision_id`,
+`current_version` and the row timestamps.
