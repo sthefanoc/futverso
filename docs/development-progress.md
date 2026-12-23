@@ -450,8 +450,10 @@ throwaway `postgres:17` container with `--encoding=UTF8`) and Redis 8.
 | Lockfile and OpenAPI | `make lock-check openapi-check` | Pass; `openapi.json` unchanged |
 | Migrations | `make migrate migrate-check` on an empty database | Pass; `alembic check`: no new operations |
 | Round trip | `alembic downgrade 068eed79570d && alembic upgrade head` | Pass; downgrade leaves only `alembic_version`, no trigger or function |
-| Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 216 passed, 0 skipped; coverage 98% (catalog modules 94 to 100%); integration tests 37 passed in 3 consecutive runs |
+| Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 217 passed, 0 skipped; coverage 97% (catalog modules 94 to 100%); integration tests 37 passed in 3 consecutive runs |
 | Golden checksum | `test_golden_checksum` | `df0753a2409f871d3b138ba2d89d4627e8494b084b5cdd68821bc3f68d6deafd`, matched by `jq -cS . \| tr -d '\n' \| sha256sum` on the canonical bytes |
+
+`CI` on the PR head `4cf3707`, [run 51357351526](https://github.com/sthefanoc/futverso/actions/runs/51357351526): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 37 passed, 0 skipped; full suite 217 passed, coverage 97%; `compose-smoke` 91 s (the one-shot migration brought the Compose database to the catalog head).
 
 ## Next recommended task
 

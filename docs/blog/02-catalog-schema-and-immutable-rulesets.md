@@ -81,7 +81,7 @@ if ("head_to_head" in tie_breakers) != (self.direct_encounter is not None):
 ```
 
 Strict mode matters here. Without it, `3.0`, `True` and `"3"` would all be accepted as
-three points. The tests check 21 invalid configurations, including floats, booleans,
+three points. The tests check 22 invalid configurations, including floats, booleans,
 strings, tuples, unknown keys, a missing key, `schema_version` 2, overlapping
 classification slots and `draw_lots` placed before another tie-breaker. Validation errors
 report location, message and type, never the submitted value.
@@ -161,8 +161,10 @@ fixed text: `SLUG_CONFLICT`, `VERSION_CONFLICT`, `RULESET_COMPETITION_MISMATCH` 
 on, raised `from None` so the PostgreSQL message (which can quote input) never travels
 with it. A value longer than its column raises a `DataError` instead of an
 `IntegrityError`; the first test run showed that, and it is now mapped too.
-Re-registering the same ruleset version with the same checksum returns the existing row,
-and four concurrent registrations of the same version end with one row.
+Re-registering the same ruleset version with the same checksum, regulation link and
+effective date returns the existing row; any difference is a `VERSION_CONFLICT`. The
+self-review caught the first version comparing only the checksum. Four concurrent
+registrations of the same version end with one row.
 
 ## A naming-convention change while it was still free
 
@@ -177,13 +179,15 @@ PostgreSQL's 63-character limit.
 
 All run locally against PostgreSQL 17.12 and Redis 8:
 
-- `make test-all`: 216 tests passed, 0 skipped, 98% coverage (catalog modules 94 to 100%).
+- `make test-all`: 217 tests passed, 0 skipped, 97% coverage (catalog modules 94 to 100%).
 - The 37 integration tests passed in three consecutive runs.
 - `make migrate`, `make migrate-check` and a manual downgrade to the baseline and back
   passed. After the downgrade only `alembic_version` remains, with no trigger or function.
 - `openapi.json` is unchanged: this task adds no endpoint.
 
-CI results are recorded in the pull request.
+CI on the pull request head ran the same suite against PostgreSQL 17.12: all ten jobs
+succeeded, including the full Docker Compose smoke test, which migrates a fresh database
+to the catalog head.
 
 ## Trade-offs and next steps
 
