@@ -25,7 +25,8 @@ change the decision recorded in §2.
 | [ADR-005](ADR-005-redis-celery-jobs-single-beat.md) | Redis as broker, Celery for background jobs, a single beat | Accepted |
 | [ADR-006](ADR-006-own-ids-and-source-adapters.md) | Own identifiers, curated slugs and source adapters | Accepted |
 | [ADR-007](ADR-007-versioned-immutable-rulesets.md) | Versioned, immutable rulesets validated against a schema | Accepted |
-| ADR-008 to ADR-010 | Immutable published results; read-only AI tools; anonymous-first MVP | In 00 §2; formalized when their stages start |
+| [ADR-008](ADR-008-immutable-match-revisions-and-dataset-releases.md) | Immutable match revisions and dataset releases | Accepted |
+| ADR-009 to ADR-010 | Read-only AI tools; anonymous-first MVP | In 00 §2; formalized when their stages start |
 | [ADR-011](ADR-011-reproducible-builds-and-runtime-versions.md) | Reproducible builds, lockfiles and documented runtime versions | Accepted |
 | ADR-012 | No mandatory ML provider dependency | In 00 §2; formalized in Stage 07/09 |
 | [ADR-013](ADR-013-openapi-contract-artifact.md) | OpenAPI contract as a committed, deterministic artifact | Accepted |
