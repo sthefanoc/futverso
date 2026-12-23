@@ -1,6 +1,7 @@
 from sqlalchemy import DateTime
 
-import futverso.modules.catalog.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
+import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
+import futverso.modules.matches.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.db import Base
 
 CATALOG_TABLES = {
@@ -16,11 +17,15 @@ CATALOG_TABLES = {
     "stage_membership",
     "round",
 }
+MATCH_TABLES = {"dataset_release", "match", "match_revision"}
+# Append-only tables: no ``updated_at``. A release has ``published_at`` instead of
+# ``created_at``.
+IMMUTABLE_TABLES = {"ruleset", "dataset_release", "match_revision"}
 POSTGRES_MAX_IDENTIFIER = 63
 
 
-def test_catalog_models_register_the_catalog_tables() -> None:
-    assert set(Base.metadata.tables) == CATALOG_TABLES
+def test_models_register_the_catalog_and_match_tables() -> None:
+    assert set(Base.metadata.tables) == CATALOG_TABLES | MATCH_TABLES
 
 
 def test_constraint_and_index_names_are_unique_and_short() -> None:
@@ -40,10 +45,11 @@ def test_every_datetime_column_is_timezone_aware() -> None:
                 assert column.type.timezone, f"{table.name}.{column.name}"
 
 
-def test_timestamps_except_on_immutable_ruleset() -> None:
+def test_timestamps_except_on_immutable_tables() -> None:
     for name, table in Base.metadata.tables.items():
-        assert "created_at" in table.columns, name
-        assert ("updated_at" in table.columns) == (name != "ruleset"), name
+        created = "published_at" if name == "dataset_release" else "created_at"
+        assert created in table.columns, name
+        assert ("updated_at" in table.columns) == (name not in IMMUTABLE_TABLES), name
 
 
 def test_every_violable_constraint_maps_to_a_domain_error() -> None:
@@ -57,6 +63,9 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
     from futverso.modules.catalog.service import (
         _CONSTRAINT_ERRORS,  # pyright: ignore[reportPrivateUsage]
     )
+    from futverso.modules.matches.errors import CONSTRAINT_ERRORS as MATCH_CONSTRAINT_ERRORS
+
+    mapped = {**_CONSTRAINT_ERRORS, **MATCH_CONSTRAINT_ERRORS}
 
     unmapped: list[str] = []
     for table in Base.metadata.tables.values():
@@ -66,6 +75,6 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
                     continue
             elif not isinstance(constraint, ForeignKeyConstraint):
                 continue
-            if str(constraint.name) not in _CONSTRAINT_ERRORS:
+            if str(constraint.name) not in mapped:
                 unmapped.append(str(constraint.name))
     assert unmapped == []
