@@ -182,7 +182,6 @@ def _rescheduled() -> Kickoff:
 
 @dataclass(slots=True)
 class _Season:
-    edition: Edition | None
     season_id: uuid.UUID
     stage_ids: dict[str, uuid.UUID]
     participations: dict[str, uuid.UUID]  # club slug -> participation id
@@ -349,7 +348,13 @@ class _Seeder:
     ) -> _Season:
         session = self.session
         season_id = await catalog.season_id_by_label(session, competition_id, edition.label)
-        end = edition.end + timedelta(days=14) if playoff_ruleset else edition.end
+        # The season ends with its last match: the playoff (2032) or a match rescheduled
+        # after the last round (2031).
+        end = (
+            edition.end + timedelta(days=14)
+            if playoff_ruleset
+            else max(edition.end, RESCHEDULED_2031_ON)
+        )
         if season_id is None:
             season = await catalog_service.create_season(
                 session,
@@ -389,7 +394,7 @@ class _Seeder:
                 )  # fmt: skip
                 stages[slug] = stage.id
                 self.report.created["stages"] += 1
-        season = _Season(edition, season_id, stages, by_slug, {})
+        season = _Season(season_id, stages, by_slug, {})
         league_rounds = [
             (number, f"Rodada {number}", edition.start + timedelta(weeks=number - 1))
             for number in range(1, edition.rounds + 1)

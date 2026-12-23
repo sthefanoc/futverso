@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from futverso.cli.rules_file import RulesFile, RulesFileError, load_rules_file
@@ -471,6 +471,13 @@ async def run(
     except SeedRefusedError as exc:
         exit_code = EXIT_ENVIRONMENT
         output["error"] = _error("SEED_REFUSED", exc.detail)
+    except (IntegrityError, DataError) as exc:
+        # A constraint the services do not map (or a deferred one in a dry run): rejected
+        # data, not an unavailable database. The type only: messages may quote input.
+        exit_code = EXIT_REJECTED
+        output["error"] = _error(
+            "CONSTRAINT_VIOLATION", f"Database constraint ({type(exc).__name__})."
+        )
     except (OperationalError, DBAPIError, OSError) as exc:
         # The type only: driver messages may hold the database URL or input values.
         exit_code = EXIT_ENVIRONMENT

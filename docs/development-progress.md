@@ -55,7 +55,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Merged (2026-12-23, `5a6c37e`) | [#26](https://github.com/sthefanoc/futverso/pull/26) |
 | 02.4a | `source` (licence review), `source_record` (checksum, purge-only), `external_mapping` (reviewed lifecycle), guard triggers; the `publish_release` licence gate; `club_alias.source_id`, `match_revision.source_record_id`; finished → awarded correction-only; ADR-018 | 02.3b | Merged (2026-12-23, `76a140e`, [staging run 51426496429](https://github.com/sthefanoc/futverso/actions/runs/51426496429)) | [#28](https://github.com/sthefanoc/futverso/pull/28) |
 | 02.4b | `point_adjustment` (stage-scoped, ±99, supersede/revoke lineage, as-of reads) published through `dataset_release`; `outbox_event` in `core/events.py` with one `data.changed` event per release; ADR-019, ADR-020 | 02.4a | Merged (2026-12-23, `6c9708c`, [staging run 51431431971](https://github.com/sthefanoc/futverso/actions/runs/51431431971)) | [#30](https://github.com/sthefanoc/futverso/pull/30) |
-| 02.5a | Admin CLI (`import-rules`, `validate-rules` with the structure check, `map-club`, `add-adjustment`, `seed-demo`; `--dry-run`, `--actor`, JSON output and audit line); a deterministic, idempotent synthetic seed (two editions, a playoff, 12 releases) wired to `make seed-demo` and `compose-smoke`; ADR-021 | 02.4b | In Review | |
+| 02.5a | Admin CLI (`import-rules`, `validate-rules` with the structure check, `map-club`, `add-adjustment`, `seed-demo`; `--dry-run`, `--actor`, JSON output and audit line); a deterministic, idempotent synthetic seed (two editions, a playoff, 12 releases) wired to `make seed-demo` and `compose-smoke`; ADR-021 | 02.4b | In Review | [#32](https://github.com/sthefanoc/futverso/pull/32) |
 | 02.5b | Stage 02 closure: consolidated ERD and data dictionary, deviations table, the `02-modeling-football.md` article, the acceptance checklist with evidence, debt consolidation | 02.5a | Planned | |
 
 ## Pull request log
@@ -93,7 +93,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#29](https://github.com/sthefanoc/futverso/pull/29) | Build promote task 02.4a to production | `production` | Merged (2026-12-23; `production` at `45fa3d9`) |
 | [#30](https://github.com/sthefanoc/futverso/pull/30) | Feat add point adjustments and outbox | `staging` | Merged (2026-12-23, `6c9708c`) |
 | [#31](https://github.com/sthefanoc/futverso/pull/31) | Build promote task 02.4b to production | `production` | Merged (2026-12-23; `production` at `a00e3de`) |
-| (02.5a) | Feat add admin cli and demo seed | `staging` | In Review |
+| [#32](https://github.com/sthefanoc/futverso/pull/32) | Feat add admin cli and demo seed | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -657,13 +657,14 @@ UTF8 cluster; CI is authoritative on 17).
 |---|---|---|
 | Lint and types | `ruff check`, `ruff format --check`, `pyright` | Pass (Pyright strict 0 errors) |
 | Contract | `make openapi-check` | Pass; `openapi.json` and the TypeScript client unchanged (no endpoint) |
-| Full suite | `pytest --cov=futverso` (with `TEST_DATABASE_URL`) | 654 passed (55 new), 3 skipped (Redis, not run locally; CI runs them); coverage 99%; `cli/admin.py` 100%, `cli/rules_file.py` 100%, `seed/plan.py` 100%, `seed/demo.py` 99% (three defensive branches) |
+| Full suite | `pytest --cov=futverso` (with `TEST_DATABASE_URL`) | 656 passed (57 new), 3 skipped (Redis, not run locally; CI runs them); coverage 99%; `cli/admin.py` 100%, `cli/rules_file.py` 100%, `seed/plan.py` 100%, `seed/demo.py` 99% (three defensive branches) |
 | Seed, fresh | `python -m futverso.cli.admin seed-demo` | 15.2 s; 28 clubs, 934 matches, 1,871 revisions, 12 releases, 4 adjustments, 12 outbox events, 3 rulesets, 28 confirmed mappings |
 | Seed, second run | the same command again | 1.5 s; 0 releases, nothing created, the 12 steps skipped; row counts unchanged |
 | Seed, dry run | `seed-demo --dry-run` on an empty database | 12 releases reported (deferred checks run by `SET CONSTRAINTS ALL IMMEDIATE`); every table still empty |
 | Concurrency | `test_demo_seed.py::test_concurrent_seeds_publish_once` | Two seeds at once: one publishes versions 1–12, the other waits on the advisory lock and skips every step |
 | Fiction | `test_every_country_is_zz_and_every_url_is_fictional` | Every stored country is `ZZ`; every ruleset, source, record and decision URL is `https://….example/…`; every source is synthetic |
 | Structure | `validate-rules --season liga-ficticia-demo/2031` and `/2032` | Exit 0, no issues; a broken season exits 1 with `UNKNOWN_TARGET_STAGE` |
+| Constraint failures | an unmapped `IntegrityError` | Exit 1 `CONSTRAINT_VIOLATION` (type only), not exit 3 (self-review fix) |
 | Refusals | `APP_ENV=production seed-demo`; a non-synthetic `futverso-demo` source | Exit 3 `SEED_REFUSED`, no connection opened in the first case, nothing written in the second |
 | Compose smoke | `make compose-smoke` (with the uncommitted sandbox override) | Pass, every check; new: demo seed (12 releases, 18 s in the api container), `GET /api/v1/matches?limit=5` through the web proxy (200, 5 items, `dataset_version` 12), second run (0 releases, 2 s) |
 

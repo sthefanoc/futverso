@@ -203,3 +203,13 @@ def test_seeded_history(seeded: tuple[str, str, list[SeedReport]]) -> None:
         assert one(
             "SELECT array_agg(dataset_version ORDER BY dataset_version) FROM outbox_event"
         ) == (list(range(1, 13)),)
+
+
+def test_every_match_is_within_its_season(seeded: tuple[str, str, list[SeedReport]]) -> None:
+    _, conninfo, _ = seeded
+    with psycopg.connect(conninfo) as connection:
+        row = connection.execute(
+            "SELECT count(*) FROM match m JOIN season s ON s.id = m.season_id"
+            " WHERE m.local_date NOT BETWEEN s.start_date AND s.end_date"
+        ).fetchone()
+    assert row == (0,)

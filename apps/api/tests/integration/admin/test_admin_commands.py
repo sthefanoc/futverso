@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.cli import admin
@@ -225,3 +226,16 @@ async def test_validate_rules_reports_structure_issues(cli: Any, session: AsyncS
     assert (code, body["error"]["code"]) == (1, "UNKNOWN_SEASON")
     code, body = await cli("validate-rules", "--season", "nope/2031")
     assert (code, body["error"]["code"]) == (1, "UNKNOWN_COMPETITION")
+
+
+async def test_an_unmapped_constraint_failure_is_a_rejection(
+    cli: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def violates(*args: object) -> dict[str, Any]:
+        del args
+        raise IntegrityError("INSERT ...", {"secret": "value-marker"}, Exception("detail"))
+
+    monkeypatch.setitem(admin.HANDLERS, "seed-demo", violates)
+    code, body = await cli("seed-demo", "--dry-run")
+    assert (code, body["error"]["code"]) == (1, "CONSTRAINT_VIOLATION")
+    assert "value-marker" not in json.dumps(body)
