@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 01.5b).
+Last updated: 2026-12-23 (Stage 01 closure verified).
 
 ## Status legend
 
@@ -18,7 +18,7 @@ Last updated: 2026-12-23 (task 01.5b).
 
 | Stage | Product delivered | Depends on | Status |
 |---|---|---|---|
-| 01 | Runnable setup, CI and documentation | — | Completed pending 01.5b merge ([checklist](#stage-01-acceptance-checklist)) |
+| 01 | Runnable setup, CI and documentation | — | Completed (2026-12-23, [checklist](#stage-01-acceptance-checklist)) |
 | 02 | Domain model and regulations | 01 | Planned |
 | 03 | Historical ingestion, updates and reconciliation | 02 | Planned |
 | 04 | Standings API and snapshots | 03 | Planned |
@@ -41,7 +41,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 01.4a | pnpm workspace (Node 26, pnpm 12.30.1), generated TypeScript client in `packages/api-client`, Next.js web app in `apps/web` with an API status page and a same-origin API proxy, Vitest and Playwright/axe tests, `-web` Make targets, CI `web` and `web-e2e` jobs, Dependabot npm, ADR-004 | 01.1, 01.3 | Merged (2026-12-21, merge commit `8423ef9`; staging CI [run 50851836017](https://github.com/sthefanoc/futverso/actions/runs/50851836017)) | [#7](https://github.com/sthefanoc/futverso/pull/7) |
 | 01.4b | Web container image (standalone output, non-root) and `web` service in Compose, CI `web-container` job (build and standalone smoke test), Dependabot for the web base image | 01.4a | Merged (2026-12-23, merge commit `01f67d1`; staging CI [run 51223705931](https://github.com/sthefanoc/futverso/actions/runs/51223705931)) | [#9](https://github.com/sthefanoc/futverso/pull/9) |
 | 01.5a | Celery 5.7 worker and beat (Redis broker, JSON only, at-least-once, single beat with a heartbeat), `futverso.system.ping` smoke task and `worker_smoke` CLI, Compose profile `workers`, Make `dev-workers`/`worker-smoke`/`dev-worker`, Redis service in the CI `integration` job, ADR-005 | 01.3 | Merged (2026-12-23, merge commit `5731baf`; staging CI [run 51329406465](https://github.com/sthefanoc/futverso/actions/runs/51329406465)) | [#12](https://github.com/sthefanoc/futverso/pull/12) |
-| 01.5b | CI `compose-smoke` job (`make compose-smoke`, `scripts/compose-smoke.sh`: the whole stack with workers, persistence across restart, Redis outage), README clean-clone pass, Stage 01 acceptance checklist and closure | 01.5a | In Review | [#13](https://github.com/sthefanoc/futverso/pull/13) |
+| 01.5b | CI `compose-smoke` job (`make compose-smoke`, `scripts/compose-smoke.sh`: the whole stack with workers, persistence across restart, Redis outage), README clean-clone pass, Stage 01 acceptance checklist and closure | 01.5a | Merged (2026-12-23, `da7e6ff`) | [#13](https://github.com/sthefanoc/futverso/pull/13) |
 
 ## Pull request log
 
@@ -56,10 +56,10 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#7](https://github.com/sthefanoc/futverso/pull/7) | Feat add nextjs web foundation | `staging` | Merged |
 | [#8](https://github.com/sthefanoc/futverso/pull/8) | Build(deps-dev): bump @types/react (Dependabot) | `staging` | Closed (superseded by #11) |
 | [#9](https://github.com/sthefanoc/futverso/pull/9) | Feat add web container and compose service | `staging` | Merged (2026-12-23, `01f67d1`) |
-| [#10](https://github.com/sthefanoc/futverso/pull/10) | Build promote stage 01 tasks 01.2 to 01.4b to production | `production` | Open (tracks `staging`, so it also carries #12 and, once merged, #13) |
+| [#10](https://github.com/sthefanoc/futverso/pull/10) | Build promote stage 01 tasks 01.2 to 01.4b to production | `production` | Merged (2026-12-23, `19fb1dc`; carried #4, #5, #7, #9 and #12) |
 | [#11](https://github.com/sthefanoc/futverso/pull/11) | Build(deps): web-minor-patch group (Dependabot) | `staging` | Open |
 | [#12](https://github.com/sthefanoc/futverso/pull/12) | Feat add celery worker and beat profile | `staging` | Merged (2026-12-23, `5731baf`) |
-| [#13](https://github.com/sthefanoc/futverso/pull/13) | Ci add compose smoke and close stage 01 | `staging` | In Review |
+| [#13](https://github.com/sthefanoc/futverso/pull/13) | Ci add compose smoke and close stage 01 | `staging` | Merged (2026-12-23, `da7e6ff`) |
 
 ## Validation results (task 01.1)
 
@@ -329,7 +329,8 @@ cycle 18 s).
 ## Stage 01 acceptance checklist
 
 Criteria from [01-setup.md](01-setup.md) ("Testes e aceitação" and "Artigo e
-entregáveis"). Status: all met; Stage 01 is **Completed pending the merge of PR #13**.
+entregáveis"). Status: all met; Stage 01 is **Completed** (PR #13 merged as `da7e6ff`; `CI` on `staging`
+`da7e6ff`, run [51344750829](https://github.com/sthefanoc/futverso/actions/runs/51344750829): all ten jobs succeeded).
 
 | Criterion | Evidence |
 |---|---|
@@ -421,7 +422,7 @@ are listed separately below.
 
 ## Next recommended task
 
-After this PR merges and Stage 01 is marked Completed: **02.1 Core catalog schema and
+Stage 01 is Completed. Next: **02.1 Core catalog schema and
 read API** from [02-domain.md](02-domain.md): the `club`, `club_alias`, `competition`,
 `ruleset` (immutable, JSONB validated by a Pydantic schema, checksum) and `season`
 tables with UUID primary keys, `created_at`/`updated_at`, the uniqueness constraints and
