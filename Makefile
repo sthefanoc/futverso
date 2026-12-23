@@ -3,8 +3,9 @@
 # `uv run`; a root .env file, when present, is passed to uv with --env-file and is never
 # required. Web targets (*-web, client*) run the pnpm workspace (apps/web, packages/*).
 # setup, lint, format, test and audit aggregate the API and web variants.
-# Docker targets (dev, down, build, logs, ps, dev-migrate, clean-volumes) drive compose.yaml;
-# Compose reads the same .env for variable interpolation only.
+# Docker targets (dev, down, build, logs, ps, dev-migrate, clean-volumes) drive compose.yaml
+# (postgres, redis, migrate, api, web); Compose reads the same .env for variable
+# interpolation only.
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
@@ -13,8 +14,9 @@ API_DIR := apps/api
 ENV_FILE := $(if $(wildcard .env),--env-file $(abspath .env),)
 UV_RUN := uv run $(ENV_FILE)
 GITLEAKS ?= gitleaks
-# Baked into the API image (/api/v1/version). Scoped to Compose commands only, so host
-# `uv run` processes and tests never inherit it. Reflects HEAD, not uncommitted changes.
+# Baked into the API image (/api/v1/version) and the web image's OCI labels. Scoped to
+# Compose commands only, so host `uv run` processes and tests never inherit it. Reflects
+# HEAD, not uncommitted changes.
 GIT_COMMIT_SHA ?= $(shell git rev-parse HEAD 2>/dev/null)
 COMPOSE := GIT_COMMIT_SHA=$(GIT_COMMIT_SHA) docker compose
 SERVICE ?=
@@ -142,6 +144,8 @@ build-web: ## Production build of the web app (next build)
 	$(REQUIRE_PNPM)
 	$(PNPM) --filter @futverso/web build
 
+# next build emits standalone output (for the container image); `next start` still serves the
+# same build on the host and only prints a warning about it (apps/web/README.md).
 start-web: ## Serve the production build on http://localhost:3000 (WEB_PORT; run build-web first)
 	$(REQUIRE_PNPM)
 	API_INTERNAL_URL=$(API_INTERNAL_URL) $(PNPM) --filter @futverso/web exec next start --port $(WEB_PORT)
@@ -150,16 +154,16 @@ e2e-web: build-web ## Playwright end-to-end tests against the production build a
 	$(REQUIRE_PNPM)
 	$(PNPM) --filter @futverso/web e2e
 
-dev: ## Build and start the Docker Compose stack (postgres, redis, migrate, api) and wait for health
+dev: ## Build and start the Docker Compose stack (postgres, redis, migrate, api, web) and wait for health
 	$(COMPOSE) up --detach --build --wait --wait-timeout 120
 
 down: ## Stop the Docker Compose stack (data volumes are kept)
 	$(COMPOSE) down
 
-build: ## Build the API image (futverso-api:local) through Docker Compose
+build: ## Build the API and web images (futverso-api:local, futverso-web:local) through Docker Compose
 	$(COMPOSE) build
 
-logs: ## Follow Compose logs (all services, or SERVICE=api|migrate|postgres|redis)
+logs: ## Follow Compose logs (all services, or SERVICE=api|web|migrate|postgres|redis)
 	$(COMPOSE) logs --follow --tail=200 $(SERVICE)
 
 ps: ## Show the status of the Compose services

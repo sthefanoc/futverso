@@ -63,6 +63,29 @@ updates:
     commit-message:
       prefix: build
 
+  # Base images in apps/web/Dockerfile (node, pinned by tag and digest).
+  - package-ecosystem: docker
+    directory: /apps/web
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    # Node stays on the LTS major in .nvmrc; a major upgrade is manual, together with
+    # .nvmrc, @types/node and the CI setup-node version (ADR-011).
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      web-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+
   # Service images in compose.yaml (postgres, redis; pinned by tag and digest).
   # Major upgrades are manual: a new PostgreSQL major cannot open an older data directory
   # (dump/restore required, see ADR-015) and CI does not start the Compose stack yet.

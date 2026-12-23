@@ -106,6 +106,23 @@ The host integration suite and `make test-all` passed against this PostgreSQL 17
   approval); pnpm's default of not running them stays in place.
 - Package versions are listed in [ADR-004](ADR-004-nextjs-react-typescript-frontend.md).
 
+### Web image (task 01.4b)
+
+| Component | Version / pin |
+|---|---|
+| Web base image (all stages) | `node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e` (Node 26.15.1) |
+| pnpm (image build) | 12.30.1, installed with `npm install -g pnpm@12.30.1` |
+
+- The image runs Node 26.15.1, the same patch as local development; CI's `web` and
+  `web-e2e` jobs resolve a 26.x from `.nvmrc` (26.13.1 so far), so the CI host patch can
+  trail the image. Pinning the CI patch is an open owner decision.
+- Dependabot's `docker` ecosystem for `/apps/web` proposes minor and patch updates of the
+  Node base and ignores majors: a Node major moves together with `.nvmrc`, `engines.node`
+  and `@types/node`, manually.
+- npm 11 warns that the pnpm package's install scripts are not covered by `allowScripts`
+  when pnpm is installed in the image; pnpm works and nothing is blocked, so the warning
+  is tracked as debt.
+
 ## Consequences
 
 - Dependency upgrades are explicit lockfile changes, proposed weekly by Dependabot

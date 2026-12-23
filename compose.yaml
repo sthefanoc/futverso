@@ -1,12 +1,12 @@
 # Futverso local development stack (not a production deployment).
 #
-#   make dev    # build and start postgres, redis, the one-shot migration and the API
+#   make dev    # build and start postgres, redis, the one-shot migration, the API and the web app
 #   make down   # stop the stack, keeping the data volumes
 #
 # Values come from the root .env through Compose interpolation only (never `env_file`):
 # the host-oriented URLs in .env (localhost) must not reach the containers. Every variable
 # has a default, so the stack also starts without a .env file. Ports are published on
-# 127.0.0.1 only. The web app joins this file in task 01.4; Celery workers in task 01.5.
+# 127.0.0.1 only. Celery workers join this file in task 01.5.
 
 name: futverso
 
@@ -89,6 +89,24 @@ services:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  web:
+    # Next.js standalone server. The browser talks only to this origin; the same-origin
+    # /api proxy reaches the API over the Compose network (read per request, not at build).
+    image: futverso-web:local
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     restart: unless-stopped
 
 volumes:

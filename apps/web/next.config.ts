@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import type { NextConfig } from 'next';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -36,6 +38,11 @@ const apiContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'; sa
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Self-contained server (.next/standalone) for the container image (ADR-015). Tracing
+  // starts at the repository root so the workspace package (@futverso/api-client) and the
+  // hoisted pnpm store are included.
+  output: 'standalone',
+  outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
   // The generated client is consumed as TypeScript source (no build step).
   transpilePackages: ['@futverso/api-client'],
   // No rewrites: they are serialized at build time, so the API address could not change
