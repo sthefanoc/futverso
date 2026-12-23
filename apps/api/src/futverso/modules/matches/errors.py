@@ -81,4 +81,7 @@ CONSTRAINT_ERRORS: dict[str, AppError] = {
         "The release does not exist."
     ),
     "fk_match_revision_venue_id_venue": UnknownReferenceError("The venue does not exist."),
+    "fk_match_revision_source_record_id_source_record": UnknownReferenceError(
+        "The source record does not exist."
+    ),
 }

@@ -1,7 +1,8 @@
 from sqlalchemy import DateTime
 
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
-import futverso.modules.matches.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
+import futverso.modules.matches.models  # pyright: ignore[reportUnusedImport]
+import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.db import Base
 
 CATALOG_TABLES = {
@@ -18,14 +19,16 @@ CATALOG_TABLES = {
     "round",
 }
 MATCH_TABLES = {"dataset_release", "match", "match_revision"}
+PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
 # Append-only tables: no ``updated_at``. A release has ``published_at`` instead of
 # ``created_at``.
-IMMUTABLE_TABLES = {"ruleset", "dataset_release", "match_revision"}
+# ``source_record`` only allows purging its payload: it has no ``updated_at`` either.
+IMMUTABLE_TABLES = {"ruleset", "dataset_release", "match_revision", "source_record"}
 POSTGRES_MAX_IDENTIFIER = 63
 
 
-def test_models_register_the_catalog_and_match_tables() -> None:
-    assert set(Base.metadata.tables) == CATALOG_TABLES | MATCH_TABLES
+def test_models_register_the_catalog_match_and_provenance_tables() -> None:
+    assert set(Base.metadata.tables) == CATALOG_TABLES | MATCH_TABLES | PROVENANCE_TABLES
 
 
 def test_constraint_and_index_names_are_unique_and_short() -> None:
@@ -64,8 +67,9 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
         _CONSTRAINT_ERRORS,  # pyright: ignore[reportPrivateUsage]
     )
     from futverso.modules.matches.errors import CONSTRAINT_ERRORS as MATCH_CONSTRAINT_ERRORS
+    from futverso.modules.provenance.errors import CONSTRAINT_ERRORS as PROVENANCE_ERRORS
 
-    mapped = {**_CONSTRAINT_ERRORS, **MATCH_CONSTRAINT_ERRORS}
+    mapped = {**_CONSTRAINT_ERRORS, **MATCH_CONSTRAINT_ERRORS, **PROVENANCE_ERRORS}
 
     unmapped: list[str] = []
     for table in Base.metadata.tables.values():
@@ -77,4 +81,10 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
                 continue
             if str(constraint.name) not in mapped:
                 unmapped.append(str(constraint.name))
+        # Partial unique indexes (``external_mapping``) are violable too.
+        unmapped.extend(
+            str(index.name)
+            for index in table.indexes
+            if index.unique and str(index.name) not in mapped
+        )
     assert unmapped == []

@@ -1,0 +1,120 @@
+"""Provenance persistence. Flushes, never commits: the service owns the transaction."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Row, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from futverso.modules.provenance.models import ExternalMapping, MappingStatus, Source, SourceRecord
+
+
+async def lock_source(session: AsyncSession, source_id: uuid.UUID, *, share: bool) -> Source | None:
+    """The source, locked ``FOR SHARE`` (writers of records) or ``FOR UPDATE`` (reviews).
+
+    A licence review therefore waits for in-flight observations and publications that use
+    the source, and they wait for it (ADR-018).
+    """
+    return await session.scalar(
+        select(Source)
+        .where(Source.id == source_id)
+        .with_for_update(read=share)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def lock_record_sources(
+    session: AsyncSession, record_ids: Sequence[uuid.UUID]
+) -> Sequence[Row[uuid.UUID, uuid.UUID, str, bool, bool]]:
+    """``(record id, source id, licence status, storage, display)``, sources ``FOR SHARE``.
+
+    Rows are locked in source id order, after the caller's own locks (publication lock,
+    then matches by id), so concurrent publishers and reviewers never deadlock.
+    """
+    if not record_ids:
+        return []
+    result = await session.execute(
+        select(
+            SourceRecord.id,
+            Source.id,
+            Source.licence_status,
+            Source.allows_storage,
+            Source.allows_display,
+        )
+        .join(Source, Source.id == SourceRecord.source_id)
+        .where(SourceRecord.id.in_(set(record_ids)))
+        .order_by(Source.id, SourceRecord.id)
+        .with_for_update(read=True, of=Source)
+    )
+    return result.all()
+
+
+async def insert_record(session: AsyncSession, values: dict[str, Any]) -> uuid.UUID | None:
+    """Inserts the record; ``None`` when the same observation already exists."""
+    return await session.scalar(
+        insert(SourceRecord)
+        .values(**values)
+        .on_conflict_do_nothing(
+            index_elements=["source_id", "record_type", "external_id", "checksum"]
+        )
+        .returning(SourceRecord.id)
+    )
+
+
+async def record_source_id(session: AsyncSession, record_id: uuid.UUID) -> uuid.UUID | None:
+    return await session.scalar(select(SourceRecord.source_id).where(SourceRecord.id == record_id))
+
+
+async def find_record(
+    session: AsyncSession, source_id: uuid.UUID, record_type: str, external_id: str, checksum: str
+) -> SourceRecord | None:
+    return await session.scalar(
+        select(SourceRecord).where(
+            SourceRecord.source_id == source_id,
+            SourceRecord.record_type == record_type,
+            SourceRecord.external_id == external_id,
+            SourceRecord.checksum == checksum,
+        )
+    )
+
+
+async def purge_payloads(
+    session: AsyncSession, source_id: uuid.UUID, acquired_before: datetime, now: datetime
+) -> int:
+    purged = await session.scalars(
+        update(SourceRecord)
+        .where(
+            SourceRecord.source_id == source_id,
+            SourceRecord.acquired_at < acquired_before,
+            SourceRecord.payload.is_not(None),
+        )
+        .values(payload=None, payload_purged_at=now)
+        .returning(SourceRecord.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(purged.all())
+
+
+async def lock_mapping(session: AsyncSession, mapping_id: uuid.UUID) -> ExternalMapping | None:
+    return await session.scalar(
+        select(ExternalMapping)
+        .where(ExternalMapping.id == mapping_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def confirmed_canonical_id(
+    session: AsyncSession, source_id: uuid.UUID, entity_type: str, external_id: str
+) -> uuid.UUID | None:
+    return await session.scalar(
+        select(ExternalMapping.canonical_id).where(
+            ExternalMapping.source_id == source_id,
+            ExternalMapping.entity_type == entity_type,
+            ExternalMapping.external_id == external_id,
+            ExternalMapping.status == MappingStatus.CONFIRMED,
+        )
+    )

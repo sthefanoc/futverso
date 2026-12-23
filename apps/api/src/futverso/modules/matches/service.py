@@ -41,6 +41,7 @@ from futverso.modules.matches.rules import (
     check_transition,
     state_checksum,
 )
+from futverso.modules.provenance import public as provenance
 
 _INVALID = "The match data does not satisfy the match rules."
 
@@ -57,6 +58,7 @@ class NewMatch:
     round_id: uuid.UUID | None = None
     leg: int | None = None
     slot: str | None = None
+    source_record_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,7 @@ class MatchUpdate:
     expected_version: int
     state: MatchState
     observed_at: datetime
+    source_record_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +107,7 @@ def _revision(
     state: MatchState,
     observed_at: datetime,
     checksum: str,
+    source_record_id: uuid.UUID | None,
     revision_id: uuid.UUID | None = None,
 ) -> MatchRevision:
     def side(score: Score | None, home: bool) -> int | None:
@@ -130,6 +134,7 @@ def _revision(
         observed_at=observed_at,
         checksum=checksum,
         note=state.note,
+        source_record_id=source_record_id,
     )
 
 
@@ -232,16 +237,25 @@ async def publish_release(
     fixture in an existing slot) are dropped; when nothing is left no release is created.
     Only a ``correction`` may leave the status graph or change a published result.
 
+    Licence gate (ADR-018): a change may name the ``source_record_id`` it was observed in,
+    and every ``ingestion`` change must. The record's source must be approved for storage
+    and display; it stays share-locked until the release commits, so a concurrent licence
+    review waits (or, if it committed first, is seen).
+
     Raises:
         MatchValidationError (and subclasses): a rule or database CHECK is violated.
         MatchVersionConflictError: a match moved on since ``expected_version``.
         SlotConflictError: the slot holds a different match.
+        UnknownReferenceError: a stage, match or source record does not exist.
+        SourceUsageNotPermittedError: a record's source may not be published.
     """
     updates = [change for change in changes if isinstance(change, MatchUpdate)]
     if len({change.match_id for change in updates}) != len(updates):
         raise MatchValidationError("A match may change only once per release.")
     for change in changes:
         check_kickoff(change.state, change.observed_at)
+        if cause == ReleaseCause.INGESTION and change.source_record_id is None:
+            raise MatchValidationError("An ingested change needs its source record.")
     try:
         return await _publish(session, cause, created_by, note, changes, updates)
     except IntegrityError as exc:
@@ -270,6 +284,7 @@ async def _publish(
     matches = await repository.lock_matches(session, [change.match_id for change in updates])
     if len(matches) != len(updates):
         raise UnknownReferenceError("The match does not exist.")
+    await _check_sources(session, changes)
     revisions = await repository.get_revisions(
         session, [match.current_revision_id for match in matches.values()]
     )
@@ -305,6 +320,20 @@ async def _publish(
     return PublishResult(release=release, match_ids=match_ids, revisions_written=len(pending))
 
 
+async def _check_sources(session: AsyncSession, changes: Sequence[NewMatch | MatchUpdate]) -> None:
+    """Locks the sources after the matches (lock order: publication, matches, sources)."""
+    record_ids = {change.source_record_id for change in changes} - {None}
+    records = await provenance.lock_publishable_records(
+        session, sorted(record_id for record_id in record_ids if record_id is not None)
+    )
+    if len(records) != len(record_ids):
+        raise UnknownReferenceError("The source record does not exist.")
+    if not all(record.publishable for record in records.values()):
+        raise provenance.SourceUsageNotPermittedError(
+            "The source's licence does not allow publishing this data."
+        )
+
+
 async def _write(session: AsyncSession, dataset_version: int, item: _Pending) -> uuid.UUID:
     if isinstance(item, _PendingNew):
         new = item.change
@@ -328,15 +357,16 @@ async def _write(session: AsyncSession, dataset_version: int, item: _Pending) ->
         session.add(match)
         await session.flush()  # the match first; its pointer is checked at COMMIT
         revision = _revision(
-            match.id, 1, dataset_version, new.state, new.observed_at, item.checksum, revision_id
-        )
+            match.id, 1, dataset_version, new.state, new.observed_at, item.checksum,
+            new.source_record_id, revision_id,
+        )  # fmt: skip
         session.add(revision)
         await session.flush()
         return match.id
     match = item.match
     revision = _revision(
         match.id, match.current_version + 1, dataset_version, item.change.state,
-        item.change.observed_at, item.checksum,
+        item.change.observed_at, item.checksum, item.change.source_record_id,
     )  # fmt: skip
     session.add(revision)
     await session.flush()

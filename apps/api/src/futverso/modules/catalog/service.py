@@ -76,6 +76,7 @@ _CONSTRAINT_ERRORS: dict[str, AppError] = {
         "The competition does not exist."
     ),
     "fk_club_alias_club_id_club": UnknownReferenceError("The club does not exist."),
+    "fk_club_alias_source_id_source": UnknownReferenceError("The source does not exist."),
     # Competition structure (02.2a).
     "uq_venue_slug": SlugConflictError("A venue with this slug already exists."),
     "uq_stage_season_id_slug": SlugConflictError("The season already has a stage with this slug."),
@@ -272,6 +273,7 @@ async def add_club_alias(
     name: str,
     valid_from: date | None = None,
     valid_to: date | None = None,
+    source_id: uuid.UUID | None = None,
 ) -> ClubAlias:
     _require(valid_from is None or valid_to is None or valid_from <= valid_to)
     try:
@@ -286,6 +288,7 @@ async def add_club_alias(
             normalized_name=normalized,
             valid_from=valid_from,
             valid_to=valid_to,
+            source_id=source_id,
         ),
     )
 
