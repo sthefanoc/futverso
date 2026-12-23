@@ -64,6 +64,10 @@ async def insert_record(session: AsyncSession, values: dict[str, Any]) -> uuid.U
     )
 
 
+async def record_source_id(session: AsyncSession, record_id: uuid.UUID) -> uuid.UUID | None:
+    return await session.scalar(select(SourceRecord.source_id).where(SourceRecord.id == record_id))
+
+
 async def find_record(
     session: AsyncSession, source_id: uuid.UUID, record_type: str, external_id: str, checksum: str
 ) -> SourceRecord | None:

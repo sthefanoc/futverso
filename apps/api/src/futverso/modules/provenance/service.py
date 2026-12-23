@@ -300,6 +300,10 @@ async def propose_mapping(
             raise SourceUsageNotPermittedError("The source's licence was rejected.")
         if not await _canonical_exists(session, entity_type, canonical_id):
             raise UnknownReferenceError("The canonical entity does not exist.")
+        if source_record_id is not None and (
+            await repository.record_source_id(session, source_record_id) != source_id
+        ):
+            raise UnknownReferenceError("The source record does not exist for this source.")
         mapping = ExternalMapping(
             source_id=source_id,
             entity_type=entity_type,

@@ -308,7 +308,7 @@ Trigger `trg_source_guard`: never deleted; `slug`, `kind` and `is_synthetic` nev
 | `checksum` | char(64) | no | SHA-256 of the canonical JSON payload |
 | `acquired_at` | timestamptz | no | 2000–2199; at most 5 minutes ahead of the clock (service rule) |
 | `reference_uri` | varchar(2048) | yes | `https://`, no userinfo, query or fragment |
-| `payload` | jsonb | yes | an object, at most 262,144 bytes; only for sources approved for storage (service rule) |
+| `payload` | jsonb | yes | an object; at most 262,144 bytes of canonical JSON (service rule; the CHECK is a backstop at twice that on the jsonb text); only for sources approved for storage (service rule) |
 | `payload_purged_at` | timestamptz | yes | set only with `payload` NULL |
 | `created_at` | timestamptz | no | |
 
@@ -328,7 +328,7 @@ once).
 | `status` | varchar(16) | no | `proposed` (default), `confirmed`, `rejected`, `retired` |
 | `proposed_by`, `reviewed_by` | varchar(80) | no, yes | handle pattern; reviewed exactly when not `proposed` |
 | `reviewed_at` | timestamptz | yes | paired with `reviewed_by` |
-| `source_record_id` | uuid | yes | FK `source_record` (the evidence) |
+| `source_record_id` | uuid | yes | FK `source_record` (the evidence); a record of the same source (service rule) |
 | `note` | varchar(500) | yes | not blank |
 
 Partial unique index `(source_id, entity_type, external_id) WHERE status IN ('proposed',

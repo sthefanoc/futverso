@@ -72,8 +72,11 @@ USES = (
     "allows_ml",
     "allows_fantasy",
 )
-# Raw payloads are capped (canonical JSON size, checked by the service and by a CHECK).
+# Raw payloads are capped at this canonical JSON size (checked by the service). The CHECK
+# is a backstop at twice the cap: jsonb's text form adds a space after every ':' and ','
+# so it is longer than the canonical form, but never more than twice as long.
 MAX_PAYLOAD_BYTES = 262_144
+_MAX_PAYLOAD_TEXT_BYTES = 2 * MAX_PAYLOAD_BYTES
 HANDLE_PATTERN = r"^[a-z][a-z0-9._:-]{0,79}$"
 # A synthetic source may only point at the reserved .example domain (RFC 2606).
 _FICTIONAL_URL = r"^https://([a-z0-9-]+\.)*example(/|$)"
@@ -179,7 +182,9 @@ class SourceRecord(Base):
             name="reference_uri_format",
         ),
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="payload_is_object"),
-        CheckConstraint(f"octet_length(payload::text) <= {MAX_PAYLOAD_BYTES}", name="payload_size"),
+        CheckConstraint(
+            f"octet_length(payload::text) <= {_MAX_PAYLOAD_TEXT_BYTES}", name="payload_size"
+        ),
         CheckConstraint(
             "payload_purged_at IS NULL OR payload IS NULL", name="purged_has_no_payload"
         ),

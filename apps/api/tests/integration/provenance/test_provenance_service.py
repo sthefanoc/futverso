@@ -77,7 +77,11 @@ async def test_a_new_source_is_pending_with_every_use_off(session: AsyncSession)
         await service.register_source(session, slug="a" * 81, name="A", kind=SourceKind.API)
     with pytest.raises(ProvenanceValidationError):  # only synthetic sources skip the review
         await service.register_source(
-            session, slug="fonte-x", name="X", kind=SourceKind.API, synthetic_uses=PUBLISHABLE
+            session,
+            slug="fonte-x",
+            name="X",
+            kind=SourceKind.DATASET,
+            synthetic_uses=PUBLISHABLE,
         )
 
 
@@ -153,6 +157,9 @@ async def test_observation_rules(session: AsyncSession) -> None:
         await observe(session, source_id, acquired_at=datetime(2031, 8, 9))
     with pytest.raises(ProvenanceValidationError):  # 256 KiB cap on the canonical form
         await observe(session, source_id, payload={"x": "a" * 262_144})
+    # Under the canonical cap but wider as jsonb text ("0, 0, ..."): still stored.
+    wide = await observe(session, source_id, "larga", payload={"x": [0] * 100_000})
+    assert wide.payload is not None
     with pytest.raises(ProvenanceValidationError):
         await observe(session, source_id, payload={"x": float("nan")})
     with pytest.raises(ProvenanceValidationError):  # no query string: never a credential
@@ -242,6 +249,13 @@ async def test_mapping_lifecycle(session: AsyncSession) -> None:
 
     with pytest.raises(UnknownReferenceError):
         await propose(MappingEntity.CLUB, uuid.uuid4())
+    other_source = (await synthetic_source(session, "outra-fonte")).id
+    foreign_record = (await observe(session, other_source)).id
+    with pytest.raises(UnknownReferenceError):  # the evidence must come from the same source
+        await service.propose_mapping(
+            session, source_id=source_id, entity_type=MappingEntity.CLUB, external_id="c-9",
+            canonical_id=club_id, proposed_by="ingestao:teste", source_record_id=foreign_record,
+        )  # fmt: skip
     with pytest.raises(UnknownReferenceError):  # a club id is not a match id
         await propose(MappingEntity.MATCH, club_id)
     club_status = (await propose(MappingEntity.CLUB, club_id)).status

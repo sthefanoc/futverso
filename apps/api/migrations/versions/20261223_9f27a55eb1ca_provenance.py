@@ -245,7 +245,7 @@ def upgrade() -> None:
             name=op.f("ck_source_record_reference_uri_format"),
         ),
         sa.CheckConstraint(
-            "octet_length(payload::text) <= 262144", name=op.f("ck_source_record_payload_size")
+            "octet_length(payload::text) <= 524288", name=op.f("ck_source_record_payload_size")
         ),
         sa.CheckConstraint(
             "payload_purged_at IS NULL OR payload IS NULL",
