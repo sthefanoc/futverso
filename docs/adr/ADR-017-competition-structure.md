@@ -79,7 +79,8 @@ one season can never point at a participation of another season.
   - group stages without `group_handling`;
   - knockout or playoff stages without `knockout` rules;
   - advancement positions beyond the members of the stage or of its smallest group
-    (per-group ranking).
+    (per-group ranking). A stage without members is not populated yet (for example
+    before a draw), so its positions are only checked once it has members.
 
   It is not a write constraint, because rulesets are competition-scoped and shared by
   seasons, and a target stage is usually created after its source. The admin CLI (02.5)

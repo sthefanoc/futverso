@@ -70,8 +70,6 @@ def _issue(code: StructureIssueCode, stage: StageInput) -> StructureIssue:
 
 def _ranked_size(stage: StageInput) -> int:
     """Members ranked together: the smallest group when groups rank separately."""
-    if not stage.members:
-        return 0
     handling = stage.config.group_handling
     if stage.type == StageType.GROUP and handling is not None and handling.scope == "per_group":
         return min(stage.members.values())
@@ -91,13 +89,15 @@ def check_structure(stages: Sequence[StageInput]) -> list[StructureIssue]:
             issues.append(_issue(StructureIssueCode.GROUP_STAGE_WITHOUT_GROUP_HANDLING, stage))
         if stage.type in _KNOCKOUT_TYPES and config.knockout is None:
             issues.append(_issue(StructureIssueCode.KNOCKOUT_STAGE_WITHOUT_KNOCKOUT_RULES, stage))
-        ranked = _ranked_size(stage)
+        # A stage without members is not populated yet (for example before a draw): that is
+        # incomplete, not inconsistent, so positions are only checked once it has members.
+        ranked = _ranked_size(stage) if stage.members else None
         for rule in config.advancement_rules:
             target = by_slug.get(rule.target_stage_slug)
             if target is None:
                 issues.append(_issue(StructureIssueCode.UNKNOWN_TARGET_STAGE, stage))
             elif target.sequence <= stage.sequence:
                 issues.append(_issue(StructureIssueCode.TARGET_NOT_LATER, stage))
-            if rule.to_position > ranked:
+            if ranked is not None and rule.to_position > ranked:
                 issues.append(_issue(StructureIssueCode.ADVANCEMENT_BEYOND_MEMBERS, stage))
     return issues

@@ -388,9 +388,10 @@ async def test_structure_issue_unknown_and_earlier_targets(session: AsyncSession
         )  # fmt: skip
     issues = await service.check_season_structure(session, season.id)
     by_stage = {(issue.stage_slug, issue.code) for issue in issues}
-    # Empty group stages also report ADVANCEMENT_BEYOND_MEMBERS (0 members ranked).
-    assert ("grupo-x", StructureIssueCode.UNKNOWN_TARGET_STAGE) in by_stage
-    assert ("grupo-y", StructureIssueCode.TARGET_NOT_LATER) in by_stage
+    assert by_stage == {
+        ("grupo-x", StructureIssueCode.UNKNOWN_TARGET_STAGE),
+        ("grupo-y", StructureIssueCode.TARGET_NOT_LATER),
+    }
     assert {issue.stage_slug for issue in issues} == {"grupo-x", "grupo-y"}
     assert all("grupo" not in issue.detail for issue in issues)
 

@@ -106,12 +106,14 @@ def test_combined_groups_rank_every_member_together() -> None:
     ]
 
 
-def test_stage_without_members_cannot_advance_anyone() -> None:
+def test_stage_without_members_is_not_checked_for_positions() -> None:
+    """Before a draw a stage has no members: incomplete, not inconsistent (review item 1)."""
     stages = _cup()
     stages[0] = _stage("fase-de-grupos", StageType.GROUP, 1, group_config("quartas-de-final"), {})
-    assert [i.code for i in check_structure(stages)] == [
-        StructureIssueCode.ADVANCEMENT_BEYOND_MEMBERS
-    ]
+    assert check_structure(stages) == []
+    # Target checks still apply to an empty stage.
+    stages[0] = _stage("fase-de-grupos", StageType.GROUP, 1, group_config("inexistente"), {})
+    assert [i.code for i in check_structure(stages)] == [StructureIssueCode.UNKNOWN_TARGET_STAGE]
 
 
 def test_issue_details_are_fixed_text() -> None:

@@ -104,7 +104,9 @@ the group stage, so a write-time constraint would get in the way. Instead,
 `check_season_structure` runs a pure function over the season's stages and their
 effective rulesets and reports five kinds of issue: unknown target, target that does not
 come later, group stage without group handling, knockout stage without knockout rules, and
-an advancement position beyond the members of the stage or of its smallest group.
+an advancement position beyond the members of the stage or of its smallest group. A stage
+with no members yet (before its draw) is incomplete rather than inconsistent, so positions
+are only checked once it has members.
 
 ## Tests and results
 
