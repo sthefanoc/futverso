@@ -13,7 +13,8 @@ from futverso.modules.catalog import service
 from futverso.modules.catalog.models import StageType
 from tests.conftest import SettingsFactory, running_client
 from tests.fixtures.catalog import league_config, round_robin_rounds
-from tests.integration.catalog.test_structure_service import _cup, _season
+from tests.integration.catalog.structure_builders import make_cup as _cup
+from tests.integration.catalog.structure_builders import make_season as _season
 
 PROBLEM_JSON = "application/problem+json"
 LIST_KEYS = {"items", "next_cursor", "meta"}
