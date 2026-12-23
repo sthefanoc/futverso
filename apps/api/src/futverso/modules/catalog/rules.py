@@ -97,6 +97,9 @@ class OutcomeSlot(_PositionRange):
 
 
 class AdvancementRule(_PositionRange):
+    """``target_stage_slug`` is resolved against the season's stages by
+    ``futverso.modules.catalog.structure.check_structure`` (deferred, not on write)."""
+
     target_stage_slug: Annotated[str, Field(pattern=SLUG_PATTERN, max_length=80)]
 
 
