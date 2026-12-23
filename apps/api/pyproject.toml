@@ -76,6 +76,9 @@ filterwarnings = ["error"]
 [tool.coverage.run]
 source = ["futverso"]
 branch = true
+# SQLAlchemy's async API runs ORM code in greenlets; without this, lines after an await
+# that reaches the database are reported as missed.
+concurrency = ["thread", "greenlet"]
 
 [tool.coverage.report]
 show_missing = true
