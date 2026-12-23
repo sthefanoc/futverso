@@ -92,9 +92,9 @@ def _participation(connection: psycopg.Connection, season: _Season, club_id: uui
 
 
 def test_stage_ruleset_override_must_belong_to_the_same_competition(
-    catalog_conninfo: str,
+    migrated_conninfo: str,
 ) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         first = _season(connection, "liga-ficticia")
         second = _season(connection, "copa-imaginaria")
         with pytest.raises(errors.ForeignKeyViolation) as caught:
@@ -104,8 +104,8 @@ def test_stage_ruleset_override_must_belong_to_the_same_competition(
         assert _stage(connection, first, ruleset_id=None)
 
 
-def test_stage_competition_must_be_the_season_competition(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_stage_competition_must_be_the_season_competition(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         first = _season(connection, "liga-ficticia")
         second = _season(connection, "copa-imaginaria")
         with pytest.raises(errors.ForeignKeyViolation) as caught:
@@ -114,9 +114,9 @@ def test_stage_competition_must_be_the_season_competition(catalog_conninfo: str)
 
 
 def test_membership_requires_stage_and_participation_of_the_same_season(
-    catalog_conninfo: str,
+    migrated_conninfo: str,
 ) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         season_a = _season(connection, "liga-ficticia", "2031")
         season_b = _season(connection, "copa-imaginaria", "2031")
         stage_a = _stage(connection, season_a)
@@ -136,8 +136,8 @@ def test_membership_requires_stage_and_participation_of_the_same_season(
         assert caught.value.diag.constraint_name == "fk_stage_membership_stage_id_season_id_stage"
 
 
-def test_participation_with_members_cannot_be_deleted(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_participation_with_members_cannot_be_deleted(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         season = _season(connection, "liga-ficticia")
         stage_id = _stage(connection, season)
         participation_id = _participation(connection, season, _club(connection, "clube-um"))
@@ -150,8 +150,8 @@ def test_participation_with_members_cannot_be_deleted(catalog_conninfo: str) -> 
             connection.execute("DELETE FROM participation WHERE id = %s", (participation_id,))
 
 
-def test_structure_unique_constraints(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_structure_unique_constraints(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         season = _season(connection, "liga-ficticia")
         stage_id = _stage(connection, season, slug="fase-unica", sequence=1)
         club_id = _club(connection, "clube-um")
@@ -209,8 +209,8 @@ def test_structure_unique_constraints(catalog_conninfo: str) -> None:
             assert caught.value.diag.constraint_name == constraint, constraint
 
 
-def test_structure_check_constraints(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_structure_check_constraints(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         season = _season(connection, "liga-ficticia")
         stage_id = _stage(connection, season)
         club_id = _club(connection, "clube-um")
@@ -273,8 +273,8 @@ def test_structure_check_constraints(catalog_conninfo: str) -> None:
             assert caught.value.diag.constraint_name == constraint, constraint
 
 
-def test_withdrawn_participation_may_record_when_it_left(catalog_conninfo: str) -> None:
-    with psycopg.connect(catalog_conninfo, autocommit=True) as connection:
+def test_withdrawn_participation_may_record_when_it_left(migrated_conninfo: str) -> None:
+    with psycopg.connect(migrated_conninfo, autocommit=True) as connection:
         season = _season(connection, "liga-ficticia")
         participation_id = _participation(connection, season, _club(connection, "clube-um"))
         connection.execute(

@@ -27,9 +27,9 @@ HIDDEN = ("competition_id", "created_at", "updated_at", "participation_id", "gro
 
 @pytest.fixture
 async def client(
-    catalog_database_url: str, make_settings: SettingsFactory
+    migrated_database_url: str, make_settings: SettingsFactory
 ) -> AsyncIterator[AsyncClient]:
-    app = create_app(make_settings(DATABASE_URL=catalog_database_url), configure_logs=False)
+    app = create_app(make_settings(DATABASE_URL=migrated_database_url), configure_logs=False)
     async with running_client(app) as api:
         yield api
 
