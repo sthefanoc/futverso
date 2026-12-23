@@ -57,13 +57,25 @@ a sound basis for later deployments.
   builds the image with non-root, import, migrations and commit checks. The
   `web-container` job lints and builds the web image and smoke-tests it alone (healthy,
   `/` in pt-BR, the `/api` proxy answers 502 Problem Details with the API unreachable).
-  The full `docker compose up` smoke test belongs to task 01.5.
+  The full `docker compose up` smoke test belongs to task 01.5b.
+- **Worker and beat (task 01.5a):** two services under the optional profile `workers`
+  (`make dev-workers`; `make dev` is unchanged). Both reuse `futverso-api:local`
+  (`pull_policy: never`, no `build`), get `REDIS_URL=redis://redis:6379/0` and a
+  `DATABASE_URL` (required by Settings, unused by tasks so far), and wait for Redis to be
+  healthy. The image's HTTP `HEALTHCHECK` is inherited by every container built from it,
+  so it is replaced: `worker` runs `celery inspect ping` against its own node name
+  (`worker@<hostname>`, interval 60 s, `start_interval` 2 s) and `beat` disables the
+  check. `worker` uses the prefork pool with concurrency 1 and a 30 s warm-shutdown grace
+  period. Exactly one `beat` runs (ADR-005); its schedule file is `/tmp/celerybeat-schedule`
+  because `/app` is read-only for uid 10001. `make down` and `make clean-volumes` include
+  the profile so the worker and beat stop too.
 
 ## Consequences
 
 - Images are reproducible from the lockfile and digests; base-image updates are explicit
   Dependabot PRs.
-- The image is 206 MB as reported by the CI runner (mostly the Debian slim base); acceptable
+- The image is 231 MB as reported by the CI runner since task 01.5a (206 MB before Celery
+  and its dependencies; mostly the Debian slim base); acceptable
   for now, revisit with a distroless or smaller base if deployment size matters. The web
   image is 288 MB on the CI runner (408 MB in the local containerd store, which counts
   compressed content plus unpacked layers), mostly the Node base; the

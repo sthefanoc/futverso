@@ -3,8 +3,9 @@
 # `uv run`; a root .env file, when present, is passed to uv with --env-file and is never
 # required. Web targets (*-web, client*) run the pnpm workspace (apps/web, packages/*).
 # setup, lint, format, test and audit aggregate the API and web variants.
-# Docker targets (dev, down, build, logs, ps, dev-migrate, clean-volumes) drive compose.yaml
-# (postgres, redis, migrate, api, web); Compose reads the same .env for variable
+# Docker targets (dev, dev-workers, worker-smoke, down, build, logs, ps, dev-migrate,
+# clean-volumes) drive compose.yaml (postgres, redis, migrate, api, web, and the optional
+# worker and beat of the "workers" profile); Compose reads the same .env for variable
 # interpolation only.
 
 .DEFAULT_GOAL := help
@@ -19,6 +20,8 @@ GITLEAKS ?= gitleaks
 # HEAD, not uncommitted changes.
 GIT_COMMIT_SHA ?= $(shell git rev-parse HEAD 2>/dev/null)
 COMPOSE := GIT_COMMIT_SHA=$(GIT_COMMIT_SHA) docker compose
+# Includes the optional worker and beat services so `down`/`clean-volumes` also stop them.
+COMPOSE_ALL := $(COMPOSE) --profile workers
 SERVICE ?=
 PNPM ?= pnpm
 WEB_PORT ?= 3000
@@ -32,7 +35,8 @@ REQUIRE_PNPM = @command -v $(PNPM) >/dev/null 2>&1 || { \
 .PHONY: help setup setup-api setup-web lock-check lint lint-api lint-web format format-api \
 	format-web test test-api test-web test-integration test-all migrate migrate-check openapi \
 	openapi-check client client-check audit audit-api audit-web secrets-scan dev-api dev-web \
-	build-web start-web e2e-web dev down build logs ps dev-migrate clean-volumes seed-demo
+	dev-worker build-web start-web e2e-web dev dev-workers worker-smoke down build logs ps \
+	dev-migrate clean-volumes seed-demo
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -136,6 +140,9 @@ secrets-scan: ## Scan the full git history for secrets (gitleaks, must be on PAT
 dev-api: ## Run the API with auto-reload on http://127.0.0.1:8000
 	cd $(API_DIR) && $(UV_RUN) uvicorn futverso.main:create_app --factory --reload --no-access-log
 
+dev-worker: ## Run a Celery worker on the host (REDIS_URL from .env; e.g. the Compose Redis)
+	cd $(API_DIR) && $(UV_RUN) celery -A futverso.workers.celery_app worker --loglevel=INFO --concurrency=1
+
 dev-web: ## Run the web app with hot reload on http://localhost:3000 (WEB_PORT, API_INTERNAL_URL)
 	$(REQUIRE_PNPM)
 	API_INTERNAL_URL=$(API_INTERNAL_URL) $(PNPM) --filter @futverso/web exec next dev --port $(WEB_PORT)
@@ -157,17 +164,23 @@ e2e-web: build-web ## Playwright end-to-end tests against the production build a
 dev: ## Build and start the Docker Compose stack (postgres, redis, migrate, api, web) and wait for health
 	$(COMPOSE) up --detach --build --wait --wait-timeout 120
 
-down: ## Stop the Docker Compose stack (data volumes are kept)
-	$(COMPOSE) down
+dev-workers: ## Like dev, plus the Celery worker and beat (profile "workers")
+	$(COMPOSE) --profile workers up --detach --build --wait --wait-timeout 180
+
+worker-smoke: ## Send futverso.system.ping to the Compose worker and wait for the result
+	$(COMPOSE) --profile workers exec -T worker python -m futverso.cli.worker_smoke --timeout 30
+
+down: ## Stop the Docker Compose stack, workers included (data volumes are kept)
+	$(COMPOSE_ALL) down --remove-orphans
 
 build: ## Build the API and web images (futverso-api:local, futverso-web:local) through Docker Compose
 	$(COMPOSE) build
 
-logs: ## Follow Compose logs (all services, or SERVICE=api|web|migrate|postgres|redis)
-	$(COMPOSE) logs --follow --tail=200 $(SERVICE)
+logs: ## Follow Compose logs (all, or SERVICE=api|web|migrate|postgres|redis|worker|beat)
+	$(COMPOSE_ALL) logs --follow --tail=200 $(SERVICE)
 
 ps: ## Show the status of the Compose services
-	$(COMPOSE) ps --all
+	$(COMPOSE_ALL) ps --all
 
 dev-migrate: ## Build the API image and re-run the one-shot migration against the Compose database
 	$(COMPOSE) build api
@@ -178,7 +191,7 @@ clean-volumes: ## DESTRUCTIVE: delete the Compose data volumes (requires CONFIRM
 		echo "this deletes the futverso_postgres-data and futverso_redis-data volumes; re-run with CONFIRM=yes" >&2; \
 		exit 1; \
 	fi
-	$(COMPOSE) down --volumes --remove-orphans
+	$(COMPOSE_ALL) down --volumes --remove-orphans
 
 seed-demo: ## Load demo data (none yet: see the message)
 	@echo "No demo data yet: domain models arrive in Stage 02 and licensed fixtures in Stage 03."

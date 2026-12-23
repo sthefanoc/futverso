@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-21 (task 01.4b).
+Last updated: 2026-12-23 (task 01.5a).
 
 ## Status legend
 
@@ -18,7 +18,7 @@ Last updated: 2026-12-21 (task 01.4b).
 
 | Stage | Product delivered | Depends on | Status |
 |---|---|---|---|
-| 01 | Runnable setup, CI and documentation | — | In Progress |
+| 01 | Runnable setup, CI and documentation | — | In Progress (closes with 01.5b) |
 | 02 | Domain model and regulations | 01 | Planned |
 | 03 | Historical ingestion, updates and reconciliation | 02 | Planned |
 | 04 | Standings API and snapshots | 03 | Planned |
@@ -39,21 +39,26 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 01.2 | API CI (lock check, lint, types, unit, PostgreSQL 17 integration, migrations zero→head, OpenAPI check, secrets scan, dependency audit) and Dependabot, ADR-014 | 01.1 | Merged (2026-12-21, merge commit `ce5203e`; CI verified by [run 50702958575](https://github.com/sthefanoc/futverso/actions/runs/50702958575)) | [#4](https://github.com/sthefanoc/futverso/pull/4) |
 | 01.3 | API Dockerfile, Docker Compose (api, postgres 17, redis 8, one-shot migration), Makefile `dev`/`down`/`build`/`logs`/`ps`/`dev-migrate`/`clean-volumes`/`seed-demo`, CI `container` job, ADR-015 | 01.1 | Merged (2026-12-21, merge commit `6c7fd9e`; CI [run 50706248421](https://github.com/sthefanoc/futverso/actions/runs/50706248421)) | [#5](https://github.com/sthefanoc/futverso/pull/5) |
 | 01.4a | pnpm workspace (Node 26, pnpm 12.30.1), generated TypeScript client in `packages/api-client`, Next.js web app in `apps/web` with an API status page and a same-origin API proxy, Vitest and Playwright/axe tests, `-web` Make targets, CI `web` and `web-e2e` jobs, Dependabot npm, ADR-004 | 01.1, 01.3 | Merged (2026-12-21, merge commit `8423ef9`; staging CI [run 50851836017](https://github.com/sthefanoc/futverso/actions/runs/50851836017)) | [#7](https://github.com/sthefanoc/futverso/pull/7) |
-| 01.4b | Web container image (standalone output, non-root) and `web` service in Compose, CI `web-container` job (build and standalone smoke test), Dependabot for the web base image | 01.4a | In Review | [#9](https://github.com/sthefanoc/futverso/pull/9) |
-| 01.5 | Celery worker/beat profile, compose smoke test, ADR-005, Stage 01 closure | 01.3 | Planned | — |
+| 01.4b | Web container image (standalone output, non-root) and `web` service in Compose, CI `web-container` job (build and standalone smoke test), Dependabot for the web base image | 01.4a | Merged (2026-12-23, merge commit `01f67d1`; staging CI [run 51223705931](https://github.com/sthefanoc/futverso/actions/runs/51223705931)) | [#9](https://github.com/sthefanoc/futverso/pull/9) |
+| 01.5a | Celery 5.7 worker and beat (Redis broker, JSON only, at-least-once, single beat with a heartbeat), `futverso.system.ping` smoke task and `worker_smoke` CLI, Compose profile `workers`, Make `dev-workers`/`worker-smoke`/`dev-worker`, Redis service in the CI `integration` job, ADR-005 | 01.3 | In Review | [#12](https://github.com/sthefanoc/futverso/pull/12) |
+| 01.5b | CI `compose-smoke` job (full `docker compose up` with workers), README clean-clone pass, Stage 01 acceptance checklist and closure | 01.5a | Planned | — |
 
 ## Pull request log
 
 | PR | Title | Target | Status |
 |---|---|---|---|
 | [#1](https://github.com/sthefanoc/futverso/pull/1) | Project specifications (docs) | `staging` | Merged |
-| [#2](https://github.com/sthefanoc/futverso/pull/2) | `staging` → `production` | `production` | Open |
+| [#2](https://github.com/sthefanoc/futverso/pull/2) | `staging` → `production` (specs and 01.1) | `production` | Merged (2026-12-21; `production` at `bf85b6e`) |
 | [#3](https://github.com/sthefanoc/futverso/pull/3) | Feat add fastapi api foundation | `staging` | Merged |
 | [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | Merged |
 | [#5](https://github.com/sthefanoc/futverso/pull/5) | Feat add docker compose local stack | `staging` | Merged |
 | [#6](https://github.com/sthefanoc/futverso/pull/6) | Build: bump astral-sh/uv from 0.11.32 to 0.14.0 in /apps/api (Dependabot) | `staging` | Open |
 | [#7](https://github.com/sthefanoc/futverso/pull/7) | Feat add nextjs web foundation | `staging` | Merged |
-| [#9](https://github.com/sthefanoc/futverso/pull/9) | Feat add web container and compose service | `staging` | In Review |
+| [#8](https://github.com/sthefanoc/futverso/pull/8) | Build(deps-dev): bump @types/react (Dependabot) | `staging` | Closed (superseded by #11) |
+| [#9](https://github.com/sthefanoc/futverso/pull/9) | Feat add web container and compose service | `staging` | Merged (2026-12-23) |
+| [#10](https://github.com/sthefanoc/futverso/pull/10) | Build promote stage 01 tasks 01.2 to 01.4b to production | `production` | Open |
+| [#11](https://github.com/sthefanoc/futverso/pull/11) | Build(deps): web-minor-patch group (Dependabot) | `staging` | Open |
+| [#12](https://github.com/sthefanoc/futverso/pull/12) | Feat add celery worker and beat profile | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -233,6 +238,39 @@ the API's `ghcr.io/astral-sh/uv` stage. The web Dockerfile itself needed no subs
 
 GitHub Actions: [run 50855199945](https://github.com/sthefanoc/futverso/actions/runs/50855199945) on PR #9 (`cdfed0d`): all nine jobs succeeded: `quality` 20 s, `unit` 15 s, `integration` 41 s, `secrets` 6 s, `container` 17 s, `web-container` 48 s (cold image build 37 s, smoke test 6 s; annotation `uid=10001, size=288 MB`), `web` 34 s, `web-e2e` 54 s, `ci-ok` 4 s.
 
+## Validation results (task 01.5a)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.11.32, Docker Engine 29.9.3 and
+Docker Compose v5.7.1, Redis 8.12.2 and PostgreSQL 17.12 from Compose. Image builds used
+the same sandbox-only override as 01.3/01.4b (not committed); the worker and beat reuse
+the API image, so the override needed no change.
+
+| Check | Command | Result |
+|---|---|---|
+| Lockfile | `make lock-check`; `uv run python -W error -c "import celery, kombu, redis"` | Pass; celery 5.7.0, kombu 5.7.0, redis-py 8.2.1, celery-types 0.26.0 |
+| Lint and types | `make lint-api` | Ruff clean; Pyright 0 errors (strict `src/`, no Celery-specific ignores) |
+| Unit + API tests | `make test-api` | 136 passed, 13 deselected |
+| Redis round trips | `TEST_REDIS_URL=redis://127.0.0.1:6379/15 pytest tests/integration/test_worker_redis.py`, three runs | 3 passed each run (3.5 s); only kombu's shared `_kombu.binding_deadlines` key remains in DB 15 |
+| All tests + coverage | `make test-all` with `TEST_DATABASE_URL`, `TEST_REDIS_URL`, `FUTVERSO_REQUIRE_DB=1`, `FUTVERSO_REQUIRE_REDIS=1` | 149 passed, 0 skipped, 97% coverage (`workers/` 91-100%) |
+| OpenAPI | `make openapi-check` | Up to date (no contract change) |
+| Workflow lint / security | actionlint with shellcheck 0.11.0; zizmor 1.33.1 `--offline` (default and pedantic) | 0 findings (2 inline ignores: `postgres:17`, `redis:8`) |
+| Secrets | `make secrets-scan` (gitleaks 8.30.1) | No leaks |
+| Compose config | `docker compose config --quiet`, with and without `--profile workers` | Pass |
+| Stack with workers | `WORKER_HEARTBEAT_SECONDS=5 make dev-workers` (warm BuildKit cache) | Exit 0 in 43 s; all services healthy; worker healthy 2.1 s after start (first `inspect ping`) |
+| Smoke task | `make worker-smoke` (twice) | `{"task_id": ..., "round_trip_ms": 286.52}` and `280.96` |
+| Heartbeat | `make logs SERVICE=worker` | `"worker heartbeat"` JSON line every 5 s with `task_id` and `task_name`; beat logs `Sending due task system-heartbeat` |
+| Healthcheck cost | `celery inspect ping` inside the worker, three runs | about 1.0-1.1 s wall, 0.94 s user CPU, 67 MB peak RSS: interval set to 60 s |
+| Runtime user | `docker compose exec worker id -u`, same for beat | 10001 |
+| Logs and secrets | worker, beat and api logs | JSON lines with no password (`redis://:**@...` masked); only Celery's startup banner is plain text; no task arguments or results logged |
+| Redis outage | `docker compose stop redis` | `/health/ready` 200 on the API and through the web proxy; worker logs `Connection to broker lost` and retries; beat logs `Couldn't apply scheduled task` |
+| Recovery | `docker compose start redis`, then `make worker-smoke` | Succeeded 7.0 s after the start command (round trip 6.07 s while the worker reconnected); a heartbeat queued during the outage was discarded as expired |
+| Warm shutdown | `docker compose stop worker` | 2.2 s (`Warm shutdown (MainProcess)`) |
+| `make down` | after `make dev-workers` | Worker and beat removed with the rest; no project containers left |
+| `make dev` | without the profile | postgres, redis, api, web only (no worker or beat) |
+| Image size | `docker image inspect` before (staging `01f67d1`) and after | 298.3 MB to 335.3 MB locally (+37 MB); 206 MB to 231 MB on the CI runner (`container` job) |
+
+GitHub Actions: [run 51227103915](https://github.com/sthefanoc/futverso/actions/runs/51227103915) on PR #12 (`43e3b8e`): all nine jobs succeeded: `quality` 20 s, `unit` 19 s, `integration` 59 s (Redis 8.12.2, PostgreSQL 17.12; integration 13 passed; all tests 149 passed, 97.29% coverage), `secrets` 7 s, `container` 25 s (`uid=10001, size=231 MB`), `web-container` 48 s, `web` 43 s, `web-e2e` 56 s, `ci-ok` 3 s.
+
 ## Pending decisions
 
 Copied from [00-architecture.md §9](00-architecture.md): name/domain/brand; repository and
@@ -249,10 +287,16 @@ and economy (Stage 10).
 | `uv audit` is a preview command | Output and flags may change with a uv upgrade; uv is pinned, so re-check `make audit` when bumping uv. Requires `api.osv.dev`. |
 | Database encoding | `SQL_ASCII` clusters break the psycopg 3 dialect (text returned as bytes). Compose and CI both initialize PostgreSQL with `--encoding=UTF8`. |
 | Local database role | The Compose PostgreSQL user is the image superuser (local development only). Staging and production need separate least-privilege application and migration roles. |
-| Redis in Compose | No password, loopback-only port; unused by the API until 01.5. Owner decision (resolved 2026-12-21): keep Redis 8 (AGPLv3 option) rather than Valkey. |
+| Redis in Compose | No password, loopback-only port; Celery broker only (the API does not use it). Deployed environments need Redis AUTH and TLS (`rediss://`). Owner decision (resolved 2026-12-21): keep Redis 8 (AGPLv3 option) rather than Valkey. |
+| Celery poison messages | `acks_late` + `reject_on_worker_lost` requeue a task that kills its worker every time, forever. Finite retries and a dead-letter table arrive with the Stage 03 jobs model. |
+| Celery remote control | `inspect`/`control` broadcasts let any broker client control workers; acceptable on loopback-only Redis (ADR-005). |
+| Worker healthcheck cost | `celery inspect ping` starts a Python process (about 1 s CPU); interval 60 s. |
+| Celery banner | The worker and beat startup banner is plain multi-line text (passwords masked); everything after it is JSON. |
+| Worker and the database | The worker does not wait for `migrate` and opens no DB session yet; add `depends_on: migrate` and a sync SQLAlchemy session with the first DB task. |
+| Beat schedule state | `/tmp/celerybeat-schedule` is lost when the container is recreated (only the countdown restarts). |
 | `postgres:17` in CI vs pinned in Compose | CI floats on `postgres:17` (security minors, ADR-014); Compose pins `17.12` by digest and relies on Dependabot. Versions can differ briefly. |
 | OpenAPI exporter path | Resolved in 01.3 (PR #3 review follow-up item 6): outside a source checkout the exporter requires `--output`. |
-| Image size | The API image is 206 MB on the CI runner, mostly the Debian slim base. The web image is 288 MB on the CI runner (408 MB in the local containerd store, whose size counts compressed content plus unpacked layers); most of it is the Node base. Revisit if deployment size matters. |
+| Image size | The API image is 231 MB on the CI runner since 01.5a (206 MB before Celery; +37 MB in the local store), mostly the Debian slim base. The web image is 288 MB on the CI runner (408 MB in the local containerd store, whose size counts compressed content plus unpacked layers); most of it is the Node base. Revisit if deployment size matters. |
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. Moving specs into `docs/stages/` is deferred. |
 | Problem `type` | All problems use `about:blank` until a public domain/URI scheme for problem types is decided. |
 | pytest-socket | Resolved in 01.3 without changes: tests run on the host against the Compose PostgreSQL on `127.0.0.1` (same model as the CI service container); the runtime image has no dev dependencies, so there is no test container. |
@@ -288,5 +332,6 @@ and economy (Stage 10).
 
 ## Next recommended task
 
-Task 01.5: Celery worker and beat (Compose profile), the full `docker compose up` smoke
-test in CI (api and web together), ADR-005 and the Stage 01 closure.
+Task 01.5b, after 01.5a is merged: the CI `compose-smoke` job (the full
+`docker compose up` with the `workers` profile, persistence across restart and the Redis
+outage), the README clean-clone pass, and the Stage 01 acceptance checklist and closure.

@@ -1,16 +1,36 @@
 # Futverso local development stack (not a production deployment).
 #
-#   make dev    # build and start postgres, redis, the one-shot migration, the API and the web app
-#   make down   # stop the stack, keeping the data volumes
+#   make dev          # build and start postgres, redis, the one-shot migration, the API and the web app
+#   make dev-workers  # the same plus the Celery worker and beat (profile "workers")
+#   make down         # stop the stack (workers included), keeping the data volumes
 #
 # Values come from the root .env through Compose interpolation only (never `env_file`):
 # the host-oriented URLs in .env (localhost) must not reach the containers. Every variable
 # has a default, so the stack also starts without a .env file. Ports are published on
-# 127.0.0.1 only. Celery workers join this file in task 01.5.
+# 127.0.0.1 only. The Celery worker and beat are optional (profile "workers", ADR-005).
 
 name: futverso
 
 x-database-url: &database-url "postgresql+psycopg://${POSTGRES_USER:-futverso}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-futverso}"
+
+# Shared by the Celery worker and beat: the API image (built by `api`, never pulled), one
+# process type per container, Redis as broker and result backend.
+x-worker: &worker
+  image: futverso-api:local
+  pull_policy: never
+  profiles: ["workers"]
+  environment:
+    APP_ENV: ${APP_ENV:-local}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # Required by Settings; no task uses the database yet. When the first one does, add
+    # `migrate: service_completed_successfully` to depends_on.
+    DATABASE_URL: *database-url
+    REDIS_URL: redis://redis:6379/0
+    WORKER_HEARTBEAT_SECONDS: ${WORKER_HEARTBEAT_SECONDS:-300}
+  depends_on:
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
 
 services:
   postgres:
@@ -37,7 +57,7 @@ services:
     restart: unless-stopped
 
   redis:
-    # Not used by the API yet (Celery/cache arrive in task 01.5).
+    # Celery broker and result backend (worker and beat). The API does not use it.
     image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -108,6 +128,50 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     restart: unless-stopped
+
+  worker:
+    <<: *worker
+    # prefork (not solo): hard task time limits are only enforced by the prefork pool.
+    command:
+      - celery
+      - -A
+      - futverso.workers.celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=1
+      - --pool=prefork
+      - --hostname=worker@%h
+      - --without-gossip
+      - --without-mingle
+    # Replaces the HTTP check inherited from the API image (nothing listens on 8000 here).
+    # Each probe starts a Python process (about 1 s wall and 1 s CPU measured locally), so
+    # the steady-state interval is 60 s; start_interval keeps the first check fast.
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A futverso.workers.celery_app inspect ping --destination \"worker@$${HOSTNAME}\" --timeout 5 >/dev/null"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    # Warm shutdown: the running task may finish before SIGKILL.
+    stop_grace_period: 30s
+
+  beat:
+    <<: *worker
+    # Run exactly ONE beat (ADR-005): `--scale beat=2` would send every entry twice. The
+    # schedule state lives in /tmp (the only writable path for uid 10001) and is
+    # disposable: losing it only restarts the interval countdown.
+    command:
+      - celery
+      - -A
+      - futverso.workers.celery_app
+      - beat
+      - --loglevel=INFO
+      - --schedule=/tmp/celerybeat-schedule
+    # Beat has no ping endpoint and the slim image has no pgrep; the heartbeat task proves
+    # it works. Disabling also drops the HTTP check inherited from the API image.
+    healthcheck:
+      disable: true
 
 volumes:
   postgres-data:

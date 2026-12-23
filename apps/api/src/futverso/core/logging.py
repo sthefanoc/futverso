@@ -3,6 +3,7 @@
 import json
 import logging
 import sys
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any, TextIO, override
 
@@ -16,6 +17,14 @@ EXTRA_FIELDS: tuple[str, ...] = (
     "status_code",
     "duration_ms",
     "error_type",
+    "task_state",
+)
+
+# (task_id, task_name) of the Celery task running in this context, set by the worker
+# signal handlers (futverso.workers.signals). Lives here so the formatter can read it
+# without the core package importing the workers package.
+task_context_var: ContextVar[tuple[str, str] | None] = ContextVar(
+    "futverso_task_context", default=None
 )
 
 _HANDLER_MARKER = "_futverso_handler"
@@ -37,6 +46,9 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "request_id": getattr(record, "request_id", None) or get_request_id(),
         }
+        task = task_context_var.get()
+        if task is not None:
+            payload["task_id"], payload["task_name"] = task
         for field in EXTRA_FIELDS:
             value = getattr(record, field, None)
             if value is not None:

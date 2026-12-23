@@ -127,11 +127,26 @@ jobs:
           --health-retries 10
         ports:
           - 5432:5432
+      redis:
+        # Celery broker for the worker round-trip tests (task 01.5a). Floating major tag on
+        # purpose, same policy as postgres:17 above (ADR-011/ADR-014); the probe step
+        # records the exact version.
+        image: redis:8 # zizmor: ignore[unpinned-images]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - 6379:6379
     env:
       # Loopback host: pytest-socket only allows 127.0.0.1, ::1 and localhost.
       TEST_DATABASE_URL: postgresql+psycopg://futverso:futverso-ci@127.0.0.1:5432/futverso_test
       DATABASE_URL: postgresql+psycopg://futverso:futverso-ci@127.0.0.1:5432/futverso_test
       FUTVERSO_REQUIRE_DB: "1"
+      # Dedicated database index; the tests only delete the keys they create.
+      TEST_REDIS_URL: redis://127.0.0.1:6379/15
+      FUTVERSO_REQUIRE_REDIS: "1"
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,6 +177,28 @@ jobs:
           fi
           if ! [[ "$pg_version_num" =~ ^[0-9]+$ ]] || (( pg_version_num < 170000 )); then
             echo "::error title=PostgreSQL::server_version_num is '${pg_version_num}', expected >= 170000"
+            exit 1
+          fi
+
+      - name: Probe Redis version
+        env:
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
+        run: |
+          if ! redis_version="$(docker exec "$REDIS_CONTAINER" redis-cli INFO server | tr -d '\r' | sed -n 's/^redis_version://p')"; then
+            echo "::error title=Redis::could not query the redis service container"
+            exit 1
+          fi
+          echo "::notice title=Redis::redis_version=${redis_version}"
+          {
+            echo "### Redis service"
+            echo ""
+            echo "| redis_version |"
+            echo "|---|"
+            echo "| ${redis_version} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          major="${redis_version%%.*}"
+          if ! [[ "$major" =~ ^[0-9]+$ ]] || (( major < 8 )); then
+            echo "::error title=Redis::redis_version is '${redis_version}', expected >= 8"
             exit 1
           fi
 
