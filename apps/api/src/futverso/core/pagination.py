@@ -16,7 +16,10 @@ import base64
 import binascii
 import hashlib
 import json
+import re
+import uuid
 from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime
 from typing import Annotated, ClassVar
 
 from pydantic import BaseModel, Field
@@ -89,3 +92,53 @@ def decode_cursor(token: str, scope: str, filters: Mapping[str, object], arity: 
     if len(values) != arity or not all(isinstance(key, str) and key for key in values):
         raise InvalidCursorError
     return [str(key) for key in values]
+
+
+# Typed cursor keys. Keys travel as strings, so each type has one canonical spelling and
+# a strict parser: ASCII digits only (never ``\d``, which matches other scripts), no
+# spaces, signs or offsets other than ``Z``. Anything else is ``INVALID_CURSOR``.
+_DATE_KEY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_TIMESTAMP_KEY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z")
+_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+
+def date_key(value: date) -> str:
+    """The canonical cursor spelling of a date: ``YYYY-MM-DD``."""
+    return value.isoformat()
+
+
+def parse_date_key(value: str) -> date:
+    if _DATE_KEY.fullmatch(value) is None:
+        raise InvalidCursorError
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise InvalidCursorError from None
+
+
+def timestamp_key(value: datetime) -> str:
+    """The canonical cursor spelling of an aware timestamp: UTC, microseconds, ``Z``."""
+    if value.tzinfo is None:
+        msg = "cursor timestamps must be timezone-aware"
+        raise ValueError(msg)
+    return value.astimezone(UTC).strftime(_TIMESTAMP_FORMAT)
+
+
+def parse_timestamp_key(value: str) -> datetime:
+    if _TIMESTAMP_KEY.fullmatch(value) is None:
+        raise InvalidCursorError
+    try:
+        return datetime.strptime(value, _TIMESTAMP_FORMAT).replace(tzinfo=UTC)
+    except ValueError:
+        raise InvalidCursorError from None
+
+
+def parse_uuid_key(value: str) -> uuid.UUID:
+    """A UUID key in its canonical lowercase hyphenated form only."""
+    try:
+        parsed = uuid.UUID(value)
+    except ValueError:
+        raise InvalidCursorError from None
+    if str(parsed) != value:
+        raise InvalidCursorError
+    return parsed

@@ -2,8 +2,10 @@
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import Row, Select, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -66,3 +68,80 @@ async def stage_revisions_as_of(
         .order_by(MatchRevision.match_id, MatchRevision.dataset_version.desc())
     )
     return result.all()
+
+
+@dataclass(frozen=True, slots=True)
+class MatchFilters:
+    """Enumerated ``GET /matches`` filters (``participation_ids`` resolves ``club_id``)."""
+
+    season_id: uuid.UUID | None = None
+    stage_id: uuid.UUID | None = None
+    round_id: uuid.UUID | None = None
+    participation_ids: Sequence[uuid.UUID] | None = None
+    status: str | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+
+
+type MatchRow = Row[Match, MatchRevision, datetime]
+
+
+def _current() -> Select[Match, MatchRevision, datetime]:
+    """Matches joined to their current revision and its release's ``published_at``."""
+    return (
+        select(Match, MatchRevision, DatasetRelease.published_at)
+        .join(MatchRevision, MatchRevision.id == Match.current_revision_id)
+        .join(DatasetRelease, DatasetRelease.version == MatchRevision.dataset_version)
+    )
+
+
+async def latest_dataset_version(session: AsyncSession) -> int | None:
+    return await session.scalar(select(func.max(DatasetRelease.version)))
+
+
+async def list_matches(
+    session: AsyncSession,
+    filters: MatchFilters,
+    *,
+    after: tuple[date, datetime, uuid.UUID] | None,
+    fetch: int,
+) -> Sequence[MatchRow]:
+    """Current matches by ``(sort_on, sort_at, id)``: one keyset query, no per-row reads.
+
+    ``sort_on``/``sort_at`` are the generated, null-safe sort columns: unknown dates sort
+    last and date-only kickoffs after the timed kickoffs of the same day.
+    """
+    query = _current()
+    if filters.season_id is not None:
+        query = query.where(Match.season_id == filters.season_id)
+    if filters.stage_id is not None:
+        query = query.where(Match.stage_id == filters.stage_id)
+    if filters.round_id is not None:
+        query = query.where(Match.round_id == filters.round_id)
+    if filters.participation_ids is not None:
+        ids = list(filters.participation_ids)
+        query = query.where(
+            or_(Match.home_participation_id.in_(ids), Match.away_participation_id.in_(ids))
+        )
+    if filters.status is not None:
+        query = query.where(Match.status == filters.status)
+    if filters.date_from is not None or filters.date_to is not None:
+        # Range on ``sort_on`` (equal to ``local_date`` when it is known) so the
+        # ``(sort_on, sort_at, id)`` indexes serve it; undated matches never match a range,
+        # even one that reaches the 9999-12-31 sentinel.
+        query = query.where(Match.local_date.is_not(None))
+    if filters.date_from is not None:
+        query = query.where(Match.sort_on >= filters.date_from)
+    if filters.date_to is not None:
+        query = query.where(Match.sort_on <= filters.date_to)
+    if after is not None:
+        query = query.where(tuple_(Match.sort_on, Match.sort_at, Match.id) > after)
+    rows = await session.execute(
+        query.order_by(Match.sort_on, Match.sort_at, Match.id).limit(fetch)
+    )
+    return rows.all()
+
+
+async def get_current_match(session: AsyncSession, match_id: uuid.UUID) -> MatchRow | None:
+    rows = await session.execute(_current().where(Match.id == match_id))
+    return rows.first()
