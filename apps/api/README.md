@@ -25,7 +25,8 @@ src/futverso/
   workers/tasks.py     System tasks (ping, heartbeat)
   workers/scheduler.py Beat schedule
   workers/signals.py   Worker JSON logging and per-task log context
-  modules/catalog/     Catalog domain module (competitions, rulesets, seasons, clubs, aliases)
+  modules/catalog/     Catalog domain module (competitions, rulesets, seasons, clubs, aliases,
+                       stages, participations, rounds, venues)
 migrations/            Async Alembic environment and revisions
 tests/unit/            Pure unit tests
 tests/api/             HTTP tests through httpx.ASGITransport (no database)
@@ -173,6 +174,7 @@ uv run alembic check                                   # fails if models and sch
 |---|---|---|
 | `068eed79570d` | `baseline` | Empty baseline. |
 | `3f9246a44bb2` | `catalog core` | Catalog tables and the ruleset immutability trigger. |
+| `4270b90f978f` | `competition structure` | `venue`, `participation`, `stage`, `stage_membership`, `round`; `UNIQUE (id, competition_id)` on `season` (ADR-017). |
 
 Every domain module's `models` is imported in `migrations/env.py`, so autogenerate and
 `alembic check` see its tables. Domain errors never carry PostgreSQL messages: services
@@ -187,9 +189,13 @@ raise them `from None` with fixed texts.
   are loaded explicitly and never by an implicit async lazy load.
 - `rules.py`: `RulesetConfigV1`, the canonical JSON and the SHA-256 checksum.
 - `normalization.py`: `normalize_name()` for alias lookup.
+- `structure.py`: the pure consistency check of a season's stages against their
+  effective rulesets (advancement targets, group and knockout rules; ADR-017).
 - `repository.py`: queries. Repositories never commit.
 - `service.py`: write functions (`create_competition`, `register_ruleset`, `create_season`,
-  `create_club`, `add_club_alias`). Each commits its own transaction and maps constraint
+  `create_club`, `add_club_alias`, and since 02.2a `create_venue`, `create_participation`,
+  `set_participation_status`, `create_stage`, `add_stage_member`, `create_round`) and the
+  read-only `check_season_structure`. Each commits its own transaction and maps constraint
   violations to domain errors (`errors.py`). They are entry points for the future admin
   CLI and ingestion; nothing is writable over HTTP.
 - `queries.py`: read services used by the API (keyset pagination, 404 for unknown ids).
@@ -204,6 +210,12 @@ parameters). Timestamps and `normalized_name` are never exposed.
 Rulesets are immutable: the database trigger rejects every `UPDATE` and `DELETE`, and a
 correction is a new version. Registering the same version with the same configuration is
 idempotent. All test data is fictional (country `ZZ`, `.example` URIs).
+
+Competition structure (ADR-017): a stage inherits its season's ruleset unless it names an
+override of the same competition; groups are a `group_code` on the stage membership;
+participations are never deleted (a club that leaves becomes `withdrawn` or `excluded`);
+composite foreign keys keep stages, memberships and participations inside one season and
+competition. No club or round count is fixed in code.
 
 ## OpenAPI export
 

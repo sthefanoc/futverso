@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 02.1b).
+Last updated: 2026-12-23 (task 02.2a).
 
 ## Status legend
 
@@ -48,9 +48,10 @@ Source: [00-architecture.md §8](00-architecture.md).
 | Task | Scope | Depends on | Status | PR |
 |---|---|---|---|---|
 | 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | Merged (2026-12-23, `12fad93`) | [#17](https://github.com/sthefanoc/futverso/pull/17) |
-| 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | In Review | [#18](https://github.com/sthefanoc/futverso/pull/18) |
-| 02.2 | `stage` (ruleset override), `participation`, `stage_membership`, `round`, `venue`; stage and round read endpoints; seasons with 24, 22 and 20 clubs, no fixed 38 rounds | 02.1b | Planned | |
-| 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2 | Planned | |
+| 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Merged (2026-12-23, `5880ab2`) | [#18](https://github.com/sthefanoc/futverso/pull/18) |
+| 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | In Review | [#20](https://github.com/sthefanoc/futverso/pull/20) |
+| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Planned | |
+| 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2b | Planned | |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3 | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
 
@@ -75,7 +76,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#15](https://github.com/sthefanoc/futverso/pull/15) | Docs mark stage 01 completed | `staging` | Merged (2026-12-23, `7ed1f24`) |
 | [#16](https://github.com/sthefanoc/futverso/pull/16) | Build promote stage 01 closure to production | `production` | Merged (2026-12-23, `6639540`) |
 | [#17](https://github.com/sthefanoc/futverso/pull/17) | Feat add catalog schema and immutable rulesets | `staging` | Merged (2026-12-23, `12fad93`) |
-| [#18](https://github.com/sthefanoc/futverso/pull/18) | Feat add catalog read api and client | `staging` | In Review |
+| [#18](https://github.com/sthefanoc/futverso/pull/18) | Feat add catalog read api and client | `staging` | Merged (2026-12-23, `5880ab2`) |
+| [#19](https://github.com/sthefanoc/futverso/pull/19) | Build promote uv alignment and task 02.1 to production | `production` | Merged (2026-12-23, `e84ee42`) |
+| [#20](https://github.com/sthefanoc/futverso/pull/20) | Feat add competition structure schema | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -397,6 +400,10 @@ are listed separately below.
 | Ruleset config v1 is provisional | `RulesetConfigV1` may still be amended in place while no ruleset rows exist in a shared database; after that any change is `schema_version: 2`. Stage 04 is its first consumer. | Orchestrator | Stage 04 |
 | Slug renames | Slugs are public URL keys with no redirect mechanism; treat them as stable (ADR-006). | Orchestrator | Stage 05 (first public pages) |
 | UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). | Orchestrator | High-volume tables (02.3) |
+| Withdrawn and excluded clubs | Participations keep `status`/`left_on` and their memberships; whether their results count is a regulation rule, not modelled yet (ruleset v2). | Orchestrator | Stage 04 |
+| Group code rule is service-only | `group_code` required on `group` stages and forbidden elsewhere is checked by `add_stage_member`, not by PostgreSQL (ADR-017). | Orchestrator | Revisit if another writer appears (Stage 03) |
+| Structure check is deferred | `check_season_structure` (advancement targets, group and knockout rules) is not enforced on write; it must be run, and 02.5 wires it into `validate-rules`. | Orchestrator | 02.5 |
+| Venue scope | No capacity, no history, no club home venue (ADR-017). | Orchestrator | When a feature needs them |
 | `competition.country_code` is required | Excludes international competitions until the column becomes nullable or a region code exists. | Owner | When continental competitions are in scope |
 | Catalog list scope | No name or alias search on `/clubs`, no user-selectable sort, no total counts (ADR-016). Search needs a trigram or full-text index decision. | Orchestrator | When a screen needs it (Stage 05) |
 | HTTP caching and rate limits | Read endpoints send no `ETag`/`Cache-Control` and the public API has no rate limit. | Orchestrator | Before a public deployment |
@@ -480,10 +487,28 @@ Coverage now runs with `concurrency = ["thread", "greenlet"]`: SQLAlchemy's asyn
 executes ORM code in greenlets, and lines after a database `await` were previously
 reported as missed.
 
+## Validation results (task 02.2a)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 17.12 (a throwaway
+`postgres:17` container with `--encoding=UTF8`) and Redis 8.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api` | Pass (Ruff clean, Pyright strict 0 errors) |
+| OpenAPI | `make openapi-check` | Pass; `openapi.json` unchanged (no endpoint in 02.2a) |
+| Migrations | `make migrate migrate-check` on an empty database | Pass; `alembic check`: no new operations |
+| Round trip | `alembic downgrade 3f9246a44bb2 && alembic upgrade head` | Pass; the downgrade leaves exactly the five catalog tables and no `uq_season_id_competition_id` (also asserted in `test_upgrade_downgrade_upgrade_round_trip`) |
+| Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 315 passed, 0 skipped; coverage 98.21%; `structure.py`, `models.py`, `repository.py` 100%, `service.py` 96% (the uncovered lines predate 02.2a) |
+| Structure integration | `pytest tests/integration/catalog/test_structure_*.py tests/integration/test_migrations.py` | 27 passed in 3 consecutive runs |
+| Leagues of 24, 22 and 20 clubs | `test_league_sizes_are_data[24/22/20]` | 46, 42 and 38 rounds and 24, 22 and 20 members, created from data; structure check clean |
+| Group stage then knockout | `test_group_stage_then_knockout_validates_cleanly` | 16 clubs in groups A to D, two-legged quarter-finals, one-leg final, per-stage ruleset overrides; zero structure issues |
+| No fixed counts | `grep -rnE '\b(38\|20)\b' apps/api/src/futverso/modules` | No match |
+
+`CI` on the PR head `b431bec` (after the review fix), [run 51368582400](https://github.com/sthefanoc/futverso/actions/runs/51368582400): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 73 integration tests passed, 0 skipped; full suite 315 passed, coverage 98.39%; `compose-smoke` 82 s (the one-shot migration brought the Compose database to `4270b90f978f`). The first head, `e4661d8`, also passed all ten jobs ([run 51367671516](https://github.com/sthefanoc/futverso/actions/runs/51367671516)).
+
 ## Next recommended task
 
-**02.2 Stages, participations, rounds and venues**, after 02.1b merges: `stage` (with a
-ruleset override that must belong to the same competition), `participation`,
-`stage_membership`, `round` and `venue`; `GET /seasons/{id}/stages` and
-`GET /stages/{id}/rounds` on the ADR-016 contract; fictional seasons with 24, 22 and 20
-clubs and no fixed number of rounds.
+**02.2b Stage and round read API**, after 02.2a merges: `GET /seasons/{season_id}/stages`
+(with the effective ruleset, its source and the group codes) and
+`GET /stages/{stage_id}/rounds` on the ADR-016 contract, with strict integer cursor keys;
+OpenAPI and TypeScript client regenerated in the same commit. Then 02.3 (matches).

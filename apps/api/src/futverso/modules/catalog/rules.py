@@ -96,6 +96,9 @@ class OutcomeSlot(_PositionRange):
     label: Annotated[str, Field(min_length=1, max_length=80, pattern=r"\S")]
 
 
+# ``target_stage_slug`` is resolved against the season's stages by
+# ``futverso.modules.catalog.structure.check_structure`` (deferred, not on write). A
+# comment, not a docstring: docstrings become OpenAPI descriptions.
 class AdvancementRule(_PositionRange):
     target_stage_slug: Annotated[str, Field(pattern=SLUG_PATTERN, max_length=80)]
 

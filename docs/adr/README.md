@@ -32,3 +32,4 @@ change the decision recorded in §2.
 | [ADR-014](ADR-014-ci-pipeline-github-actions.md) | CI pipeline on GitHub Actions | Accepted |
 | [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted |
 | [ADR-016](ADR-016-list-pagination-contract.md) | List pagination contract (keyset cursors) | Accepted |
+| [ADR-017](ADR-017-competition-structure.md) | Competition structure: stages, groups, participations and rounds | Accepted |
