@@ -526,6 +526,8 @@ UTF8 cluster from the PG16 binaries; CI is authoritative on 17.12), Redis 8, Nod
 | Round walk | `test_round_walk_of_a_24_club_league` | 46 rounds in 7 pages with `limit=7`, each once, in the database `ORDER BY sequence, id` order |
 | Client | `make test-web` | 67 passed (15 in `packages/api-client`) |
 
+`CI` on the PR head `7d8fecd` (after the review fix), [run 51373690134](https://github.com/sthefanoc/futverso/actions/runs/51373690134): all ten jobs succeeded (`integration` 61 s, `compose-smoke` 85 s). The first head, `026b2bd`, also passed all ten jobs ([run 51372967092](https://github.com/sthefanoc/futverso/actions/runs/51372967092)).
+
 ## Next recommended task
 
 **02.3 Matches**, after 02.2b merges: `dataset_release`, `match` (composite foreign keys to

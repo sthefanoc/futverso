@@ -105,6 +105,7 @@ Locally, on PostgreSQL 16.15 (CI runs 17.12):
   `99999`) and three replayed cursors are rejected with 400 before the database is
   touched: those tests run with no database at all.
 - `make test-web`: 67 passed, 15 of them in the API client package.
+- CI on the pull request (PostgreSQL 17.12): all ten jobs green, [run 51373690134](https://github.com/sthefanoc/futverso/actions/runs/51373690134).
 
 ## Trade-offs
 
