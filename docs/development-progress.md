@@ -52,7 +52,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
 | 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Merged (2026-12-23, `8ad117f`) | [#22](https://github.com/sthefanoc/futverso/pull/22) |
 | 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | Merged | [#24](https://github.com/sthefanoc/futverso/pull/24) (`30aae7f`) |
-| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | In Review | feat/match-list-api |
+| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | In Review | [#26](https://github.com/sthefanoc/futverso/pull/26) |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3b | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
 
@@ -85,7 +85,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#23](https://github.com/sthefanoc/futverso/pull/23) | Build promote task 02.2b to production | `production` | Merged (2026-12-23, `320b408`) |
 | [#24](https://github.com/sthefanoc/futverso/pull/24) | Feat add match revisions and dataset releases | `staging` | Merged (2026-12-23, `30aae7f`) |
 | [#25](https://github.com/sthefanoc/futverso/pull/25) | Build promote task 02.3a to production | `production` | Merged (2026-12-23, `1b3c974`) |
-| feat/match-list-api | Feat add match list api and client | `staging` | In Review |
+| [#26](https://github.com/sthefanoc/futverso/pull/26) | Feat add match list api and client | `staging` | In Review |
 
 ## Validation results (task 01.1)
 

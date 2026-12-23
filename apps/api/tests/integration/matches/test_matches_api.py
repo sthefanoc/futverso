@@ -161,6 +161,9 @@ async def test_filters_alone_and_combined(session: AsyncSession, client: AsyncCl
     assert sorted(await ids(**{"from": "2031-08-08", "to": "2031-08-08"})) == both
     assert await ids(**{"from": "2031-08-09"}) == []
     assert await ids(to="2031-08-07") == []
+    undated = await create_match(session, league.stage_id, c, a, POSTPONED)
+    assert str(undated) in await ids()
+    assert sorted(await ids(**{"from": "2031-08-08", "to": "9999-12-31"})) == both
     unknown = str(uuid.uuid4())
     for name in ("season_id", "stage_id", "round_id", "club_id"):
         assert await ids(**{name: unknown}) == []

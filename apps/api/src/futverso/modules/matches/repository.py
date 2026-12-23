@@ -125,10 +125,15 @@ async def list_matches(
         )
     if filters.status is not None:
         query = query.where(Match.status == filters.status)
+    if filters.date_from is not None or filters.date_to is not None:
+        # Range on ``sort_on`` (equal to ``local_date`` when it is known) so the
+        # ``(sort_on, sort_at, id)`` indexes serve it; undated matches never match a range,
+        # even one that reaches the 9999-12-31 sentinel.
+        query = query.where(Match.local_date.is_not(None))
     if filters.date_from is not None:
-        query = query.where(Match.local_date >= filters.date_from)
+        query = query.where(Match.sort_on >= filters.date_from)
     if filters.date_to is not None:
-        query = query.where(Match.local_date <= filters.date_to)
+        query = query.where(Match.sort_on <= filters.date_to)
     if after is not None:
         query = query.where(tuple_(Match.sort_on, Match.sort_at, Match.id) > after)
     rows = await session.execute(
