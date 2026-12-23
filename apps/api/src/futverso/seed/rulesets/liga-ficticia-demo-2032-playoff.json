@@ -1,0 +1,20 @@
+{
+  "competition": "liga-ficticia-demo",
+  "version": "2032-playoff",
+  "regulation_uri": "https://regulations.example/liga-ficticia-demo/2032-playoff.pdf",
+  "effective_from": "2032-01-01",
+  "config": {
+    "schema_version": 1,
+    "scoring": {"win": 3, "draw": 1, "loss": 0},
+    "tie_breakers": ["goal_difference", "goals_for"],
+    "direct_encounter": null,
+    "group_handling": null,
+    "scheduled_games_expected": 2,
+    "outcome_slots": [
+      {"from_position": 1, "to_position": 1, "type": "continental_qualification", "label": "Vaga continental fictícia"}
+    ],
+    "advancement_rules": [],
+    "knockout": {"legs": 2, "away_goals": false, "extra_time": true, "penalty_shootout": true},
+    "data_requirements": {"goal_difference": ["goals"]}
+  }
+}

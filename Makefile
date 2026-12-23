@@ -199,5 +199,8 @@ clean-volumes: ## DESTRUCTIVE: delete the Compose data volumes (requires CONFIRM
 compose-smoke: ## Full-stack smoke test in a throwaway Compose project (same script as CI)
 	GIT_COMMIT_SHA=$(GIT_COMMIT_SHA) scripts/compose-smoke.sh
 
-seed-demo: ## Load demo data (none yet: see the message)
-	@echo "No demo data yet: domain models arrive in Stage 02 and licensed fixtures in Stage 03."
+# Fictional data only (ADR-021): refused unless APP_ENV is local or test. Idempotent: a second
+# run publishes nothing. SEED_ARGS=--dry-run validates everything and keeps nothing.
+SEED_ARGS ?=
+seed-demo: ## Load the fictional demo dataset (two editions and a playoff; local/test only)
+	cd $(API_DIR) && $(UV_RUN) python -m futverso.cli.admin seed-demo $(SEED_ARGS)

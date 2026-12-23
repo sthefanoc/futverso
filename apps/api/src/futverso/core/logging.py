@@ -18,6 +18,12 @@ EXTRA_FIELDS: tuple[str, ...] = (
     "duration_ms",
     "error_type",
     "task_state",
+    # Admin CLI audit line (futverso.cli.admin): who ran what, and how it ended.
+    "command",
+    "actor",
+    "dry_run",
+    "outcome",
+    "exit_code",
 )
 
 # (task_id, task_name) of the Celery task running in this context, set by the worker

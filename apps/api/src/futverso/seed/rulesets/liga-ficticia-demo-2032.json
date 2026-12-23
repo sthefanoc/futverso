@@ -1,0 +1,23 @@
+{
+  "competition": "liga-ficticia-demo",
+  "version": "2032",
+  "regulation_uri": "https://regulations.example/liga-ficticia-demo/2032.pdf",
+  "effective_from": "2032-01-01",
+  "config": {
+    "schema_version": 1,
+    "scoring": {"win": 3, "draw": 1, "loss": 0},
+    "tie_breakers": ["wins", "goal_difference", "goals_for", "head_to_head", "draw_lots"],
+    "direct_encounter": {"scope": "all_tied_clubs", "criteria": ["points", "goal_difference", "goals_for"]},
+    "group_handling": null,
+    "scheduled_games_expected": 552,
+    "outcome_slots": [
+      {"from_position": 1, "to_position": 1, "type": "champion", "label": "Campeã fictícia"},
+      {"from_position": 21, "to_position": 24, "type": "relegation", "label": "Rebaixamento"}
+    ],
+    "advancement_rules": [
+      {"from_position": 3, "to_position": 4, "target_stage_slug": "playoff"}
+    ],
+    "knockout": null,
+    "data_requirements": {"head_to_head": ["results", "goals"], "goal_difference": ["goals"]}
+  }
+}
