@@ -12,8 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from futverso.core.pagination import DEFAULT_LIMIT, Cursor, Limit, ListMeta
 from futverso.modules.catalog import models
-from futverso.modules.catalog.models import CompetitionCategory, SeasonStatus
-from futverso.modules.catalog.queries import Page
+from futverso.modules.catalog.models import CompetitionCategory, SeasonStatus, StageType
+from futverso.modules.catalog.queries import Page, StageRulesetSource, StageView
 from futverso.modules.catalog.rules import SLUG_PATTERN, RulesetConfigV1
 
 CountryCode = Annotated[str, Field(pattern=r"^[A-Z]{2}$", description="ISO 3166-1 alpha-2.")]
@@ -43,6 +43,17 @@ class ClubQuery(_Query):
     country_code: CountryCode | None = None
     state_code: StateCode | None = None
     active: bool | None = None
+    limit: Limit = DEFAULT_LIMIT
+    cursor: Cursor = None
+
+
+class StageQuery(_Query):
+    type: StageType | None = None
+    limit: Limit = DEFAULT_LIMIT
+    cursor: Cursor = None
+
+
+class RoundQuery(_Query):
     limit: Limit = DEFAULT_LIMIT
     cursor: Cursor = None
 
@@ -224,3 +235,84 @@ class ClubDetail(Club):
     def build(cls, row: models.Club) -> "ClubDetail":
         base = Club.build(row).model_dump()
         return cls(**base, aliases=[ClubAlias.build(alias) for alias in row.aliases])
+
+
+class Stage(BaseModel):
+    id: uuid.UUID
+    season_id: uuid.UUID
+    slug: str
+    name: str
+    type: StageType
+    sequence: int
+    ruleset: RulesetRef = Field(description="The effective ruleset of the stage.")
+    ruleset_source: StageRulesetSource = Field(
+        description="`stage` for a stage override, `season` when inherited from the season."
+    )
+    groups: list[str] = Field(
+        description="Sorted distinct group codes of the members; empty unless type is `group`."
+    )
+
+    @classmethod
+    def build(cls, view: StageView) -> "Stage":
+        row = view.stage
+        return cls(
+            id=row.id,
+            season_id=row.season_id,
+            slug=row.slug,
+            name=row.name,
+            type=StageType(row.type),
+            sequence=row.sequence,
+            ruleset=RulesetRef(id=view.ruleset.id, version=view.ruleset.version),
+            ruleset_source=view.ruleset_source,
+            groups=list(view.groups),
+        )
+
+
+class StageList(BaseModel):
+    items: list[Stage]
+    next_cursor: str | None
+    meta: ListMeta
+
+    @classmethod
+    def build(cls, page: Page[StageView], limit: int) -> "StageList":
+        return cls(
+            items=[Stage.build(view) for view in page.items],
+            next_cursor=page.next_cursor,
+            meta=ListMeta(limit=limit),
+        )
+
+
+class Round(BaseModel):
+    id: uuid.UUID
+    stage_id: uuid.UUID
+    sequence: int = Field(description="Order of the round within its stage.")
+    number: int | None = Field(description="Official round number, when the round has one.")
+    label: str
+    start_date: date | None
+    end_date: date | None
+
+    @classmethod
+    def build(cls, row: models.Round) -> "Round":
+        return cls(
+            id=row.id,
+            stage_id=row.stage_id,
+            sequence=row.sequence,
+            number=row.number,
+            label=row.label,
+            start_date=row.start_date,
+            end_date=row.end_date,
+        )
+
+
+class RoundList(BaseModel):
+    items: list[Round]
+    next_cursor: str | None
+    meta: ListMeta
+
+    @classmethod
+    def build(cls, page: Page[models.Round], limit: int) -> "RoundList":
+        return cls(
+            items=[Round.build(row) for row in page.items],
+            next_cursor=page.next_cursor,
+            meta=ListMeta(limit=limit),
+        )

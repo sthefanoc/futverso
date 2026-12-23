@@ -32,6 +32,11 @@ CLUB_ID = "00000000-0000-4000-8000-000000000000"
         ("/api/v1/competitions/liga-ficticia/seasons?limit=500", "500"),
         ("/api/v1/seasons/not-a-uuid", "not-a-uuid"),
         ("/api/v1/clubs/12345", "12345"),
+        (f"/api/v1/seasons/{CLUB_ID}/stages?type=final", "final"),
+        (f"/api/v1/seasons/{CLUB_ID}/stages?limit=101", "101"),
+        (f"/api/v1/seasons/{CLUB_ID}/stages?sort=sequence", "sequence"),
+        (f"/api/v1/stages/{CLUB_ID}/rounds?limit=0", "0"),
+        (f"/api/v1/stages/{CLUB_ID}/rounds?number=1", "1"),
     ],
 )
 async def test_invalid_requests_are_422_problems(
@@ -98,3 +103,39 @@ async def test_invalid_cursors_are_400_problems(make_settings: SettingsFactory, 
     assert body["code"] == "INVALID_CURSOR"
     assert body["detail"] == "The cursor is invalid for this request."
     assert "cursor=" not in body["instance"]
+
+
+ROUNDS_URL = f"/api/v1/stages/{CLUB_ID}/rounds"
+STAGES_URL = f"/api/v1/seasons/{CLUB_ID}/stages"
+
+
+def _rounds_cursor(sequence: str, stage_id: str = CLUB_ID) -> str:
+    return encode_cursor("rounds:sequence-asc", {"stage": stage_id}, [sequence, CLUB_ID])
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # Malformed sequence keys: parsed strictly, never with a lenient int().
+        *(
+            f"{ROUNDS_URL}?cursor={_rounds_cursor(key)}"
+            for key in ("abc", "0", " 5", "+5", "-1", "05", "1.0", "\u0665", "32768", "99999")
+        ),
+        # Issued for another stage of the same scope.
+        f"{ROUNDS_URL}?cursor=" + _rounds_cursor("3", "00000000-0000-4000-8000-000000000001"),
+        # A rounds cursor replayed on the stages list.
+        f"{STAGES_URL}?cursor=" + _rounds_cursor("3"),
+        # Issued for the unfiltered stages list, replayed with a type filter.
+        f"{STAGES_URL}?type=group&cursor="
+        + encode_cursor("stages:sequence-asc", {"season": CLUB_ID, "type": None}, ["2", CLUB_ID]),
+    ],
+)
+async def test_invalid_structure_cursors_are_rejected_before_the_database(
+    make_settings: SettingsFactory, url: str
+) -> None:
+    # The default test settings point at no database: a 400 proves no query ran.
+    async with running_client(create_app(make_settings(), configure_logs=False)) as client:
+        response = await client.get(url)
+    assert response.status_code == 400
+    assert response.headers["content-type"] == PROBLEM_JSON
+    assert response.json()["code"] == "INVALID_CURSOR"

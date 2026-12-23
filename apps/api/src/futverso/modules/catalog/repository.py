@@ -13,6 +13,7 @@ from futverso.modules.catalog.models import (
     ClubAlias,
     Competition,
     Participation,
+    Round,
     Ruleset,
     Season,
     Stage,
@@ -177,4 +178,60 @@ async def list_clubs(
     if after is not None:
         query = query.where(tuple_(Club.slug, Club.id) > tuple_(*after))
     result = await session.scalars(query.order_by(Club.slug, Club.id).limit(fetch))
+    return result.all()
+
+
+async def list_stages(
+    session: AsyncSession,
+    season_id: uuid.UUID,
+    *,
+    stage_type: str | None,
+    after: tuple[int, uuid.UUID] | None,
+    fetch: int,
+) -> Sequence[Stage]:
+    """Stages of one season ordered by ``(sequence, id)`` ascending, overrides loaded."""
+    query = (
+        select(Stage)
+        .where(Stage.season_id == season_id)
+        .options(selectinload(Stage.ruleset_override))
+    )
+    if stage_type is not None:
+        query = query.where(Stage.type == stage_type)
+    if after is not None:
+        query = query.where(tuple_(Stage.sequence, Stage.id) > tuple_(*after))
+    result = await session.scalars(query.order_by(Stage.sequence, Stage.id).limit(fetch))
+    return result.all()
+
+
+async def group_codes_for_stages(
+    session: AsyncSession, stage_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[str]]:
+    """Sorted distinct group codes per stage, in one query (stages without groups absent)."""
+    if not stage_ids:
+        return {}
+    result = await session.execute(
+        select(StageMembership.stage_id, StageMembership.group_code)
+        .where(StageMembership.stage_id.in_(stage_ids), StageMembership.group_code.is_not(None))
+        .distinct()
+        .order_by(StageMembership.stage_id, StageMembership.group_code)
+    )
+    groups: dict[uuid.UUID, list[str]] = {}
+    for stage_id, group_code in result.all():
+        # Never None: the query filters NULL group codes out.
+        groups.setdefault(stage_id, []).append(str(group_code))
+    return groups
+
+
+async def list_rounds(
+    session: AsyncSession,
+    stage_id: uuid.UUID,
+    *,
+    after: tuple[int, uuid.UUID] | None,
+    fetch: int,
+) -> Sequence[Round]:
+    """Rounds of one stage ordered by ``(sequence, id)`` ascending."""
+    query = select(Round).where(Round.stage_id == stage_id)
+    if after is not None:
+        query = query.where(tuple_(Round.sequence, Round.id) > tuple_(*after))
+    result = await session.scalars(query.order_by(Round.sequence, Round.id).limit(fetch))
     return result.all()

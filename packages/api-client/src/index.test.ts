@@ -139,6 +139,71 @@ describe('catalog operations', () => {
   });
 });
 
+describe('stage and round operations', () => {
+  const seasonId = '00000000-0000-4000-8000-000000000010';
+  const stageId = '00000000-0000-4000-8000-000000000020';
+
+  it('lists the stages of a season with typed effective rulesets', async () => {
+    let requested = '';
+    const page = {
+      items: [
+        {
+          id: stageId,
+          season_id: seasonId,
+          slug: 'fase-de-grupos',
+          name: 'Fase de grupos',
+          type: 'group',
+          sequence: 1,
+          ruleset: { id: '00000000-0000-4000-8000-000000000030', version: 'grupos-v1' },
+          ruleset_source: 'stage',
+          groups: ['A', 'B'],
+        },
+      ],
+      next_cursor: null,
+      meta: { limit: 25 },
+    };
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      fetch: (input: Request) => {
+        requested = input.url;
+        return Promise.resolve(jsonResponse(page, 200));
+      },
+    });
+    const { data } = await client.GET('/api/v1/seasons/{season_id}/stages', {
+      params: { path: { season_id: seasonId }, query: { type: 'group' } },
+    });
+    expect(requested).toBe(`http://api.test/api/v1/seasons/${seasonId}/stages?type=group`);
+    expect(data?.items[0]?.groups).toEqual(['A', 'B']);
+    expectTypeOf<NonNullable<typeof data>['items'][number]['ruleset_source']>().toEqualTypeOf<
+      'season' | 'stage'
+    >();
+    expectTypeOf<NonNullable<typeof data>['items'][number]['type']>().toEqualTypeOf<
+      'league' | 'group' | 'knockout' | 'playoff'
+    >();
+  });
+
+  it('lists the rounds of a stage with a nullable official number', async () => {
+    let requested = '';
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      fetch: (input: Request) => {
+        requested = input.url;
+        return Promise.resolve(
+          jsonResponse({ items: [], next_cursor: null, meta: { limit: 5 } }, 200),
+        );
+      },
+    });
+    const { data } = await client.GET('/api/v1/stages/{stage_id}/rounds', {
+      params: { path: { stage_id: stageId }, query: { limit: 5 } },
+    });
+    expect(requested).toBe(`http://api.test/api/v1/stages/${stageId}/rounds?limit=5`);
+    expect(data?.items).toEqual([]);
+    expectTypeOf<NonNullable<typeof data>['items'][number]['number']>().toEqualTypeOf<
+      number | null
+    >();
+  });
+});
+
 describe('generated types', () => {
   it('describe the health and version operations', () => {
     expectTypeOf<paths['/health/ready']['get']>().not.toBeNever();

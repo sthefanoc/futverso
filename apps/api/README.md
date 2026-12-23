@@ -73,6 +73,8 @@ validation errors (`hide_input_in_errors=True`).
 | `GET /api/v1/seasons/{season_id}` | Season with its competition and full ruleset (config, checksum, regulation URI). |
 | `GET /api/v1/clubs` | Catalog list. Filters `country_code`, `state_code`, `active`. |
 | `GET /api/v1/clubs/{club_id}` | Club with its aliases (ordered by `valid_from`, open start first). |
+| `GET /api/v1/seasons/{season_id}/stages` | Stages of a season in order of play, with the effective ruleset (`ruleset_source` `stage` or `season`) and the group codes. Filter `type`. Unknown season is 404. |
+| `GET /api/v1/stages/{stage_id}/rounds` | Rounds of a stage by `sequence`; `number` is the official round number or null. Unknown stage is 404. |
 | `GET /openapi.json` | Always served. |
 | `GET /docs`, `GET /redoc` | Only when docs are enabled. |
 
