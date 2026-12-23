@@ -283,7 +283,7 @@ jobs:
 
   container:
     # Lints the Dockerfile, validates compose.yaml and builds the API image. The full
-    # `docker compose up` smoke test belongs to task 01.5 (see ADR-015).
+    # `docker compose up` stack is exercised by the compose-smoke job (ADR-015).
     name: container
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -329,7 +329,7 @@ jobs:
   web-container:
     # Lints the web Dockerfile, builds the standalone Next.js image from the repository root
     # and smoke-tests it alone. The API is unreachable on purpose: the /api proxy must answer
-    # with a problem document. The composed stack is exercised in task 01.5 (see ADR-015).
+    # with a problem document. The composed stack is exercised by compose-smoke (ADR-015).
     name: web-container
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -389,6 +389,36 @@ jobs:
       - name: Remove container
         if: always()
         run: docker rm -f "$CONTAINER" || true
+
+  compose-smoke:
+    # Builds both images and starts the whole Compose stack (postgres, redis, migrate, api,
+    # web, worker, beat) in a throwaway project, then probes it end to end: homepage,
+    # readiness and version through the web proxy, migrations at head, a worker round trip,
+    # the beat heartbeat, a short Redis outage and data persistence across down/up. The
+    # steps live in scripts/compose-smoke.sh (`make compose-smoke`), which dumps logs on
+    # failure and always removes the project. No layer cache on purpose (ADR-014).
+    name: compose-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GIT_COMMIT_SHA: ${{ github.sha }}
+      COMPOSE_SMOKE_PROJECT: futverso-smoke
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report Docker and Compose versions
+        run: echo "::notice title=Docker::$(docker --version) / $(docker compose version)"
+
+      - name: Compose smoke test
+        run: make compose-smoke GIT_COMMIT_SHA="$GIT_COMMIT_SHA"
+
+      - name: Remove the smoke project
+        # The script already tears down on exit; this covers a cancelled or killed step.
+        if: always()
+        run: docker compose -p "$COMPOSE_SMOKE_PROJECT" --profile workers down --volumes --remove-orphans || true
 
   web:
     name: web
@@ -490,7 +520,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [quality, unit, integration, secrets, container, web-container, web, web-e2e]
+    needs: [quality, unit, integration, secrets, container, web-container, compose-smoke, web, web-e2e]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -503,11 +533,12 @@ jobs:
           SECRETS: ${{ needs.secrets.result }}
           CONTAINER: ${{ needs.container.result }}
           WEB_CONTAINER: ${{ needs.web-container.result }}
+          COMPOSE_SMOKE: ${{ needs.compose-smoke.result }}
           WEB: ${{ needs.web.result }}
           WEB_E2E: ${{ needs.web-e2e.result }}
         run: |
           status=0
-          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER WEB_CONTAINER WEB WEB_E2E; do
+          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER WEB_CONTAINER COMPOSE_SMOKE WEB WEB_E2E; do
             result="${!job}"
             echo "${job,,}: ${result}"
             if [[ "$result" != "success" ]]; then
