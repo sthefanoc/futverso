@@ -204,6 +204,76 @@ describe('stage and round operations', () => {
   });
 });
 
+describe('match operations', () => {
+  const matchId = '00000000-0000-4000-8000-000000000040';
+  const participation = (n: number) => `00000000-0000-4000-8000-00000000005${n}`;
+  const club = (n: number) => `00000000-0000-4000-8000-00000000006${n}`;
+
+  it('lists matches with the `from` filter and typed scores', async () => {
+    let requested = '';
+    const match = {
+      id: matchId,
+      season_id: '00000000-0000-4000-8000-000000000010',
+      stage_id: '00000000-0000-4000-8000-000000000020',
+      round_id: null,
+      leg: null,
+      home: { participation_id: participation(1), club_id: club(1) },
+      away: { participation_id: participation(2), club_id: club(2) },
+      status: 'finished',
+      kickoff: { precision: 'exact', local_date: '2031-08-08', at: '2031-08-08T23:30:00Z' },
+      venue_id: null,
+      neutral_venue: false,
+      score: { home: 1, away: 1 },
+      extra_time: { home: 0, away: 0 },
+      penalties: { home: 5, away: 4 },
+      counted: true,
+      revision: {
+        version: 2,
+        dataset_version: 7,
+        observed_at: '2031-08-09T02:00:00Z',
+        published_at: '2031-08-09T02:01:00Z',
+      },
+    };
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      fetch: (input: Request) => {
+        requested = input.url;
+        return Promise.resolve(
+          jsonResponse(
+            { items: [match], next_cursor: null, meta: { limit: 25, dataset_version: 7 } },
+            200,
+          ),
+        );
+      },
+    });
+    const { data } = await client.GET('/api/v1/matches', {
+      params: { query: { from: '2031-08-01', status: 'finished' } },
+    });
+    expect(requested).toBe('http://api.test/api/v1/matches?from=2031-08-01&status=finished');
+    expect(data?.items[0]?.penalties).toEqual({ home: 5, away: 4 });
+    expect(data?.meta.dataset_version).toBe(7);
+    type Item = NonNullable<typeof data>['items'][number];
+    expectTypeOf<Item['kickoff']['precision']>().toEqualTypeOf<'exact' | 'date_only' | 'unknown'>();
+    expectTypeOf<Item['score']>().toEqualTypeOf<components['schemas']['ScorePair'] | null>();
+    expectTypeOf<NonNullable<typeof data>['meta']['dataset_version']>().toEqualTypeOf<
+      number | null
+    >();
+  });
+
+  it('types the 404 of a match as Problem Details', async () => {
+    const notFound = { ...problem, status: 404, title: 'Not Found', code: 'NOT_FOUND' };
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      fetch: () => Promise.resolve(jsonResponse(notFound, 404, 'application/problem+json')),
+    });
+    const { data, error } = await client.GET('/api/v1/matches/{match_id}', {
+      params: { path: { match_id: matchId } },
+    });
+    expect(data).toBeUndefined();
+    expect(isProblemDetails(error)).toBe(true);
+  });
+});
+
 describe('generated types', () => {
   it('describe the health and version operations', () => {
     expectTypeOf<paths['/health/ready']['get']>().not.toBeNever();
