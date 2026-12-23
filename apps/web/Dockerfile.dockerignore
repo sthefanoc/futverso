@@ -1,0 +1,24 @@
+# Build context filter for apps/web/Dockerfile (context: repository root). BuildKit reads
+# <Dockerfile>.dockerignore next to the Dockerfile. Allowlist: everything is excluded
+# unless re-included below, so .env files, apps/api and docs never enter the context.
+*
+
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!.nvmrc
+!tsconfig.base.json
+!packages/api-client/
+!apps/web/
+
+# Local build output, dependencies and test artefacts.
+**/node_modules
+**/.next
+**/coverage
+**/playwright-report
+**/test-results
+**/*.tsbuildinfo
+**/next-env.d.ts
+**/.env*
+apps/web/Dockerfile
+apps/web/Dockerfile.dockerignore

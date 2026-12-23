@@ -21,6 +21,9 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from futverso.core.config import Settings
 from futverso.main import create_app
 
+# apps/api/openapi.json in a source checkout (src/futverso/cli/openapi.py -> apps/api).
+# In a non-editable install (for example the container image) this path points into the
+# virtual environment, so it is only used when a sibling pyproject.toml proves it is a checkout.
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[3] / "openapi.json"
 _PLACEHOLDER_DATABASE_URL = "postgresql+psycopg://openapi:openapi@localhost:5432/openapi"
 
@@ -69,12 +72,22 @@ def export(output: Path, *, check: bool) -> int:
     return 0
 
 
+def default_output() -> Path | None:
+    """Return ``DEFAULT_OUTPUT`` when running from a source checkout, else ``None``."""
+    if (DEFAULT_OUTPUT.parent / "pyproject.toml").is_file():
+        return DEFAULT_OUTPUT
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m futverso.cli.openapi")
     commands = parser.add_subparsers(dest="command", required=True)
     export_parser = commands.add_parser("export", help="Export the OpenAPI document.")
     export_parser.add_argument(
-        "--output", type=Path, default=DEFAULT_OUTPUT, help="Destination file."
+        "--output",
+        type=Path,
+        default=None,
+        help="Destination file (default: apps/api/openapi.json in a source checkout).",
     )
     export_parser.add_argument(
         "--check",
@@ -82,8 +95,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Exit with status 1 if the file differs from the generated document.",
     )
     args = parser.parse_args(argv)
-    output: Path = args.output
+    output: Path | None = args.output if args.output is not None else default_output()
     check: bool = args.check
+    if output is None:
+        print("error: pass --output (not running from a source checkout).", file=sys.stderr)
+        return 2
     return export(output, check=check)
 
 

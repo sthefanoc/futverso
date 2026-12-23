@@ -1,0 +1,16 @@
+# pnpm workspace: the Next.js web app and the generated API client.
+# apps/api is a Python project managed by uv and is not part of this workspace.
+packages:
+  - apps/web
+  - packages/*
+
+# Supply-chain cooldown: only resolve versions published at least 7 days ago
+# (10080 minutes). Matches the Dependabot cooldown. If an audit finding needs a
+# newer release, add the package to minimumReleaseAgeExclude with a justification.
+minimumReleaseAge: 10080
+
+# Fail installs on an unsupported Node version instead of warning.
+engineStrict: true
+
+# Record exact versions in package.json (the lockfile pins transitive versions).
+saveExact: true

@@ -1,0 +1,516 @@
+# Continuous integration for the API and the web workspace. Every job runs the same
+# Makefile targets developers run locally; inline shell is limited to infrastructure glue
+# (PostgreSQL probe, gitleaks download, result annotations and the ci-ok aggregator).
+# API jobs call the *-api targets, so they never need Node. See ADR-014.
+name: CI
+
+on:
+  pull_request:
+    branches: [staging, production]
+  push:
+    branches: [staging, production]
+  workflow_dispatch:
+
+# Least privilege: read the repository, nothing else. No job requests secrets.
+permissions:
+  contents: read
+
+# Cancel superseded runs of the same pull request; never cancel push runs on
+# staging/production.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Every uv command must use apps/api/uv.lock as is and never re-lock.
+  UV_LOCKED: "1"
+  UV_VERSION: "0.11.32"
+  NEXT_TELEMETRY_DISABLED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Lockfile in sync
+        run: make lock-check
+
+      - name: Install locked environment
+        run: make setup-api
+
+      - name: Report Python and uv versions
+        run: |
+          cd apps/api
+          echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
+
+      - name: Lint, format check and types
+        run: make lint-api
+
+      - name: OpenAPI contract in sync
+        run: make openapi-check
+
+      - name: Dependency vulnerability audit
+        run: make audit-api
+
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Install locked environment
+        run: make setup-api
+
+      - name: Report Python and uv versions
+        run: |
+          cd apps/api
+          echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
+
+      - name: Unit and API tests
+        run: |
+          rc=0
+          make test-api 2>&1 | tee "$RUNNER_TEMP/unit.log" || rc=$?
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/unit.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          echo "::notice title=Unit tests::${summary:-no pytest summary found}"
+          exit "$rc"
+
+  integration:
+    name: integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Floating major tag on purpose: CI follows the latest PostgreSQL 17 minor release
+        # (security fixes) and the probe step records the exact version. Trade-off in
+        # ADR-011/ADR-014.
+        image: postgres:17 # zizmor: ignore[unpinned-images]
+        env:
+          POSTGRES_USER: futverso
+          # Non-secret placeholder for an ephemeral, job-scoped container that is only
+          # reachable from this runner. It protects nothing and is not a credential.
+          POSTGRES_PASSWORD: futverso-ci
+          POSTGRES_DB: futverso_test
+          POSTGRES_INITDB_ARGS: --encoding=UTF8
+        options: >-
+          --health-cmd "pg_isready -U futverso -d futverso_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+      redis:
+        # Celery broker for the worker round-trip tests (task 01.5a). Floating major tag on
+        # purpose, same policy as postgres:17 above (ADR-011/ADR-014); the probe step
+        # records the exact version.
+        image: redis:8 # zizmor: ignore[unpinned-images]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - 6379:6379
+    env:
+      # Loopback host: pytest-socket only allows 127.0.0.1, ::1 and localhost.
+      TEST_DATABASE_URL: postgresql+psycopg://futverso:futverso-ci@127.0.0.1:5432/futverso_test
+      DATABASE_URL: postgresql+psycopg://futverso:futverso-ci@127.0.0.1:5432/futverso_test
+      FUTVERSO_REQUIRE_DB: "1"
+      # Dedicated database index; the tests only delete the keys they create.
+      TEST_REDIS_URL: redis://127.0.0.1:6379/15
+      FUTVERSO_REQUIRE_REDIS: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Probe PostgreSQL version and encoding
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          if ! probe="$(docker exec "$PG_CONTAINER" psql -U futverso -d futverso_test -v ON_ERROR_STOP=1 -tA -F '|' \
+            -c "select version(), current_setting('server_encoding'), current_setting('server_version_num')")"; then
+            echo "::error title=PostgreSQL::could not query the postgres service container"
+            exit 1
+          fi
+          IFS='|' read -r pg_version pg_encoding pg_version_num <<< "$probe"
+          echo "::notice title=PostgreSQL::${pg_version} (server_version_num=${pg_version_num}, encoding=${pg_encoding})"
+          {
+            echo "### PostgreSQL service"
+            echo ""
+            echo "| version() | server_version_num | server_encoding |"
+            echo "|---|---|---|"
+            echo "| ${pg_version} | ${pg_version_num} | ${pg_encoding} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$pg_encoding" != "UTF8" ]]; then
+            echo "::error title=PostgreSQL::server_encoding is '${pg_encoding}', expected UTF8"
+            exit 1
+          fi
+          if ! [[ "$pg_version_num" =~ ^[0-9]+$ ]] || (( pg_version_num < 170000 )); then
+            echo "::error title=PostgreSQL::server_version_num is '${pg_version_num}', expected >= 170000"
+            exit 1
+          fi
+
+      - name: Probe Redis version
+        env:
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
+        run: |
+          if ! redis_version="$(docker exec "$REDIS_CONTAINER" redis-cli INFO server | tr -d '\r' | sed -n 's/^redis_version://p')"; then
+            echo "::error title=Redis::could not query the redis service container"
+            exit 1
+          fi
+          echo "::notice title=Redis::redis_version=${redis_version}"
+          {
+            echo "### Redis service"
+            echo ""
+            echo "| redis_version |"
+            echo "|---|"
+            echo "| ${redis_version} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          major="${redis_version%%.*}"
+          if ! [[ "$major" =~ ^[0-9]+$ ]] || (( major < 8 )); then
+            echo "::error title=Redis::redis_version is '${redis_version}', expected >= 8"
+            exit 1
+          fi
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Install locked environment
+        run: make setup-api
+
+      - name: Report Python and uv versions
+        run: |
+          cd apps/api
+          echo "::notice title=Python::$(uv run python -V) / $(uv --version)"
+
+      - name: Migrate an empty database to head
+        run: make migrate
+
+      - name: Models match the migrated schema
+        run: make migrate-check
+
+      - name: Integration tests
+        run: |
+          rc=0
+          make test-integration 2>&1 | tee "$RUNNER_TEMP/integration.log" || rc=$?
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/integration.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          echo "::notice title=Integration tests::${summary:-no pytest summary found}"
+          if (( rc != 0 )); then exit "$rc"; fi
+          if [[ "$summary" != *passed* || "$summary" == *skipped* ]]; then
+            echo "::error title=Integration tests::expected passing tests and 0 skipped"
+            exit 1
+          fi
+
+      - name: All tests with coverage
+        run: |
+          rc=0
+          make test-all 2>&1 | tee "$RUNNER_TEMP/all.log" || rc=$?
+          summary="$(grep -E '^=+ .*(passed|failed|error).* =+$' "$RUNNER_TEMP/all.log" | tail -n 1 | tr -d '=' | xargs || true)"
+          coverage="$(grep -Eo 'Total coverage: [0-9.]+%' "$RUNNER_TEMP/all.log" | tail -n 1 || true)"
+          echo "::notice title=All tests::${summary:-no pytest summary found}; ${coverage:-no coverage total found}"
+          if (( rc != 0 )); then exit "$rc"; fi
+          if [[ "$summary" != *passed* || "$summary" == *skipped* ]]; then
+            echo "::error title=All tests::expected passing tests and 0 skipped"
+            exit 1
+          fi
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # gitleaks (MIT) release binary. The checksum is copied from the release's
+      # gitleaks_<version>_checksums.txt and verified before the binary is used.
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$dir"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $dir/$archive" | sha256sum --check --strict
+          tar -xzf "$dir/$archive" -C "$dir" gitleaks
+          echo "GITLEAKS=$dir/gitleaks" >> "$GITHUB_ENV"
+          "$dir/gitleaks" version
+
+      - name: Scan full history for secrets
+        run: make secrets-scan GITLEAKS="$GITLEAKS"
+
+  container:
+    # Lints the Dockerfile, validates compose.yaml and builds the API image. The full
+    # `docker compose up` smoke test belongs to task 01.5 (see ADR-015).
+    name: container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HADOLINT_IMAGE: hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
+      IMAGE: futverso-api:ci
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint Dockerfile (hadolint)
+        run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold warning - < apps/api/Dockerfile
+
+      - name: Validate compose.yaml (no .env)
+        run: docker compose config --quiet
+
+      - name: Build API image
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: docker build --build-arg "GIT_COMMIT_SHA=$GIT_COMMIT_SHA" -t "$IMAGE" apps/api
+
+      - name: Check image
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          uid="$(docker run --rm "$IMAGE" id -u)"
+          if [[ "$uid" == "0" ]]; then
+            echo "::error title=container::image runs as root"
+            exit 1
+          fi
+          docker run --rm "$IMAGE" python -c "import futverso; print(futverso.__version__)"
+          docker run --rm "$IMAGE" alembic heads
+          baked="$(docker run --rm "$IMAGE" printenv GIT_COMMIT_SHA)"
+          if [[ "$baked" != "$GIT_COMMIT_SHA" ]]; then
+            echo "::error title=container::GIT_COMMIT_SHA not baked into the image"
+            exit 1
+          fi
+          size="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
+          echo "::notice title=Image::uid=${uid}, size=$((size / 1000000)) MB"
+
+  web-container:
+    # Lints the web Dockerfile, builds the standalone Next.js image from the repository root
+    # and smoke-tests it alone. The API is unreachable on purpose: the /api proxy must answer
+    # with a problem document. The composed stack is exercised in task 01.5 (see ADR-015).
+    name: web-container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HADOLINT_IMAGE: hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
+      IMAGE: futverso-web:ci
+      CONTAINER: futverso-web-ci
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint Dockerfile (hadolint)
+        run: docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold warning - < apps/web/Dockerfile
+
+      - name: Build web image
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: docker build -f apps/web/Dockerfile --build-arg "GIT_COMMIT_SHA=$GIT_COMMIT_SHA" -t "$IMAGE" .
+
+      - name: Check image
+        run: |
+          uid="$(docker run --rm --entrypoint id "$IMAGE" -u)"
+          if [[ "$uid" == "0" ]]; then
+            echo "::error title=web-container::image runs as root"
+            exit 1
+          fi
+          size="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
+          echo "::notice title=Web image::uid=${uid}, size=$((size / 1000000)) MB"
+
+      - name: Smoke test
+        run: |
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:3000:3000 \
+            -e API_INTERNAL_URL=http://127.0.0.1:9 "$IMAGE"
+          status=""
+          for _ in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' "$CONTAINER")"
+            [[ "$status" == "healthy" ]] && break
+            sleep 2
+          done
+          if [[ "$status" != "healthy" ]]; then
+            echo "::error title=web-container::container not healthy (${status})"
+            docker logs "$CONTAINER"
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:3000/ -o home.html
+          grep -q 'lang="pt-BR"' home.html
+          code="$(curl -sS -o problem.json -w '%{http_code} %{content_type}' http://127.0.0.1:3000/api/health/ready)"
+          echo "/api/health/ready -> ${code}"
+          if [[ "$code" != "502 application/problem+json"* ]]; then
+            echo "::error title=web-container::expected a 502 problem document from the /api proxy"
+            cat problem.json
+            exit 1
+          fi
+
+      - name: Remove container
+        if: always()
+        run: docker rm -f "$CONTAINER" || true
+
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the pnpm version (and its integrity hash) from package.json#packageManager.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked workspace
+        run: make setup-web
+
+      - name: Report Node.js, pnpm, Next.js and TypeScript versions
+        run: |
+          next="$(pnpm --filter @futverso/web exec next --version | tail -n 1)"
+          tsc="$(pnpm exec tsc --version)"
+          echo "::notice title=Node::Node $(node --version) / pnpm $(pnpm --version) / ${next} / ${tsc}"
+
+      - name: Generated API client in sync
+        run: make client-check
+
+      - name: Lint, format check and types
+        run: make lint-web
+
+      - name: Unit tests with coverage
+        run: |
+          rc=0
+          make test-web 2>&1 | tee "$RUNNER_TEMP/web-unit.log" || rc=$?
+          # Vitest colors its output on Actions; strip ANSI codes before matching.
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/web-unit.log" > "$RUNNER_TEMP/web-unit.txt"
+          summary="$(grep -E '^ +Tests +[0-9]' "$RUNNER_TEMP/web-unit.txt" | paste -sd ',' - | xargs || true)"
+          lines="$(grep -E '^Lines +:' "$RUNNER_TEMP/web-unit.txt" | xargs || true)"
+          echo "::notice title=Web unit tests::${summary:-no vitest summary found}; ${lines}"
+          exit "$rc"
+
+      - name: Production build
+        run: |
+          rc=0
+          make build-web 2>&1 | tee "$RUNNER_TEMP/web-build.log" || rc=$?
+          home="$(grep -E ' /$' "$RUNNER_TEMP/web-build.log" | head -n 1 | xargs || true)"
+          echo "::notice title=Web build::homepage route: ${home:-not found}"
+          exit "$rc"
+
+      - name: Dependency vulnerability audit
+        run: make audit-web
+
+  web-e2e:
+    name: web-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the pnpm version (and its integrity hash) from package.json#packageManager.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked workspace
+        run: make setup-web
+
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @futverso/web exec playwright install --with-deps chromium
+
+      - name: End-to-end tests (production build, stub API)
+        run: make e2e-web
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
+  ci-ok:
+    name: ci-ok
+    needs: [quality, unit, integration, secrets, container, web-container, web, web-e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to succeed
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          UNIT: ${{ needs.unit.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          SECRETS: ${{ needs.secrets.result }}
+          CONTAINER: ${{ needs.container.result }}
+          WEB_CONTAINER: ${{ needs.web-container.result }}
+          WEB: ${{ needs.web.result }}
+          WEB_E2E: ${{ needs.web-e2e.result }}
+        run: |
+          status=0
+          for job in QUALITY UNIT INTEGRATION SECRETS CONTAINER WEB_CONTAINER WEB WEB_E2E; do
+            result="${!job}"
+            echo "${job,,}: ${result}"
+            if [[ "$result" != "success" ]]; then
+              echo "::error title=ci-ok::job ${job,,} finished with '${result}'"
+              status=1
+            fi
+          done
+          exit "$status"

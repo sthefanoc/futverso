@@ -1,0 +1,145 @@
+# Dependabot version updates. Pull requests target staging, like all other work.
+# GitHub reads this file from the default branch (staging). Dependabot pull requests are
+# never auto-merged.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /apps/api
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    # Wait 7 days after a release before proposing it (supply-chain hygiene).
+    cooldown:
+      default-days: 7
+    groups:
+      python-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # Base images in apps/api/Dockerfile (pinned by tag and digest).
+  - package-ecosystem: docker
+    directory: /apps/api
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    # Python stays on 3.13.x: requires-python is ">=3.13,<3.14", so a 3.14 base would break
+    # the build. Minor/major Python upgrades are manual (ADR-011).
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      api-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+
+  # Base images in apps/web/Dockerfile (node, pinned by tag and digest).
+  - package-ecosystem: docker
+    directory: /apps/web
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    # Node stays on the LTS major in .nvmrc; a major upgrade is manual, together with
+    # .nvmrc, @types/node and the CI setup-node version (ADR-011).
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      web-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+
+  # Service images in compose.yaml (postgres, redis; pinned by tag and digest).
+  # Major upgrades are manual: a new PostgreSQL major cannot open an older data directory
+  # (dump/restore required, see ADR-015) and CI does not start the Compose stack yet.
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
+    groups:
+      compose-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+
+  # Node workspace (apps/web, packages/api-client); one lockfile at the repository root.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    # Majors are blocked where peers or the runtime policy pin them (ADR-004, ADR-011):
+    # - typescript: typescript-eslint and eslint-config-next require < 6.1.
+    # - eslint: eslint-config-next's plugins (react, import, jsx-a11y) peer on eslint <= 9.
+    # - @types/node: tracks the Node LTS major in .nvmrc, bumped manually with it.
+    # Next.js and React majors are not ignored: they arrive as individual pull requests and
+    # are reviewed manually (never auto-merged).
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      web-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope

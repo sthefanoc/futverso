@@ -19,10 +19,15 @@ src/futverso/
   api/v1/router.py     api_v1_router (prefix /api/v1)
   api/v1/version.py    /api/v1/version
   cli/openapi.py       Deterministic OpenAPI export
+  cli/worker_smoke.py  Send futverso.system.ping to a worker and wait (smoke check)
+  workers/celery_app.py  create_celery_app() factory; lazy `app` for `celery -A`
+  workers/tasks.py     System tasks (ping, heartbeat)
+  workers/scheduler.py Beat schedule
+  workers/signals.py   Worker JSON logging and per-task log context
 migrations/            Async Alembic environment and revisions
 tests/unit/            Pure unit tests
 tests/api/             HTTP tests through httpx.ASGITransport (no database)
-tests/integration/     Real PostgreSQL tests (marker: integration)
+tests/integration/     Real PostgreSQL and Redis tests (marker: integration)
 openapi.json           Committed OpenAPI contract
 ```
 
@@ -36,7 +41,8 @@ Makefile passes `../../.env` to `uv run --env-file` when that file exists.
 | `APP_ENV` | `local` | no | `local`, `test`, `staging` or `production`. |
 | `DATABASE_URL` | required | yes | `postgres://` and `postgresql://` are normalized to `postgresql+psycopg://`; other schemes are rejected. |
 | `MIGRATION_DATABASE_URL` | unset | yes | Used by Alembic; falls back to `DATABASE_URL`. |
-| `REDIS_URL` | `redis://localhost:6379/0` | yes | Not used yet (task 01.5). |
+| `REDIS_URL` | `redis://localhost:6379/0` | yes | Celery broker and result backend (worker, beat, smoke CLI). The API does not use it. |
+| `WORKER_HEARTBEAT_SECONDS` | `300` | no | Beat heartbeat interval, 5 to 86400. |
 | `LOG_LEVEL` | `INFO` | no | `CRITICAL`, `ERROR`, `WARNING`, `INFO` or `DEBUG` (case-insensitive). |
 | `ALLOWED_ORIGINS` | empty | no | Comma-separated explicit origins. `*` is rejected. Empty disables CORS. |
 | `WEB_BASE_URL` | `http://localhost:3000` | no | Public web URL (used by later tasks). |
@@ -45,6 +51,8 @@ Makefile passes `../../.env` to `uv run --env-file` when that file exists.
 | `GIT_COMMIT_SHA` | unset | no | Reported by `/api/v1/version` if it matches `^[0-9a-f]{7,40}$`, else `unknown`. |
 | `TEST_DATABASE_URL` | unset | yes | Integration tests only. |
 | `FUTVERSO_REQUIRE_DB` | unset | no | `1` makes integration tests fail instead of skip without `TEST_DATABASE_URL`. |
+| `TEST_REDIS_URL` | unset | yes | Redis integration tests only; use a dedicated database index (e.g. `/15`). |
+| `FUTVERSO_REQUIRE_REDIS` | unset | no | `1` makes the Redis tests fail instead of skip without `TEST_REDIS_URL`. |
 
 Secret values are `SecretStr`: they are redacted in `repr()` and never included in
 validation errors (`hide_input_in_errors=True`).
@@ -95,10 +103,38 @@ media type `application/problem+json`:
   `uuid4().hex` is generated. The value is echoed on every response, including errors.
 - Logs are one JSON object per line on stdout with `timestamp` (UTC ISO 8601), `level`,
   `logger`, `message`, `request_id` and a fixed whitelist of extra fields (`method`, `path`,
-  `status_code`, `duration_ms`, `error_type`). Unknown `extra=` keys are dropped.
+  `status_code`, `duration_ms`, `error_type`, `task_state`). Unknown `extra=` keys are
+  dropped. Lines emitted inside a Celery task also carry `task_id` and `task_name`.
 - Each request emits one `futverso.access` line. Uvicorn's own access log is disabled
   (`--no-access-log`, and the `uvicorn.access` logger is silenced) because it includes
   query strings and client addresses.
+
+## Workers
+
+Celery 5.7 with Redis as broker and result backend
+([ADR-005](../../docs/adr/ADR-005-redis-celery-jobs-single-beat.md)). The API never imports
+`futverso.workers`; the worker and beat are separate processes:
+
+```bash
+uv run celery -A futverso.workers.celery_app worker --loglevel=INFO --concurrency=1
+uv run celery -A futverso.workers.celery_app beat --schedule=/tmp/celerybeat-schedule
+uv run python -m futverso.cli.worker_smoke --timeout 30   # exit 0 ok, 1 failure, 2 usage
+```
+
+(`make dev-worker` runs the first one with the root `.env`.) Delivery is at-least-once
+(`acks_late`, `reject_on_worker_lost`, prefetch 1), JSON only, 300 s hard / 240 s soft time
+limits. `/health/ready` does not check Redis, because the API does not need it.
+
+Adding a task:
+
+- Name it `futverso.<module>.<action>` and use `@shared_task(name=...)`.
+- Make it **idempotent**: it may run more than once for the same message.
+- Take and return JSON values only; validate arguments; never log arguments or results.
+- Keep it under the time limits (or set its own, below the 3600 s visibility timeout).
+- If it needs the database, open a synchronous SQLAlchemy session inside the task (no
+  `asyncio.run`), and add `migrate` to the worker's `depends_on` in `compose.yaml`.
+- Test it eagerly with `task.apply(...)` in `tests/unit/`, and through Redis in
+  `tests/integration/test_worker_redis.py` if delivery matters.
 
 ## Database sessions
 
@@ -112,6 +148,7 @@ messages or logged tracebacks) and disposed on shutdown. The schema is never cre
 
 ```bash
 make migrate                                           # alembic upgrade head
+make migrate-check                                     # alembic check (CI runs it after migrate)
 cd apps/api
 uv run alembic revision --autogenerate -m "add clubs"  # needs a migrated database
 # Review the generated file in migrations/versions/ before committing it.
@@ -136,3 +173,32 @@ The exporter builds the app from fixed placeholder settings (no environment, dat
 lifespan) and writes `json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False)`
 plus a trailing newline. `info.version` is the package version; the git commit is never
 included, so the file is byte-for-byte reproducible.
+
+Without `--output`, the exporter writes to `apps/api/openapi.json` only when it runs from a
+source checkout (a `pyproject.toml` next to the target). In a non-editable install, such as
+the container image, it exits with status 2 and asks for `--output`.
+
+## Container image
+
+`apps/api/Dockerfile` builds a multi-stage image ([ADR-015](../../docs/adr/ADR-015-container-images-and-local-stack.md)):
+
+- Base `python:3.13.18-slim-trixie` and `ghcr.io/astral-sh/uv:0.11.32`, both pinned by tag
+  and digest. Runtime dependencies come from `uv.lock` (`uv sync --locked --no-dev`); the
+  project is installed non-editable into `/app/.venv`. No dev tools, tests or uv in the
+  runtime stage.
+- Runs as the numeric non-root user `10001:10001`; application files are owned by root and
+  read-only for that user.
+- `CMD` starts `uvicorn futverso.main:create_app --factory` on port 8000 without the
+  access log. The same image runs migrations: `alembic upgrade head` (the one-shot
+  `migrate` Compose service).
+- `HEALTHCHECK` calls `/health/live` with the Python standard library (no curl).
+- The `GIT_COMMIT_SHA` build argument is baked into the environment, so
+  `/api/v1/version` reports the commit; `make dev` passes `git rev-parse HEAD`.
+
+```bash
+docker build --build-arg GIT_COMMIT_SHA="$(git rev-parse HEAD)" -t futverso-api:local apps/api
+```
+
+Building behind a TLS-intercepting proxy: pass the proxy's CA bundle as the optional
+BuildKit secret `build_ca` (`--secret id=build_ca,src=/path/to/ca.pem`). It is mounted only
+while `uv sync` runs and never stored in a layer.
