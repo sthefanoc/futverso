@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     API_DOCS_ENABLED: bool | None = None
     READINESS_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
     GIT_COMMIT_SHA: str | None = None
+    # Interval of the Celery beat heartbeat entry (futverso.system.heartbeat), in seconds.
+    WORKER_HEARTBEAT_SECONDS: float = Field(default=300, ge=5, le=86400)
 
     @field_validator("DATABASE_URL", "MIGRATION_DATABASE_URL", mode="before")
     @classmethod
