@@ -24,7 +24,9 @@ concurrency:
 env:
   # Every uv command must use apps/api/uv.lock as is and never re-lock.
   UV_LOCKED: "1"
-  UV_VERSION: "0.11.32"
+  # Keep in sync with the uv image in apps/api/Dockerfile. Dependabot updates that image but
+  # not this variable.
+  UV_VERSION: "0.14.0"
   NEXT_TELEMETRY_DISABLED: "1"
   PYTHONDONTWRITEBYTECODE: "1"
 
