@@ -182,7 +182,7 @@ the container image, it exits with status 2 and asks for `--output`.
 
 `apps/api/Dockerfile` builds a multi-stage image ([ADR-015](../../docs/adr/ADR-015-container-images-and-local-stack.md)):
 
-- Base `python:3.13.18-slim-trixie` and `ghcr.io/astral-sh/uv:0.11.32`, both pinned by tag
+- Base `python:3.13.18-slim-trixie` and `ghcr.io/astral-sh/uv:0.14.0`, both pinned by tag
   and digest. Runtime dependencies come from `uv.lock` (`uv sync --locked --no-dev`); the
   project is installed non-editable into `/app/.venv`. No dev tools, tests or uv in the
   runtime stage.

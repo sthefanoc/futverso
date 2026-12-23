@@ -16,7 +16,7 @@ a sound basis for later deployments.
 - **Base image:** `python:3.13.18-slim-trixie` (Debian), not Alpine: psycopg-binary,
   uvloop and pydantic-core ship manylinux (glibc) wheels, so Alpine would mean compiling or
   musl-specific wheels.
-- **Build:** multi-stage with uv (`ghcr.io/astral-sh/uv:0.11.32`). The builder installs
+- **Build:** multi-stage with uv (`ghcr.io/astral-sh/uv:0.14.0`). The builder installs
   locked runtime dependencies (`uv sync --locked --no-dev`) in a cached layer, then the
   project non-editable. The runtime stage copies only `/app/.venv`, `alembic.ini` and
   `migrations/`: no uv, compilers, tests or dev tools.

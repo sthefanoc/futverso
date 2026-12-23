@@ -60,6 +60,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#11](https://github.com/sthefanoc/futverso/pull/11) | Build(deps): web-minor-patch group (Dependabot) | `staging` | Open |
 | [#12](https://github.com/sthefanoc/futverso/pull/12) | Feat add celery worker and beat profile | `staging` | Merged (2026-12-23, `5731baf`) |
 | [#13](https://github.com/sthefanoc/futverso/pull/13) | Ci add compose smoke and close stage 01 | `staging` | Merged (2026-12-23, `da7e6ff`) |
+| [#14](https://github.com/sthefanoc/futverso/pull/14) | Ci bump uv to 0.14.0 in the api pipeline | `staging` | In Review (merge together with #6) |
 
 ## Validation results (task 01.1)
 
@@ -368,7 +369,7 @@ are listed separately below.
 | Item | Notes | Owner | Target |
 |---|---|---|---|
 | Branch protection and CodeQL | Available now that the repository is public: require `ci-ok` on `staging` and `production`, enable CodeQL. | Owner | Now (decision) |
-| uv version alignment | Dependabot PR #6 bumps uv to 0.14.0 in `apps/api/Dockerfile` only; CI (`UV_VERSION`), ADR-011 and the `uv audit` preview flags stay on 0.11.32. Align everything in one PR or close #6. `uv audit` is a preview command whose flags may change with a bump. | Owner, then Orchestrator | Before Stage 02 work lands |
+| uv version alignment | `UV_VERSION` in `.github/workflows/api-ci.yml` must match the uv image in `apps/api/Dockerfile`. Dependabot updates only the image, so bump the variable manually with each uv PR. PR #14 moves CI and the docs to 0.14.0 together with Dependabot PR #6 (image). `uv audit` is a preview command whose flags may change with a bump. | Orchestrator | Every uv bump (manual step) |
 | Python and Node patch drift | CI resolves Python 3.13.14 and Node 26.13.1; the images use 3.13.18 and 26.15.1. `.python-version` pins `3.13`, `.nvmrc` pins `26`. | Owner | Now (decision) |
 | Least-privilege database roles | The Compose PostgreSQL user is the image superuser (local only). Deployed environments need separate application and migration roles (`MIGRATION_DATABASE_URL`). | Orchestrator | First deployed environment |
 | Redis AUTH and TLS | Compose Redis has no password and binds to loopback; deployed environments need AUTH and `rediss://`. Celery remote-control broadcasts (`inspect`/`control`) reach any broker client. | Orchestrator | First deployed environment |
@@ -413,9 +414,9 @@ are listed separately below.
 
 1. **Branch protection and CodeQL:** require the `ci-ok` check on `staging` and
    `production` (recommended now that `compose-smoke` is part of it), and enable CodeQL.
-2. **uv alignment (Dependabot PR #6):** move uv to 0.14.0 everywhere in one PR (image, CI
-   `UV_VERSION`, ADR-011, audit flags), or close #6 and ignore uv minors until a planned
-   bump. Recommended: one alignment PR before Stage 02 work lands.
+2. **uv alignment (Dependabot PR #6):** addressed by PR #14 (CI `UV_VERSION`, ADR-011,
+   ADR-014, ADR-015, docs) together with #6 (image). Merge both together, after the 7-day
+   release cooldown of uv 0.14.0 (2026-12-24 22:56 UTC).
 3. **Patch pins:** pin Python (`3.13.18`) and Node (`26.15.1`) exactly in
    `.python-version` and `.nvmrc` so CI and the images match, or accept the drift.
    Recommended: pin both.
