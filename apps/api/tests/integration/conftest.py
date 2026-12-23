@@ -1,8 +1,12 @@
-"""Fixtures for tests that need a real PostgreSQL server.
+"""Fixtures for tests that need a real PostgreSQL server or a real Redis server.
 
-Set ``TEST_DATABASE_URL`` (for example
+PostgreSQL: set ``TEST_DATABASE_URL`` (for example
 ``postgresql+psycopg://futverso:change-me@localhost:5432/futverso_test``). Without it
 these tests are skipped, unless ``FUTVERSO_REQUIRE_DB=1`` is set, in which case they fail.
+
+Redis: set ``TEST_REDIS_URL`` (for example ``redis://127.0.0.1:6379/15``; use a dedicated
+database index, the tests only delete the keys they create). Without it the Redis tests
+are skipped, unless ``FUTVERSO_REQUIRE_REDIS=1`` is set, in which case they fail.
 """
 
 import os
@@ -41,6 +45,16 @@ def database_url() -> str:
             pytest.fail("TEST_DATABASE_URL not set but FUTVERSO_REQUIRE_DB=1")
         pytest.skip("TEST_DATABASE_URL not set")
     return normalize_database_url(raw)
+
+
+@pytest.fixture(scope="session")
+def redis_url() -> str:
+    raw = os.environ.get("TEST_REDIS_URL")
+    if not raw:
+        if os.environ.get("FUTVERSO_REQUIRE_REDIS") == "1":
+            pytest.fail("TEST_REDIS_URL not set but FUTVERSO_REQUIRE_REDIS=1")
+        pytest.skip("TEST_REDIS_URL not set")
+    return raw
 
 
 @pytest.fixture(scope="session")

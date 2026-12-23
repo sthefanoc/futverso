@@ -69,7 +69,7 @@ addopts = [
     "--allow-hosts=127.0.0.1,::1,localhost",
 ]
 markers = [
-    "integration: requires a real PostgreSQL database (TEST_DATABASE_URL)",
+    "integration: requires a real PostgreSQL database or Redis (TEST_DATABASE_URL / TEST_REDIS_URL)",
 ]
 filterwarnings = ["error"]
 
