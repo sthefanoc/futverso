@@ -1,0 +1,386 @@
+"""Provenance write service: sources and their licence review, observations, mappings.
+
+Not exposed over HTTP; ingestion (Stage 03) and the admin CLI (02.5) call it. Every
+function commits (or rolls back) its own transaction.
+"""
+
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, fields
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from futverso.core.errors import AppError
+from futverso.modules.catalog import public as catalog
+from futverso.modules.matches import public as matches
+from futverso.modules.provenance import repository
+from futverso.modules.provenance.errors import (
+    CONSTRAINT_ERRORS,
+    InvalidMappingTransitionError,
+    ProvenanceValidationError,
+    SourceUsageNotPermittedError,
+    UnknownReferenceError,
+)
+from futverso.modules.provenance.models import (
+    ExternalMapping,
+    LicenceStatus,
+    MappingEntity,
+    MappingStatus,
+    Source,
+    SourceKind,
+    SourceRecord,
+)
+from futverso.modules.provenance.rules import is_checksum, is_fictional_url, payload_checksum
+
+_INVALID = "The provenance data does not satisfy the provenance rules."
+_UNKNOWN_SOURCE = "The source does not exist."
+_MAX_CLOCK_SKEW = timedelta(minutes=5)
+# Allowed mapping transitions; the database trigger enforces the same graph.
+_TRANSITIONS = {
+    (MappingStatus.PROPOSED, MappingStatus.CONFIRMED),
+    (MappingStatus.PROPOSED, MappingStatus.REJECTED),
+    (MappingStatus.CONFIRMED, MappingStatus.RETIRED),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SourceUses:
+    """What the licence allows. Every use is off unless a review approves it."""
+
+    storage: bool = False
+    display: bool = False
+    redistribution: bool = False
+    derived: bool = False
+    ml: bool = False
+    fantasy: bool = False
+
+    def columns(self) -> dict[str, bool]:
+        return {f"allows_{item.name}": getattr(self, item.name) for item in fields(self)}
+
+
+def _domain_error(exc: IntegrityError) -> AppError | None:
+    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+    if constraint in CONSTRAINT_ERRORS:
+        known = CONSTRAINT_ERRORS[constraint]
+        return type(known)(known.detail)
+    if isinstance(constraint, str) and constraint.startswith("ck_"):
+        return ProvenanceValidationError(_INVALID)
+    return None
+
+
+async def _transaction[T](session: AsyncSession, work: Callable[[], Awaitable[T]]) -> T:
+    """Runs ``work`` and commits; maps database errors to fixed-text domain errors."""
+    try:
+        result = await work()
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        error = _domain_error(exc)
+        if error is None:
+            raise
+        raise error from None
+    except DataError:
+        await session.rollback()
+        raise ProvenanceValidationError(_INVALID) from None
+    except BaseException:
+        await session.rollback()
+        raise
+    return result
+
+
+def _now(now: datetime | None) -> datetime:
+    value = now or datetime.now(UTC)
+    if value.utcoffset() is None:
+        raise ProvenanceValidationError("Datetimes must include a time zone.")
+    return value
+
+
+async def _source(session: AsyncSession, source_id: uuid.UUID, *, share: bool) -> Source:
+    source = await repository.lock_source(session, source_id, share=share)
+    if source is None:
+        raise UnknownReferenceError(_UNKNOWN_SOURCE)
+    return source
+
+
+async def register_source(
+    session: AsyncSession,
+    *,
+    slug: str,
+    name: str,
+    kind: SourceKind,
+    homepage_url: str | None = None,
+    terms_url: str | None = None,
+    attribution: str | None = None,
+    raw_retention_days: int | None = None,
+    is_synthetic: bool = False,
+    synthetic_uses: SourceUses | None = None,
+) -> Source:
+    """A new source, ``pending`` with every use off.
+
+    A synthetic source (fictional data, ``.example`` URLs only) may be approved at once
+    with ``synthetic_uses``: there is no third-party licence to review.
+    """
+    if synthetic_uses is not None and not is_synthetic:
+        raise ProvenanceValidationError("Only a synthetic source is approved on registration.")
+    if is_synthetic and not (is_fictional_url(homepage_url) and is_fictional_url(terms_url)):
+        raise ProvenanceValidationError("A synthetic source may only use .example URLs.")
+    source = Source(
+        slug=slug,
+        name=name,
+        kind=kind,
+        homepage_url=homepage_url,
+        terms_url=terms_url,
+        attribution=attribution,
+        raw_retention_days=raw_retention_days,
+        is_synthetic=is_synthetic,
+        licence_status=LicenceStatus.PENDING if synthetic_uses is None else LicenceStatus.APPROVED,
+        **(synthetic_uses or SourceUses()).columns(),
+    )
+
+    async def work() -> Source:
+        session.add(source)
+        await session.flush()
+        return source
+
+    return await _transaction(session, work)
+
+
+async def review_source_terms(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    status: LicenceStatus,
+    reviewed_by: str,
+    reviewed_on: date,
+    uses: SourceUses | None = None,
+    terms_url: str | None = None,
+    attribution: str | None = None,
+    raw_retention_days: int | None = None,
+    note: str | None = None,
+) -> Source:
+    """Records a licence review. The source is locked ``FOR UPDATE``: the review waits for
+    observations and publications in flight and blocks new ones until it commits.
+
+    Rejecting a source turns every use off. Its published revisions stay (ADR-018).
+    """
+    granted = uses or SourceUses()
+    if status != LicenceStatus.APPROVED and any(granted.columns().values()):
+        raise ProvenanceValidationError("Only an approved source may allow uses.")
+
+    async def work() -> Source:
+        source = await _source(session, source_id, share=False)
+        url = terms_url or source.terms_url
+        if source.is_synthetic and not is_fictional_url(url):
+            raise ProvenanceValidationError("A synthetic source may only use .example URLs.")
+        source.licence_status = status
+        for column, allowed in granted.columns().items():
+            setattr(source, column, allowed)
+        source.terms_url = url
+        source.terms_reviewed_on = reviewed_on
+        source.terms_reviewed_by = reviewed_by
+        source.attribution = attribution if attribution is not None else source.attribution
+        if raw_retention_days is not None:
+            source.raw_retention_days = raw_retention_days
+        source.licence_note = note
+        await session.flush()
+        return source
+
+    return await _transaction(session, work)
+
+
+async def record_observation(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    record_type: str,
+    external_id: str,
+    acquired_at: datetime,
+    payload: dict[str, Any] | None = None,
+    checksum: str | None = None,
+    reference_uri: str | None = None,
+    now: datetime | None = None,
+) -> SourceRecord:
+    """Records one observation; idempotent on (source, type, external id, checksum).
+
+    The checksum is the SHA-256 of the payload's canonical JSON. A payload is stored only
+    when the source is approved for storage; otherwise only a checksum is accepted. A
+    rejected source accepts nothing.
+    """
+    if payload is not None:
+        computed = payload_checksum(payload)
+        if checksum is not None and checksum != computed:
+            raise ProvenanceValidationError("The checksum does not match the payload.")
+        checksum = computed
+    if checksum is None or not is_checksum(checksum):
+        raise ProvenanceValidationError("A record needs a payload or a SHA-256 checksum.")
+    if acquired_at.utcoffset() is None or acquired_at > _now(now) + _MAX_CLOCK_SKEW:
+        raise ProvenanceValidationError("The acquisition time is invalid.")
+    key = (source_id, record_type, external_id, checksum)
+
+    async def work() -> SourceRecord:
+        source = await _source(session, source_id, share=True)
+        if source.licence_status == LicenceStatus.REJECTED:
+            raise SourceUsageNotPermittedError("The source's licence was rejected.")
+        if payload is not None and not (
+            source.licence_status == LicenceStatus.APPROVED and source.allows_storage
+        ):
+            raise SourceUsageNotPermittedError("The source's licence does not allow storage.")
+        await repository.insert_record(
+            session,
+            {
+                "source_id": source_id,
+                "record_type": record_type,
+                "external_id": external_id,
+                "checksum": checksum,
+                "acquired_at": acquired_at,
+                "reference_uri": reference_uri,
+                "payload": payload,
+            },
+        )
+        record = await repository.find_record(session, *key)
+        if record is None:  # pragma: no cover - inserted now, or by an identical observation
+            raise RuntimeError("the observation vanished inside its transaction")
+        return record
+
+    return await _transaction(session, work)
+
+
+async def purge_payloads(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    acquired_before: datetime,
+    now: datetime | None = None,
+) -> int:
+    """Drops the raw payloads acquired before ``acquired_before``; checksums stay.
+
+    Allowed whatever the licence status (purging is how a rejection is honoured).
+    """
+    purged_at = _now(now)
+    if acquired_before.utcoffset() is None:
+        raise ProvenanceValidationError("Datetimes must include a time zone.")
+
+    async def work() -> int:
+        await _source(session, source_id, share=True)
+        return await repository.purge_payloads(session, source_id, acquired_before, purged_at)
+
+    return await _transaction(session, work)
+
+
+async def _canonical_exists(
+    session: AsyncSession, entity_type: MappingEntity, canonical_id: uuid.UUID
+) -> bool:
+    if entity_type == MappingEntity.MATCH:
+        return canonical_id in await matches.existing_match_ids(session, [canonical_id])
+    return canonical_id in await catalog.existing_ids(session, entity_type, [canonical_id])
+
+
+async def propose_mapping(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    entity_type: MappingEntity,
+    external_id: str,
+    canonical_id: uuid.UUID,
+    proposed_by: str,
+    source_record_id: uuid.UUID | None = None,
+    note: str | None = None,
+) -> ExternalMapping:
+    """Proposes ``(source, entity type, external id) -> canonical id`` for review.
+
+    Raises MappingConflictError when the key already has a proposed or confirmed mapping.
+    """
+
+    async def work() -> ExternalMapping:
+        source = await _source(session, source_id, share=True)
+        if source.licence_status == LicenceStatus.REJECTED:
+            raise SourceUsageNotPermittedError("The source's licence was rejected.")
+        if not await _canonical_exists(session, entity_type, canonical_id):
+            raise UnknownReferenceError("The canonical entity does not exist.")
+        mapping = ExternalMapping(
+            source_id=source_id,
+            entity_type=entity_type,
+            external_id=external_id,
+            canonical_id=canonical_id,
+            proposed_by=proposed_by,
+            source_record_id=source_record_id,
+            note=note,
+        )
+        session.add(mapping)
+        await session.flush()
+        return mapping
+
+    return await _transaction(session, work)
+
+
+async def _review_mapping(
+    session: AsyncSession,
+    mapping_id: uuid.UUID,
+    status: MappingStatus,
+    reviewed_by: str,
+    note: str | None,
+    now: datetime | None,
+) -> ExternalMapping:
+    reviewed_at = _now(now)
+
+    async def work() -> ExternalMapping:
+        mapping = await repository.lock_mapping(session, mapping_id)
+        if mapping is None:
+            raise UnknownReferenceError("The mapping does not exist.")
+        if (MappingStatus(mapping.status), status) not in _TRANSITIONS:
+            raise InvalidMappingTransitionError("This mapping status change is not allowed.")
+        mapping.status = status
+        mapping.reviewed_by = reviewed_by
+        mapping.reviewed_at = reviewed_at
+        mapping.note = note if note is not None else mapping.note
+        await session.flush()
+        return mapping
+
+    return await _transaction(session, work)
+
+
+async def confirm_mapping(
+    session: AsyncSession,
+    *,
+    mapping_id: uuid.UUID,
+    reviewed_by: str,
+    note: str | None = None,
+    now: datetime | None = None,
+) -> ExternalMapping:
+    return await _review_mapping(
+        session, mapping_id, MappingStatus.CONFIRMED, reviewed_by, note, now
+    )
+
+
+async def reject_mapping(
+    session: AsyncSession,
+    *,
+    mapping_id: uuid.UUID,
+    reviewed_by: str,
+    note: str | None = None,
+    now: datetime | None = None,
+) -> ExternalMapping:
+    return await _review_mapping(
+        session, mapping_id, MappingStatus.REJECTED, reviewed_by, note, now
+    )
+
+
+async def retire_mapping(
+    session: AsyncSession,
+    *,
+    mapping_id: uuid.UUID,
+    reviewed_by: str,
+    note: str | None = None,
+    now: datetime | None = None,
+) -> ExternalMapping:
+    return await _review_mapping(session, mapping_id, MappingStatus.RETIRED, reviewed_by, note, now)
+
+
+async def resolve_mapping(
+    session: AsyncSession, *, source_id: uuid.UUID, entity_type: MappingEntity, external_id: str
+) -> uuid.UUID | None:
+    """The canonical id of a confirmed mapping; proposed ones never resolve."""
+    return await repository.confirmed_canonical_id(session, source_id, entity_type, external_id)

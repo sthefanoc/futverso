@@ -27,6 +27,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+# Registers the ``source`` table that ``club_alias.source_id`` references (ADR-018).
+import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.db import Base, TimestampMixin
 
 SLUG_CHECK = r"slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'"
@@ -190,7 +192,7 @@ class ClubAlias(TimestampMixin, Base):
     """A name a club is known by, optionally bounded by inclusive validity dates.
 
     The same alias may belong to several clubs, so ``normalized_name`` has an index but no
-    global unique constraint. ``source_id`` arrives with the provenance task (02.4).
+    global unique constraint. ``source_id`` names the source the alias was observed in.
     """
 
     __tablename__ = "club_alias"
@@ -214,6 +216,9 @@ class ClubAlias(TimestampMixin, Base):
     normalized_name: Mapped[str] = mapped_column(String(200), index=True)
     valid_from: Mapped[date | None] = mapped_column(Date)
     valid_to: Mapped[date | None] = mapped_column(Date)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("source.id", ondelete="RESTRICT"), index=True
+    )
 
 
 # Competition structure (task 02.2a, ADR-017). The redundant ``season_id`` and

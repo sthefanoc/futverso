@@ -32,7 +32,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 # Registers the catalog tables (stage, round, stage_membership, venue) that the foreign
 # keys below reference by name. Nothing else from the catalog's internals is used here.
-import futverso.modules.catalog.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
+import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
+
+# Registers ``source_record``, referenced by ``match_revision.source_record_id`` (ADR-018).
+import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.db import Base, TimestampMixin
 
 
@@ -201,6 +204,12 @@ class MatchRevision(Base):
         UniqueConstraint("match_id", "version"),
         # One revision per match per release; also serves (match_id, dataset_version DESC).
         UniqueConstraint("match_id", "dataset_version"),
+        # Most revisions predate provenance or are manual: index only the linked ones.
+        Index(
+            "ix_match_revision_source_record_id",
+            "source_record_id",
+            postgresql_where=text("source_record_id IS NOT NULL"),
+        ),
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint(_in_list("status", MatchStatus), name="status_valid"),
         CheckConstraint(_in_list("time_precision", TimePrecision), name="time_precision_valid"),
@@ -282,4 +291,8 @@ class MatchRevision(Base):
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     checksum: Mapped[str] = mapped_column(CHAR(64))
     note: Mapped[str | None] = mapped_column(String(500))
+    # The observation this revision was published from; not part of ``checksum``.
+    source_record_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("source_record.id", ondelete="RESTRICT")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
