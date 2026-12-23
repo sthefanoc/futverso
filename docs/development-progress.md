@@ -321,6 +321,10 @@ Compose v5.7.1 accepts. Fixed in `bd20e9a` (beat checks its schedule file).
 `web-container` 51 s, `web` 36 s, `web-e2e` 51 s, `compose-smoke` 87 s (Docker 28.0.4,
 Compose v2.38.2; pull 8 s, cold build 29 s, up `--wait` 15 s, worker ping 232 ms,
 heartbeat seen, Redis outage passed, persistence across `down`/`up` 16 s), `ci-ok` 4 s.
+After the review fixes, [run 51332968603](https://github.com/sthefanoc/futverso/actions/runs/51332968603)
+on `2b5a6d7`: all ten jobs succeeded (`compose-smoke` 96 s: configuration resolved to web
+:3000 and api :8000, cold build 31 s, up `--wait` 17 s, worker ping 254 ms, persistence
+cycle 18 s).
 
 ## Stage 01 acceptance checklist
 
