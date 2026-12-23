@@ -19,7 +19,8 @@ from futverso.core.db import create_sessionmaker
 from tests.integration.conftest import ALEMBIC_INI, libpq_conninfo
 
 TRUNCATE_CATALOG = (
-    "TRUNCATE season, ruleset, club_alias, club, competition RESTART IDENTITY CASCADE"
+    "TRUNCATE round, stage_membership, stage, participation, venue, season, ruleset, "
+    "club_alias, club, competition RESTART IDENTITY CASCADE"
 )
 
 
