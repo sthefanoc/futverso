@@ -46,6 +46,8 @@ CATALOG_ERRORS = {
     "/api/v1/seasons/{season_id}": {"404", "422", "500"},
     "/api/v1/clubs": {"400", "422", "500"},
     "/api/v1/clubs/{club_id}": {"404", "422", "500"},
+    "/api/v1/seasons/{season_id}/stages": {"400", "404", "422", "500"},
+    "/api/v1/stages/{stage_id}/rounds": {"400", "404", "422", "500"},
 }
 
 
@@ -66,9 +68,18 @@ def test_catalog_routes_declare_problem_responses() -> None:
 
 def test_catalog_schemas_hide_internal_fields() -> None:
     schemas = openapi.build_schema()["components"]["schemas"]
-    for name in ("Competition", "Season", "SeasonDetail", "Club", "ClubDetail", "ClubAlias"):
+    internal = {
+        "normalized_name", "created_at", "updated_at", "competition_id", "participation_id",
+        "group_code", "memberships",
+    }  # fmt: skip
+    # ``Season`` exposes ``competition_id`` on purpose (02.1b); stages and rounds do not.
+    allowed = {"Season": {"competition_id"}}
+    for name in (
+        "Competition", "Season", "SeasonDetail", "Club", "ClubDetail", "ClubAlias", "Stage",
+        "Round",
+    ):  # fmt: skip
         properties = set(schemas[name]["properties"])
-        assert not properties & {"normalized_name", "created_at", "updated_at"}, name
+        assert not properties & (internal - allowed.get(name, set())), name
 
 
 def test_committed_file_is_up_to_date(capsys: pytest.CaptureFixture[str]) -> None:
