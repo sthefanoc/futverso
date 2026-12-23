@@ -46,14 +46,36 @@ def _tables(url: str) -> set[str]:
         engine.dispose()
 
 
-def test_single_baseline_head() -> None:
+BASELINE = "068eed79570d"
+CATALOG_TABLES = {"competition", "ruleset", "season", "club", "club_alias"}
+
+
+def _routines(url: str) -> tuple[set[str], set[str]]:
+    """Names of user triggers and of the catalog's plpgsql functions."""
+    engine = create_engine(_sync_url(url))
+    try:
+        with engine.connect() as connection:
+            triggers = set(
+                connection.scalars(text("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal"))
+            )
+            functions = set(
+                connection.scalars(
+                    text("SELECT proname FROM pg_proc WHERE proname LIKE 'catalog\\_%'")
+                )
+            )
+            return triggers, functions
+    finally:
+        engine.dispose()
+
+
+def test_single_head_descends_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
     heads = script.get_heads()
     assert len(heads) == 1
-    baseline = script.get_revision(heads[0])
-    assert baseline is not None
-    assert baseline.doc == "baseline"
-    assert baseline.down_revision is None
+    chain = list(script.walk_revisions(base="base", head=heads[0]))
+    assert chain[-1].revision == BASELINE
+    assert chain[-1].doc == "baseline"
+    assert chain[-1].down_revision is None
 
 
 def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
@@ -64,9 +86,18 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
 
     command.upgrade(config, "head")
     assert _version_rows(fresh_database_url) == [head]
-    assert _tables(fresh_database_url) == {"alembic_version"}
+    assert _tables(fresh_database_url) == {"alembic_version", *CATALOG_TABLES}
+    assert _routines(fresh_database_url) == (
+        {"trg_ruleset_immutable"},
+        {"catalog_ruleset_immutable"},
+    )
 
     command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, BASELINE)
+    assert _version_rows(fresh_database_url) == [BASELINE]
+    assert _tables(fresh_database_url) == {"alembic_version"}
+    assert _routines(fresh_database_url) == (set(), set())
 
     command.downgrade(config, "base")
     assert _version_rows(fresh_database_url) == []
@@ -103,3 +134,5 @@ def test_offline_sql_generation(capsys: pytest.CaptureFixture[str]) -> None:
     command.upgrade(config, "head", sql=True)
     output = capsys.readouterr().out
     assert "CREATE TABLE alembic_version" in output
+    assert "CREATE TABLE club (" in output
+    assert "CREATE TRIGGER trg_ruleset_immutable" in output

@@ -1,6 +1,446 @@
 {
   "components": {
     "schemas": {
+      "AdvancementRule": {
+        "additionalProperties": false,
+        "properties": {
+          "from_position": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "From Position",
+            "type": "integer"
+          },
+          "target_stage_slug": {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Target Stage Slug",
+            "type": "string"
+          },
+          "to_position": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "To Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_position",
+          "to_position",
+          "target_stage_slug"
+        ],
+        "title": "AdvancementRule",
+        "type": "object"
+      },
+      "Club": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "canonical_name": {
+            "title": "Canonical Name",
+            "type": "string"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "founded_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founded Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "canonical_name",
+          "country_code",
+          "state_code",
+          "founded_date",
+          "active"
+        ],
+        "title": "Club",
+        "type": "object"
+      },
+      "ClubAlias": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "name",
+          "valid_from",
+          "valid_to"
+        ],
+        "title": "ClubAlias",
+        "type": "object"
+      },
+      "ClubDetail": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "aliases": {
+            "description": "Ordered by valid_from (open start first), name, id.",
+            "items": {
+              "$ref": "#/components/schemas/ClubAlias"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "canonical_name": {
+            "title": "Canonical Name",
+            "type": "string"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "founded_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founded Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "canonical_name",
+          "country_code",
+          "state_code",
+          "founded_date",
+          "active",
+          "aliases"
+        ],
+        "title": "ClubDetail",
+        "type": "object"
+      },
+      "ClubList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Club"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "meta"
+        ],
+        "title": "ClubList",
+        "type": "object"
+      },
+      "Competition": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CompetitionCategory"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "country_code",
+          "level",
+          "category"
+        ],
+        "title": "Competition",
+        "type": "object"
+      },
+      "CompetitionCategory": {
+        "enum": [
+          "league",
+          "cup",
+          "super_cup",
+          "state_championship",
+          "other"
+        ],
+        "title": "CompetitionCategory",
+        "type": "string"
+      },
+      "CompetitionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Competition"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "meta"
+        ],
+        "title": "CompetitionList",
+        "type": "object"
+      },
+      "CompetitionRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name"
+        ],
+        "title": "CompetitionRef",
+        "type": "object"
+      },
+      "DirectEncounter": {
+        "additionalProperties": false,
+        "properties": {
+          "criteria": {
+            "items": {
+              "enum": [
+                "points",
+                "goal_difference",
+                "goals_for",
+                "away_goals_for"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Criteria",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "two_clubs_only",
+              "all_tied_clubs"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "criteria"
+        ],
+        "title": "DirectEncounter",
+        "type": "object"
+      },
+      "GroupHandling": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "enum": [
+              "per_group",
+              "combined"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "GroupHandling",
+        "type": "object"
+      },
+      "Knockout": {
+        "additionalProperties": false,
+        "properties": {
+          "away_goals": {
+            "title": "Away Goals",
+            "type": "boolean"
+          },
+          "extra_time": {
+            "title": "Extra Time",
+            "type": "boolean"
+          },
+          "legs": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Legs",
+            "type": "integer"
+          },
+          "penalty_shootout": {
+            "title": "Penalty Shootout",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "legs",
+          "away_goals",
+          "extra_time",
+          "penalty_shootout"
+        ],
+        "title": "Knockout",
+        "type": "object"
+      },
+      "ListMeta": {
+        "properties": {
+          "limit": {
+            "description": "Page size used for this response.",
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "title": "ListMeta",
+        "type": "object"
+      },
       "LiveResponse": {
         "properties": {
           "status": {
@@ -27,6 +467,51 @@
           "status"
         ],
         "title": "NotReadyResponse",
+        "type": "object"
+      },
+      "OutcomeSlot": {
+        "additionalProperties": false,
+        "properties": {
+          "from_position": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "From Position",
+            "type": "integer"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Label",
+            "type": "string"
+          },
+          "to_position": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "To Position",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "champion",
+              "promotion",
+              "promotion_playoff",
+              "continental_qualification",
+              "relegation",
+              "relegation_playoff",
+              "other"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_position",
+          "to_position",
+          "type",
+          "label"
+        ],
+        "title": "OutcomeSlot",
         "type": "object"
       },
       "ProblemDetails": {
@@ -118,6 +603,389 @@
         "title": "ReadyResponse",
         "type": "object"
       },
+      "RulesetConfigV1": {
+        "additionalProperties": false,
+        "description": "Competition rules for one edition (or stage), validated before storage.",
+        "properties": {
+          "advancement_rules": {
+            "items": {
+              "$ref": "#/components/schemas/AdvancementRule"
+            },
+            "maxItems": 50,
+            "title": "Advancement Rules",
+            "type": "array"
+          },
+          "data_requirements": {
+            "additionalProperties": {
+              "items": {
+                "enum": [
+                  "results",
+                  "goals",
+                  "cards"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "wins",
+                "goal_difference",
+                "goals_for",
+                "goals_against",
+                "away_goals_for",
+                "head_to_head",
+                "red_cards",
+                "yellow_cards",
+                "draw_lots"
+              ]
+            },
+            "title": "Data Requirements",
+            "type": "object"
+          },
+          "direct_encounter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectEncounter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_handling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupHandling"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knockout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Knockout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome_slots": {
+            "items": {
+              "$ref": "#/components/schemas/OutcomeSlot"
+            },
+            "maxItems": 50,
+            "title": "Outcome Slots",
+            "type": "array"
+          },
+          "scheduled_games_expected": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Games Expected"
+          },
+          "schema_version": {
+            "const": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "scoring": {
+            "$ref": "#/components/schemas/Scoring"
+          },
+          "tie_breakers": {
+            "items": {
+              "enum": [
+                "wins",
+                "goal_difference",
+                "goals_for",
+                "goals_against",
+                "away_goals_for",
+                "head_to_head",
+                "red_cards",
+                "yellow_cards",
+                "draw_lots"
+              ],
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Tie Breakers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "scoring",
+          "tie_breakers",
+          "direct_encounter",
+          "group_handling",
+          "scheduled_games_expected",
+          "outcome_slots",
+          "advancement_rules",
+          "knockout",
+          "data_requirements"
+        ],
+        "title": "RulesetConfigV1",
+        "type": "object"
+      },
+      "RulesetDetail": {
+        "properties": {
+          "checksum": {
+            "description": "SHA-256 of the canonical config (ADR-007).",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/RulesetConfigV1"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "regulation_uri": {
+            "title": "Regulation Uri",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "regulation_uri",
+          "effective_from",
+          "checksum",
+          "config"
+        ],
+        "title": "RulesetDetail",
+        "type": "object"
+      },
+      "RulesetRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "RulesetRef",
+        "type": "object"
+      },
+      "Scoring": {
+        "additionalProperties": false,
+        "properties": {
+          "draw": {
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Draw",
+            "type": "integer"
+          },
+          "loss": {
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Loss",
+            "type": "integer"
+          },
+          "win": {
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Win",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "win",
+          "draw",
+          "loss"
+        ],
+        "title": "Scoring",
+        "type": "object"
+      },
+      "Season": {
+        "properties": {
+          "competition_id": {
+            "format": "uuid",
+            "title": "Competition Id",
+            "type": "string"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ruleset": {
+            "$ref": "#/components/schemas/RulesetRef"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeasonStatus"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "label",
+          "start_date",
+          "end_date",
+          "status",
+          "ruleset"
+        ],
+        "title": "Season",
+        "type": "object"
+      },
+      "SeasonDetail": {
+        "properties": {
+          "competition": {
+            "$ref": "#/components/schemas/CompetitionRef"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ruleset": {
+            "$ref": "#/components/schemas/RulesetDetail"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeasonStatus"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "start_date",
+          "end_date",
+          "status",
+          "competition",
+          "ruleset"
+        ],
+        "title": "SeasonDetail",
+        "type": "object"
+      },
+      "SeasonList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Season"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "meta"
+        ],
+        "title": "SeasonList",
+        "type": "object"
+      },
+      "SeasonStatus": {
+        "enum": [
+          "scheduled",
+          "in_progress",
+          "completed",
+          "cancelled"
+        ],
+        "title": "SeasonStatus",
+        "type": "string"
+      },
       "ValidationErrorItem": {
         "description": "One validation failure. Never includes the submitted value.",
         "properties": {
@@ -184,6 +1052,576 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/clubs": {
+      "get": {
+        "description": "Clubs ordered by slug, paginated by cursor. Homonymous clubs are separate items.",
+        "operationId": "list_clubs_api_v1_clubs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "country_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "ISO 3166-1 alpha-2.",
+                  "pattern": "^[A-Z]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z0-9]{1,3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          },
+          {
+            "description": "Page size (1 to 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size (1 to 100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous page's `next_cursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from a previous page's `next_cursor`.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClubList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "List clubs",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/clubs/{club_id}": {
+      "get": {
+        "operationId": "get_club_api_v1_clubs__club_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "club_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Club Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClubDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "Get a club with its aliases",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/competitions": {
+      "get": {
+        "description": "Competitions ordered by slug, paginated by cursor.",
+        "operationId": "list_competitions_api_v1_competitions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "country_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "ISO 3166-1 alpha-2.",
+                  "pattern": "^[A-Z]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CompetitionCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "description": "Page size (1 to 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size (1 to 100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous page's `next_cursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from a previous page's `next_cursor`.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "List competitions",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/competitions/{slug}": {
+      "get": {
+        "operationId": "get_competition_api_v1_competitions__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Competition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "Get a competition",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/competitions/{slug}/seasons": {
+      "get": {
+        "description": "Seasons ordered by label, newest first. An unknown competition is a 404.",
+        "operationId": "list_competition_seasons_api_v1_competitions__slug__seasons_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SeasonStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Page size (1 to 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size (1 to 100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous page's `next_cursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from a previous page's `next_cursor`.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "List the seasons of a competition",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/seasons/{season_id}": {
+      "get": {
+        "operationId": "get_season_api_v1_seasons__season_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "season_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Season Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "Get a season with its ruleset",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/version": {
       "get": {
         "description": "Return the service name, package version and deployed git commit.",

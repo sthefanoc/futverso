@@ -1,6 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { createApiClient, isProblemDetails, type paths, type ProblemDetails } from './index';
+import {
+  type components,
+  createApiClient,
+  isProblemDetails,
+  type paths,
+  type ProblemDetails,
+} from './index';
 
 const problem: ProblemDetails = {
   type: 'about:blank',
@@ -81,10 +87,66 @@ describe('createApiClient', () => {
   });
 });
 
+describe('catalog operations', () => {
+  it('sends typed query parameters and returns a typed page', async () => {
+    let requested = '';
+    const page = {
+      items: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          slug: 'liga-ficticia',
+          name: 'Liga Fictícia',
+          country_code: 'ZZ',
+          level: 1,
+          category: 'league',
+        },
+      ],
+      next_cursor: null,
+      meta: { limit: 10 },
+    };
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      fetch: (input: Request) => {
+        requested = input.url;
+        return Promise.resolve(jsonResponse(page, 200));
+      },
+    });
+    const { data } = await client.GET('/api/v1/competitions', {
+      params: { query: { country_code: 'ZZ', limit: 10 } },
+    });
+    expect(requested).toBe('http://api.test/api/v1/competitions?country_code=ZZ&limit=10');
+    expect(data?.items[0]?.slug).toBe('liga-ficticia');
+    expectTypeOf(data?.next_cursor).toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<NonNullable<typeof data>['items'][number]['category']>().toEqualTypeOf<
+      'league' | 'cup' | 'super_cup' | 'state_championship' | 'other'
+    >();
+  });
+
+  it('types the 400 cursor error as Problem Details', async () => {
+    const client = createApiClient({
+      baseUrl: 'http://api.test',
+      fetch: () =>
+        Promise.resolve(
+          jsonResponse(
+            { ...problem, status: 400, title: 'Bad Request', code: 'INVALID_CURSOR' },
+            400,
+            'application/problem+json',
+          ),
+        ),
+    });
+    const { error } = await client.GET('/api/v1/clubs', { params: { query: { cursor: 'x' } } });
+    expect(isProblemDetails(error)).toBe(true);
+  });
+});
+
 describe('generated types', () => {
   it('describe the health and version operations', () => {
     expectTypeOf<paths['/health/ready']['get']>().not.toBeNever();
     expectTypeOf<paths['/api/v1/version']['get']>().not.toBeNever();
+    expectTypeOf<paths['/api/v1/seasons/{season_id}']['get']>().not.toBeNever();
+    expectTypeOf<
+      components['schemas']['SeasonDetail']['ruleset']['config']['schema_version']
+    >().toEqualTypeOf<1>();
     expectTypeOf<ProblemDetails['request_id']>().toEqualTypeOf<string>();
   });
 });

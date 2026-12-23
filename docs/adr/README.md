@@ -23,9 +23,12 @@ change the decision recorded in §2.
 | [ADR-003](ADR-003-sqlalchemy-async-psycopg-alembic-pydantic.md) | SQLAlchemy 2 async, psycopg 3, Alembic and Pydantic 2 | Accepted |
 | [ADR-004](ADR-004-nextjs-react-typescript-frontend.md) | Next.js App Router, React and TypeScript for the web app | Accepted |
 | [ADR-005](ADR-005-redis-celery-jobs-single-beat.md) | Redis as broker, Celery for background jobs, a single beat | Accepted |
-| ADR-006 to ADR-010 | Own IDs and source adapters; rules per edition; immutable published results; read-only AI tools; anonymous-first MVP | In 00 §2; formalized when their stages start |
+| [ADR-006](ADR-006-own-ids-and-source-adapters.md) | Own identifiers, curated slugs and source adapters | Accepted |
+| [ADR-007](ADR-007-versioned-immutable-rulesets.md) | Versioned, immutable rulesets validated against a schema | Accepted |
+| ADR-008 to ADR-010 | Immutable published results; read-only AI tools; anonymous-first MVP | In 00 §2; formalized when their stages start |
 | [ADR-011](ADR-011-reproducible-builds-and-runtime-versions.md) | Reproducible builds, lockfiles and documented runtime versions | Accepted |
 | ADR-012 | No mandatory ML provider dependency | In 00 §2; formalized in Stage 07/09 |
 | [ADR-013](ADR-013-openapi-contract-artifact.md) | OpenAPI contract as a committed, deterministic artifact | Accepted |
 | [ADR-014](ADR-014-ci-pipeline-github-actions.md) | CI pipeline on GitHub Actions | Accepted |
 | [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted |
+| [ADR-016](ADR-016-list-pagination-contract.md) | List pagination contract (keyset cursors) | Accepted |

@@ -30,7 +30,7 @@ branch protection/rulesets are not available.
   deliberate: CI follows 17.x minor (security) releases and the probe records the exact
   version of every run.
 - **Supply chain:** every `uses:` is pinned to a full commit SHA with a version comment;
-  only `actions/checkout` and `astral-sh/setup-uv` are used; uv is pinned (`0.11.32`);
+  only `actions/checkout` and `astral-sh/setup-uv` are used; uv is pinned (`0.14.0`);
   `UV_LOCKED=1`; top-level `permissions: contents: read`; `persist-credentials: false`;
   no secrets. Concurrency cancels superseded PR runs only.
 - **Secrets scan: gitleaks release binary**, downloaded from GitHub releases and verified
@@ -40,7 +40,7 @@ branch protection/rulesets are not available.
   binary needs neither.
 - **Dependency audit: `uv audit`** against OSV, auditing `uv.lock` including the dev group.
   Chosen over `pip-audit` because it reads `uv.lock` directly (no export step) and ships with
-  the pinned uv. It is a preview command in uv 0.11 (acknowledged with
+  the pinned uv. It is a preview command in uv 0.14 (acknowledged with
   `--preview-features audit-command`); because uv is pinned, behavior only changes with an
   explicit uv upgrade. A lookup failure (OSV outage) fails the job.
 - **No CodeQL or hosted coverage services** (not free for private repositories / not needed).
@@ -122,6 +122,13 @@ required by `ci-ok`). It runs `make compose-smoke`, which calls
 There is no Docker layer cache: the `type=gha` cache backend needs the Actions runtime
 token through an extra third-party action, and the cold build is small. Revisit when the
 job regularly exceeds about six minutes.
+
+## Update (2026-12-23, uv 0.14.0)
+
+`UV_VERSION` moves from 0.11.32 to 0.14.0, together with the uv image in
+`apps/api/Dockerfile` ([PR #6](https://github.com/sthefanoc/futverso/pull/6)). Dependabot
+updates the image but not the workflow variable, so every uv upgrade needs a manual change
+here. `uv audit` is still a preview command in 0.14 and accepts the same flags.
 
 ## References
 

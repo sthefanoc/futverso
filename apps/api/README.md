@@ -11,7 +11,8 @@ src/futverso/
   main.py              create_app() factory and lifespan (engine + sessionmaker)
   core/config.py       Settings (pydantic-settings, process environment only)
   core/db.py           Base (naming convention), engine, sessionmaker, get_session/SessionDep
-  core/errors.py       Problem Details model, AppError, exception handlers
+  core/errors.py       Problem Details model, AppError, NotFoundError, exception handlers
+  core/pagination.py   Keyset cursor codec and list limits (ADR-016)
   core/logging.py      JSON log formatter and configure_logging()
   core/request_id.py   X-Request-ID context and pure ASGI request middleware
   api/health.py        /health/live and /health/ready
@@ -24,6 +25,7 @@ src/futverso/
   workers/tasks.py     System tasks (ping, heartbeat)
   workers/scheduler.py Beat schedule
   workers/signals.py   Worker JSON logging and per-task log context
+  modules/catalog/     Catalog domain module (competitions, rulesets, seasons, clubs, aliases)
 migrations/            Async Alembic environment and revisions
 tests/unit/            Pure unit tests
 tests/api/             HTTP tests through httpx.ASGITransport (no database)
@@ -64,6 +66,12 @@ validation errors (`hide_input_in_errors=True`).
 | `GET`/`HEAD /health/live` | `200 {"status":"ok"}`. Never touches the database. |
 | `GET`/`HEAD /health/ready` | `200 {"status":"ready"}` if `SELECT 1` succeeds within `READINESS_TIMEOUT_SECONDS`, otherwise `503 {"status":"not_ready"}`. `Cache-Control: no-store`. |
 | `GET /api/v1/version` | `{"service":"futverso-api","version":"0.1.0","commit":"<sha or unknown>"}` |
+| `GET /api/v1/competitions` | Catalog list (see below). Filters `country_code`, `category`. |
+| `GET /api/v1/competitions/{slug}` | One competition; unknown slug is 404. |
+| `GET /api/v1/competitions/{slug}/seasons` | Seasons of a competition, newest label first. Filter `status`. Unknown competition is 404. |
+| `GET /api/v1/seasons/{season_id}` | Season with its competition and full ruleset (config, checksum, regulation URI). |
+| `GET /api/v1/clubs` | Catalog list. Filters `country_code`, `state_code`, `active`. |
+| `GET /api/v1/clubs/{club_id}` | Club with its aliases (ordered by `valid_from`, open start first). |
 | `GET /openapi.json` | Always served. |
 | `GET /docs`, `GET /redoc` | Only when docs are enabled. |
 
@@ -159,7 +167,43 @@ uv run alembic check                                   # fails if models and sch
 
 `migrations/env.py` is async (`async_engine_from_config` + `connection.run_sync`) and reads
 `MIGRATION_DATABASE_URL`, falling back to `DATABASE_URL`. File names follow
-`YYYYMMDD_<rev>_<slug>.py`. The only revision today is the empty `baseline`.
+`YYYYMMDD_<rev>_<slug>.py`. Revisions:
+
+| Revision | Name | Content |
+|---|---|---|
+| `068eed79570d` | `baseline` | Empty baseline. |
+| `3f9246a44bb2` | `catalog core` | Catalog tables and the ruleset immutability trigger. |
+
+Every domain module's `models` is imported in `migrations/env.py`, so autogenerate and
+`alembic check` see its tables. Domain errors never carry PostgreSQL messages: services
+raise them `from None` with fixed texts.
+
+## Catalog module
+
+`futverso.modules.catalog` is the first domain module (ADR-006, ADR-007,
+[docs/data-model.md](../../docs/data-model.md)). Its layers:
+
+- `models.py`: ORM models. Relationships are view-only and `lazy="raise"`, so related rows
+  are loaded explicitly and never by an implicit async lazy load.
+- `rules.py`: `RulesetConfigV1`, the canonical JSON and the SHA-256 checksum.
+- `normalization.py`: `normalize_name()` for alias lookup.
+- `repository.py`: queries. Repositories never commit.
+- `service.py`: write functions (`create_competition`, `register_ruleset`, `create_season`,
+  `create_club`, `add_club_alias`). Each commits its own transaction and maps constraint
+  violations to domain errors (`errors.py`). They are entry points for the future admin
+  CLI and ingestion; nothing is writable over HTTP.
+- `queries.py`: read services used by the API (keyset pagination, 404 for unknown ids).
+- `schemas.py`: response DTOs and strict query models; `router.py`: the read endpoints.
+
+Lists follow [ADR-016](../../docs/adr/ADR-016-list-pagination-contract.md):
+`{items, next_cursor, meta: {limit}}`, `limit` 1 to 100 (default 25), a fixed sort ending
+with `id`, and an opaque cursor bound to the endpoint and its filters. Errors: 400
+`INVALID_CURSOR`, 404 `NOT_FOUND`, 422 `VALIDATION_ERROR` (also for unknown query
+parameters). Timestamps and `normalized_name` are never exposed.
+
+Rulesets are immutable: the database trigger rejects every `UPDATE` and `DELETE`, and a
+correction is a new version. Registering the same version with the same configuration is
+idempotent. All test data is fictional (country `ZZ`, `.example` URIs).
 
 ## OpenAPI export
 
@@ -182,7 +226,7 @@ the container image, it exits with status 2 and asks for `--output`.
 
 `apps/api/Dockerfile` builds a multi-stage image ([ADR-015](../../docs/adr/ADR-015-container-images-and-local-stack.md)):
 
-- Base `python:3.13.18-slim-trixie` and `ghcr.io/astral-sh/uv:0.11.32`, both pinned by tag
+- Base `python:3.13.18-slim-trixie` and `ghcr.io/astral-sh/uv:0.14.0`, both pinned by tag
   and digest. Runtime dependencies come from `uv.lock` (`uv sync --locked --no-dev`); the
   project is installed non-editable into `/app/.venv`. No dev tools, tests or uv in the
   runtime stage.

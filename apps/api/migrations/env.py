@@ -14,6 +14,9 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+# Importing a module's models registers its tables on Base.metadata (autogenerate and
+# ``alembic check``). Add every new domain module here.
+import futverso.modules.catalog.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.config import normalize_database_url
 from futverso.core.db import Base
 
