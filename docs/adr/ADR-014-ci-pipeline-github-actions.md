@@ -94,6 +94,35 @@ as `postgres:17`) for the Celery round-trip tests, a probe step that records
 `FUTVERSO_REQUIRE_REDIS=1`, so a missing Redis fails instead of skipping. The job count is
 unchanged (nine); the full Compose smoke job is task 01.5b.
 
+## Update (2026-12-23, task 01.5b)
+
+A `compose-smoke` job is added and required by `ci-ok` (ten jobs in total, nine of them
+required by `ci-ok`). It runs `make compose-smoke`, which calls
+`scripts/compose-smoke.sh`, so developers run exactly the same steps locally. The script:
+
+- uses a dedicated Compose project (`futverso-smoke`) with the `workers` profile, so it
+  never touches a developer's `futverso` volumes;
+- pulls `postgres` and `redis` and builds both images with exponential-backoff retries
+  (Docker Hub rate limits);
+- runs `docker compose up --wait` and probes `/` (pt-BR), `/api/health/ready` and
+  `/api/v1/version` through the web proxy (the commit must equal `github.sha`),
+  `/health/live` on the API, `alembic_version` against `alembic heads`, a
+  `futverso.system.ping` round trip and a beat heartbeat (`WORKER_HEARTBEAT_SECONDS=5`);
+- stops Redis for a few seconds (readiness must stay 200 on the API and through the
+  proxy), starts it again and requires another ping;
+- writes a sentinel row in a `compose_smoke` schema, runs `down` without `-v` and
+  `up --wait`, requires the row and drops the schema;
+- reads the ports and database credentials from `docker compose config` (so a root `.env`
+  applies exactly as for `make dev`) and fails if the effective database password appears
+  in any service log;
+- on failure dumps `ps --all` and every service log; on any exit writes a results table to
+  the step summary and runs `down --volumes --remove-orphans`. A final `if: always()` step
+  repeats the teardown in case the step was cancelled.
+
+There is no Docker layer cache: the `type=gha` cache backend needs the Actions runtime
+token through an extra third-party action, and the cold build is small. Revisit when the
+job regularly exceeds about six minutes.
+
 ## References
 
 - [docs/00-architecture.md §5, §7](../00-architecture.md)

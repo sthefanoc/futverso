@@ -121,8 +121,11 @@ healthcheck:
   start_interval: 2s
 ```
 
-The beat disables its healthcheck. It has no endpoint to ask, and the heartbeat already
-proves it works. The check is not free: each probe starts a Python process, measured at
+The beat disabled its healthcheck in this task: it has no endpoint to ask, and the
+heartbeat already proves it works. (Update, task 01.5b: Compose v2.38 on the GitHub runners
+refuses `up --wait` when a container's healthcheck is disabled, so the beat now runs a
+trivial `test -s /tmp/celerybeat-schedule`, which only shows that it opened its schedule
+store.) The check is not free: each probe starts a Python process, measured at
 about 1 s of wall time, 0.94 s of CPU and 67 MB peak memory. That is why the interval is
 60 s while `start_interval` keeps the first check fast. The worker was healthy 2.1 s after
 it started.
