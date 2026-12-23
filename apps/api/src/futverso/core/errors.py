@@ -33,6 +33,13 @@ _DEFAULT_HTTP_DETAILS: dict[int, tuple[str, str]] = {
 }
 
 
+def _reason_phrase(status: int) -> str:
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return "Error"
+
+
 class ValidationErrorItem(BaseModel):
     """One validation failure. Never includes the submitted value."""
 
@@ -70,18 +77,28 @@ class ProblemDetails(BaseModel):
     )
 
 
-PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
-    422: {
-        "description": "Validation error",
-        "model": ProblemDetails,
-        "content": {PROBLEM_JSON_MEDIA_TYPE: {}},
-    },
-    500: {
-        "description": "Internal server error",
-        "model": ProblemDetails,
-        "content": {PROBLEM_JSON_MEDIA_TYPE: {}},
-    },
+_PROBLEM_DESCRIPTIONS: dict[int, str] = {
+    400: "Bad request",
+    404: "Not found",
+    409: "Conflict",
+    422: "Validation error",
+    500: "Internal server error",
 }
+
+
+def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI ``responses`` declaring Problem Details for each status (per route)."""
+    return {
+        status: {
+            "description": _PROBLEM_DESCRIPTIONS.get(status, _reason_phrase(status)),
+            "model": ProblemDetails,
+            "content": {PROBLEM_JSON_MEDIA_TYPE: {}},
+        }
+        for status in statuses
+    }
+
+
+PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = problem_responses(422, 500)
 
 
 def move_problem_schemas_to_problem_json(schema: dict[str, Any]) -> dict[str, Any]:
@@ -128,11 +145,11 @@ class AppError(Exception):
         self.detail = detail
 
 
-def _reason_phrase(status: int) -> str:
-    try:
-        return HTTPStatus(status).phrase
-    except ValueError:
-        return "Error"
+class NotFoundError(AppError):
+    """A requested resource does not exist (404). The detail never echoes the identifier."""
+
+    status: ClassVar[int] = 404
+    code: ClassVar[str] = "NOT_FOUND"
 
 
 def _resolve_request_id(request: Request) -> str:

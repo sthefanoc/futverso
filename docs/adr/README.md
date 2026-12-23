@@ -31,3 +31,4 @@ change the decision recorded in §2.
 | [ADR-013](ADR-013-openapi-contract-artifact.md) | OpenAPI contract as a committed, deterministic artifact | Accepted |
 | [ADR-014](ADR-014-ci-pipeline-github-actions.md) | CI pipeline on GitHub Actions | Accepted |
 | [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted |
+| [ADR-016](ADR-016-list-pagination-contract.md) | List pagination contract (keyset cursors) | Accepted |

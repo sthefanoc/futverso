@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 02.1a).
+Last updated: 2026-12-23 (task 02.1b).
 
 ## Status legend
 
@@ -47,8 +47,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 
 | Task | Scope | Depends on | Status | PR |
 |---|---|---|---|---|
-| 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | In Review | [#17](https://github.com/sthefanoc/futverso/pull/17) |
-| 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Planned | |
+| 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | Merged (2026-12-23, `12fad93`) | [#17](https://github.com/sthefanoc/futverso/pull/17) |
+| 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | In Review | [#18](https://github.com/sthefanoc/futverso/pull/18) |
 | 02.2 | `stage` (ruleset override), `participation`, `stage_membership`, `round`, `venue`; stage and round read endpoints; seasons with 24, 22 and 20 clubs, no fixed 38 rounds | 02.1b | Planned | |
 | 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2 | Planned | |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3 | Planned | |
@@ -74,7 +74,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#14](https://github.com/sthefanoc/futverso/pull/14) | Ci bump uv to 0.14.0 in the api pipeline | `staging` | Merged (2026-12-23, `a5dfe8a`) |
 | [#15](https://github.com/sthefanoc/futverso/pull/15) | Docs mark stage 01 completed | `staging` | Merged (2026-12-23, `7ed1f24`) |
 | [#16](https://github.com/sthefanoc/futverso/pull/16) | Build promote stage 01 closure to production | `production` | Merged (2026-12-23, `6639540`) |
-| [#17](https://github.com/sthefanoc/futverso/pull/17) | Feat add catalog schema and immutable rulesets | `staging` | In Review |
+| [#17](https://github.com/sthefanoc/futverso/pull/17) | Feat add catalog schema and immutable rulesets | `staging` | Merged (2026-12-23, `12fad93`) |
+| [#18](https://github.com/sthefanoc/futverso/pull/18) | Feat add catalog read api and client | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -397,6 +398,8 @@ are listed separately below.
 | Slug renames | Slugs are public URL keys with no redirect mechanism; treat them as stable (ADR-006). | Orchestrator | Stage 05 (first public pages) |
 | UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). | Orchestrator | High-volume tables (02.3) |
 | `competition.country_code` is required | Excludes international competitions until the column becomes nullable or a region code exists. | Owner | When continental competitions are in scope |
+| Catalog list scope | No name or alias search on `/clubs`, no user-selectable sort, no total counts (ADR-016). Search needs a trigram or full-text index decision. | Orchestrator | When a screen needs it (Stage 05) |
+| HTTP caching and rate limits | Read endpoints send no `ETag`/`Cache-Control` and the public API has no rate limit. | Orchestrator | Before a public deployment |
 | Problem `type` | All problems use `about:blank` until a public problem-type URI scheme exists. | Owner (domain) | Stage 05 (public API) |
 | Proxy and client IP | The web proxy does not forward `x-forwarded-for`; decide trusted proxies before per-client logic. | Orchestrator | Stage 08 (accounts, rate limits) |
 | Framework-level errors on `/api` | An invalid percent-encoding or `TRACE` gets a plain-text 500 from Next.js before the Route Handler; nothing reaches the API. | Orchestrator | Stage 05 |
@@ -455,11 +458,32 @@ throwaway `postgres:17` container with `--encoding=UTF8`) and Redis 8.
 
 `CI` on the PR head `4cf3707`, [run 51357351526](https://github.com/sthefanoc/futverso/actions/runs/51357351526): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 37 passed, 0 skipped; full suite 217 passed, coverage 97%; `compose-smoke` 91 s (the one-shot migration brought the Compose database to the catalog head).
 
+## Validation results (task 02.1b)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 17.12 and Redis 8
+(throwaway containers), Node 26.15.1 and pnpm 12.30.1.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api` | Pass (Ruff clean, Pyright strict 0 errors) |
+| Lockfile | `make lock-check` | Pass (no new dependencies) |
+| OpenAPI | `make openapi`, `make openapi-check` | Six catalog paths; `openapi.json` 8.8 kB → 45.2 kB (+1,474 lines) |
+| Client | `make client`, `make client-check` | `schema.gen.ts` regenerated in the same commit (+720 lines); up to date |
+| Migrations | `make migrate migrate-check` | Pass; no new revision |
+| Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 278 passed, 0 skipped; coverage 98%; catalog read modules (`pagination`, `queries`, `repository`, `router`, `schemas`) 100% |
+| Catalog API integration | `pytest tests/integration/catalog/test_catalog_api.py` | 13 passed in 3 consecutive runs (14 after the review fix); 30 clubs walked with `limit=7`: 5 pages, every club once, in database order |
+| Web | `make lint-web test-web` | Pass; 13 api-client tests, 67 workspace tests |
+
+`CI` on the PR head `3d4573a`, [run 51362497120](https://github.com/sthefanoc/futverso/actions/runs/51362497120): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 51 passed, 0 skipped; full suite coverage 98.17%; `compose-smoke` 84 s.
+
+Coverage now runs with `concurrency = ["thread", "greenlet"]`: SQLAlchemy's async API
+executes ORM code in greenlets, and lines after a database `await` were previously
+reported as missed.
+
 ## Next recommended task
 
-**02.1b Catalog read API and client**, after 02.1a merges: a shared keyset pagination
-contract (`{items, next_cursor, meta}`, cursors bound to resource and filters, ADR-016)
-and read-only `GET /api/v1/competitions`, `/competitions/{slug}`,
-`/competitions/{slug}/seasons`, `/seasons/{season_id}`, `/clubs` and `/clubs/{club_id}`,
-with Problem Details for 400, 404 and 422, then the regenerated OpenAPI artifact and
-TypeScript client. It uses only the 02.1a services and fictional data.
+**02.2 Stages, participations, rounds and venues**, after 02.1b merges: `stage` (with a
+ruleset override that must belong to the same competition), `participation`,
+`stage_membership`, `round` and `venue`; `GET /seasons/{id}/stages` and
+`GET /stages/{id}/rounds` on the ADR-016 contract; fictional seasons with 24, 22 and 20
+clubs and no fixed number of rounds.
