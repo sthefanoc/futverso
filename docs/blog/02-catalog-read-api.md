@@ -112,14 +112,13 @@ FC").
 - Requests rejected before the database: 23 API tests (17 kinds of 422, including unknown
   parameters, lowercase country codes and oversized slugs, plus one that checks the unknown
   parameter is named; 5 kinds of 400 cursor errors). No error echoes the submitted value.
-- Against PostgreSQL 17.12: 13 integration tests. Walking 30 clubs with `limit=7` returns
+- Against PostgreSQL 17.12: 14 integration tests for the API. Walking 30 clubs with `limit=7` returns
   every club exactly once, in five pages, in the same order as `SELECT slug FROM club
   ORDER BY slug, id` on the same database (not compared with Python's `sorted`, whose
   ordering can differ from the collation). A cursor replayed with a different filter is a
-  400; homonymous clubs are separate items; season detail returns the stored config and a
+  400, and so is a seasons cursor replayed on another competition; homonymous clubs are separate items; season detail returns the stored config and a
   checksum equal to the stored one.
-- Full suite locally: 278 passed, 0 skipped; coverage 98%, with every catalog read module
-  at 100%. Web: 13 api-client tests and 67 workspace tests pass, and `make client-check`
+- Full suite: 279 passed, 0 skipped; coverage 98.17% in CI ([run 51362497120](https://github.com/sthefanoc/futverso/actions/runs/51362497120), all ten jobs green), with every catalog read module at 100%. Web: 13 api-client tests and 67 workspace tests pass, and `make client-check`
   confirms the committed client matches `openapi.json`.
 
 One surprise: coverage had been under-reporting async database code. SQLAlchemy's async

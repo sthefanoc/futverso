@@ -471,8 +471,10 @@ Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 17.12 and R
 | Client | `make client`, `make client-check` | `schema.gen.ts` regenerated in the same commit (+720 lines); up to date |
 | Migrations | `make migrate migrate-check` | Pass; no new revision |
 | Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 278 passed, 0 skipped; coverage 98%; catalog read modules (`pagination`, `queries`, `repository`, `router`, `schemas`) 100% |
-| Catalog API integration | `pytest tests/integration/catalog/test_catalog_api.py` | 13 passed in 3 consecutive runs; 30 clubs walked with `limit=7`: 5 pages, every club once, in database order |
+| Catalog API integration | `pytest tests/integration/catalog/test_catalog_api.py` | 13 passed in 3 consecutive runs (14 after the review fix); 30 clubs walked with `limit=7`: 5 pages, every club once, in database order |
 | Web | `make lint-web test-web` | Pass; 13 api-client tests, 67 workspace tests |
+
+`CI` on the PR head `3d4573a`, [run 51362497120](https://github.com/sthefanoc/futverso/actions/runs/51362497120): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 51 passed, 0 skipped; full suite coverage 98.17%; `compose-smoke` 84 s.
 
 Coverage now runs with `concurrency = ["thread", "greenlet"]`: SQLAlchemy's async API
 executes ORM code in greenlets, and lines after a database `await` were previously
