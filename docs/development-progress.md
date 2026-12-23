@@ -50,7 +50,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | Merged (2026-12-23, `12fad93`) | [#17](https://github.com/sthefanoc/futverso/pull/17) |
 | 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Merged (2026-12-23, `5880ab2`) | [#18](https://github.com/sthefanoc/futverso/pull/18) |
 | 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
-| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | In Review | [#21](https://github.com/sthefanoc/futverso/pull/21) |
+| 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | In Review | [#22](https://github.com/sthefanoc/futverso/pull/22) |
 | 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2b | Planned | |
 | 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3 | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
@@ -79,7 +79,8 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#18](https://github.com/sthefanoc/futverso/pull/18) | Feat add catalog read api and client | `staging` | Merged (2026-12-23, `5880ab2`) |
 | [#19](https://github.com/sthefanoc/futverso/pull/19) | Build promote uv alignment and task 02.1 to production | `production` | Merged (2026-12-23, `e84ee42`) |
 | [#20](https://github.com/sthefanoc/futverso/pull/20) | Feat add competition structure schema | `staging` | Merged (2026-12-23, `3ad6ff4`) |
-| [#21](https://github.com/sthefanoc/futverso/pull/21) | Feat add stage and round read api | `staging` | In Review |
+| [#21](https://github.com/sthefanoc/futverso/pull/21) | Build promote task 02.2a to production | `production` | Open |
+| [#22](https://github.com/sthefanoc/futverso/pull/22) | Feat add stage and round read api | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
