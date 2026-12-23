@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -63,4 +63,76 @@ async def find_clubs_by_alias(
     result = await session.scalars(
         select(Club).where(Club.id.in_(matching)).order_by(Club.slug, Club.id)
     )
+    return result.all()
+
+
+# Keyset list queries. ``fetch`` is the number of rows to read (the service asks for one
+# more than the page size to know whether a next page exists). ORDER BY and the keyset
+# predicate use the same row expression, so paging follows the database collation.
+
+
+async def list_competitions(
+    session: AsyncSession,
+    *,
+    country_code: str | None,
+    category: str | None,
+    after: tuple[str, uuid.UUID] | None,
+    fetch: int,
+) -> Sequence[Competition]:
+    """Competitions ordered by ``(slug, id)`` ascending."""
+    query = select(Competition)
+    if country_code is not None:
+        query = query.where(Competition.country_code == country_code)
+    if category is not None:
+        query = query.where(Competition.category == category)
+    if after is not None:
+        query = query.where(tuple_(Competition.slug, Competition.id) > tuple_(*after))
+    result = await session.scalars(query.order_by(Competition.slug, Competition.id).limit(fetch))
+    return result.all()
+
+
+async def list_seasons(
+    session: AsyncSession,
+    competition_id: uuid.UUID,
+    *,
+    status: str | None,
+    before: tuple[str, uuid.UUID] | None,
+    fetch: int,
+) -> Sequence[Season]:
+    """Seasons of one competition ordered by ``(label, id)`` descending, rulesets loaded."""
+    query = (
+        select(Season)
+        .where(Season.competition_id == competition_id)
+        .options(selectinload(Season.ruleset))
+    )
+    if status is not None:
+        query = query.where(Season.status == status)
+    if before is not None:
+        query = query.where(tuple_(Season.label, Season.id) < tuple_(*before))
+    result = await session.scalars(
+        query.order_by(Season.label.desc(), Season.id.desc()).limit(fetch)
+    )
+    return result.all()
+
+
+async def list_clubs(
+    session: AsyncSession,
+    *,
+    country_code: str | None,
+    state_code: str | None,
+    active: bool | None,
+    after: tuple[str, uuid.UUID] | None,
+    fetch: int,
+) -> Sequence[Club]:
+    """Clubs ordered by ``(slug, id)`` ascending."""
+    query = select(Club)
+    if country_code is not None:
+        query = query.where(Club.country_code == country_code)
+    if state_code is not None:
+        query = query.where(Club.state_code == state_code)
+    if active is not None:
+        query = query.where(Club.active.is_(active))
+    if after is not None:
+        query = query.where(tuple_(Club.slug, Club.id) > tuple_(*after))
+    result = await session.scalars(query.order_by(Club.slug, Club.id).limit(fetch))
     return result.all()

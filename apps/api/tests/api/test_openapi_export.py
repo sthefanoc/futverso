@@ -29,9 +29,46 @@ def test_schema_content() -> None:
     assert schema["info"]["version"] == __version__
     assert schema["info"]["title"] == "Futverso API"
     assert "ProblemDetails" in schema["components"]["schemas"]
-    assert set(schema["paths"]) == {"/health/live", "/health/ready", "/api/v1/version"}
+    assert set(schema["paths"]) == {
+        "/health/live",
+        "/health/ready",
+        "/api/v1/version",
+        *CATALOG_ERRORS,
+    }
     for probe in ("/health/live", "/health/ready"):
         assert set(schema["paths"][probe]) == {"get", "head"}
+
+
+CATALOG_ERRORS = {
+    "/api/v1/competitions": {"400", "422", "500"},
+    "/api/v1/competitions/{slug}": {"404", "422", "500"},
+    "/api/v1/competitions/{slug}/seasons": {"400", "404", "422", "500"},
+    "/api/v1/seasons/{season_id}": {"404", "422", "500"},
+    "/api/v1/clubs": {"400", "422", "500"},
+    "/api/v1/clubs/{club_id}": {"404", "422", "500"},
+}
+
+
+def test_catalog_routes_declare_problem_responses() -> None:
+    paths = openapi.build_schema()["paths"]
+    for path, errors in CATALOG_ERRORS.items():
+        operation = paths[path]["get"]
+        assert operation["tags"] == ["catalog"]
+        responses = operation["responses"]
+        assert set(responses) == {"200", *errors}, path
+        for status in errors:
+            content = responses[status]["content"]
+            assert set(content) == {"application/problem+json"}, (path, status)
+            assert content["application/problem+json"]["schema"] == {
+                "$ref": "#/components/schemas/ProblemDetails"
+            }
+
+
+def test_catalog_schemas_hide_internal_fields() -> None:
+    schemas = openapi.build_schema()["components"]["schemas"]
+    for name in ("Competition", "Season", "SeasonDetail", "Club", "ClubDetail", "ClubAlias"):
+        properties = set(schemas[name]["properties"])
+        assert not properties & {"normalized_name", "created_at", "updated_at"}, name
 
 
 def test_committed_file_is_up_to_date(capsys: pytest.CaptureFixture[str]) -> None:
