@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (Stage 01 closure verified).
+Last updated: 2026-12-23 (task 02.1a).
 
 ## Status legend
 
@@ -19,7 +19,7 @@ Last updated: 2026-12-23 (Stage 01 closure verified).
 | Stage | Product delivered | Depends on | Status |
 |---|---|---|---|
 | 01 | Runnable setup, CI and documentation | — | Completed (2026-12-23, [checklist](#stage-01-acceptance-checklist)) |
-| 02 | Domain model and regulations | 01 | Planned |
+| 02 | Domain model and regulations | 01 | In Progress |
 | 03 | Historical ingestion, updates and reconciliation | 02 | Planned |
 | 04 | Standings API and snapshots | 03 | Planned |
 | 05 | Public comparator | 04 | Planned |
@@ -43,6 +43,17 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 01.5a | Celery 5.7 worker and beat (Redis broker, JSON only, at-least-once, single beat with a heartbeat), `futverso.system.ping` smoke task and `worker_smoke` CLI, Compose profile `workers`, Make `dev-workers`/`worker-smoke`/`dev-worker`, Redis service in the CI `integration` job, ADR-005 | 01.3 | Merged (2026-12-23, merge commit `5731baf`; staging CI [run 51329406465](https://github.com/sthefanoc/futverso/actions/runs/51329406465)) | [#12](https://github.com/sthefanoc/futverso/pull/12) |
 | 01.5b | CI `compose-smoke` job (`make compose-smoke`, `scripts/compose-smoke.sh`: the whole stack with workers, persistence across restart, Redis outage), README clean-clone pass, Stage 01 acceptance checklist and closure | 01.5a | Merged (2026-12-23, `da7e6ff`) | [#13](https://github.com/sthefanoc/futverso/pull/13) |
 
+## Stage 02 tasks
+
+| Task | Scope | Depends on | Status | PR |
+|---|---|---|---|---|
+| 02.1a | Catalog schema: `competition`, `ruleset` (immutable, config schema v1, checksum), `season`, `club`, `club_alias`; one migration with the immutability trigger; `modules/catalog` models, repository and write services; naming-convention change; ADR-006, ADR-007; `docs/data-model.md` | 01 | In Review | [#17](https://github.com/sthefanoc/futverso/pull/17) |
+| 02.1b | Keyset pagination contract (ADR-016) and the read-only catalog API: competitions, seasons, season detail with its ruleset, clubs, club detail with aliases; OpenAPI and TypeScript client | 02.1a | Planned | |
+| 02.2 | `stage` (ruleset override), `participation`, `stage_membership`, `round`, `venue`; stage and round read endpoints; seasons with 24, 22 and 20 clubs, no fixed 38 rounds | 02.1b | Planned | |
+| 02.3 | `dataset_release`, `match`, `match_revision` (status machine, regular goals vs penalties, time precision), current-match projection; `GET /matches` | 02.2 | Planned | |
+| 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3 | Planned | |
+| 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
+
 ## Pull request log
 
 | PR | Title | Target | Status |
@@ -52,15 +63,18 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#3](https://github.com/sthefanoc/futverso/pull/3) | Feat add fastapi api foundation | `staging` | Merged |
 | [#4](https://github.com/sthefanoc/futverso/pull/4) | Ci add api ci pipeline and dependabot | `staging` | Merged |
 | [#5](https://github.com/sthefanoc/futverso/pull/5) | Feat add docker compose local stack | `staging` | Merged |
-| [#6](https://github.com/sthefanoc/futverso/pull/6) | Build: bump astral-sh/uv from 0.11.32 to 0.14.0 in /apps/api (Dependabot) | `staging` | Open |
+| [#6](https://github.com/sthefanoc/futverso/pull/6) | Build: bump astral-sh/uv from 0.11.32 to 0.14.0 in /apps/api (Dependabot) | `staging` | Merged (2026-12-23, `8969884`) |
 | [#7](https://github.com/sthefanoc/futverso/pull/7) | Feat add nextjs web foundation | `staging` | Merged |
 | [#8](https://github.com/sthefanoc/futverso/pull/8) | Build(deps-dev): bump @types/react (Dependabot) | `staging` | Closed (superseded by #11) |
 | [#9](https://github.com/sthefanoc/futverso/pull/9) | Feat add web container and compose service | `staging` | Merged (2026-12-23, `01f67d1`) |
 | [#10](https://github.com/sthefanoc/futverso/pull/10) | Build promote stage 01 tasks 01.2 to 01.4b to production | `production` | Merged (2026-12-23, `19fb1dc`; carried #4, #5, #7, #9 and #12) |
-| [#11](https://github.com/sthefanoc/futverso/pull/11) | Build(deps): web-minor-patch group (Dependabot) | `staging` | Open |
+| [#11](https://github.com/sthefanoc/futverso/pull/11) | Build(deps): web-minor-patch group (Dependabot) | `staging` | Merged (2026-12-23, `f7245c7`) |
 | [#12](https://github.com/sthefanoc/futverso/pull/12) | Feat add celery worker and beat profile | `staging` | Merged (2026-12-23, `5731baf`) |
 | [#13](https://github.com/sthefanoc/futverso/pull/13) | Ci add compose smoke and close stage 01 | `staging` | Merged (2026-12-23, `da7e6ff`) |
-| [#14](https://github.com/sthefanoc/futverso/pull/14) | Ci bump uv to 0.14.0 in the api pipeline | `staging` | In Review (merge together with #6) |
+| [#14](https://github.com/sthefanoc/futverso/pull/14) | Ci bump uv to 0.14.0 in the api pipeline | `staging` | Merged (2026-12-23, `a5dfe8a`) |
+| [#15](https://github.com/sthefanoc/futverso/pull/15) | Docs mark stage 01 completed | `staging` | Merged (2026-12-23, `7ed1f24`) |
+| [#16](https://github.com/sthefanoc/futverso/pull/16) | Build promote stage 01 closure to production | `production` | Merged (2026-12-23, `6639540`) |
+| [#17](https://github.com/sthefanoc/futverso/pull/17) | Feat add catalog schema and immutable rulesets | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -371,14 +385,18 @@ are listed separately below.
 | Branch protection and CodeQL | Available now that the repository is public: require `ci-ok` on `staging` and `production`, enable CodeQL. | Owner | Now (decision) |
 | uv version alignment | `UV_VERSION` in `.github/workflows/api-ci.yml` must match the uv image in `apps/api/Dockerfile`. Dependabot updates only the image, so bump the variable manually with each uv PR. PR #14 moves CI and the docs to 0.14.0 together with Dependabot PR #6 (image). `uv audit` is a preview command whose flags may change with a bump. | Orchestrator | Every uv bump (manual step) |
 | Python and Node patch drift | CI resolves Python 3.13.14 and Node 26.13.1; the images use 3.13.18 and 26.15.1. `.python-version` pins `3.13`, `.nvmrc` pins `26`. | Owner | Now (decision) |
-| Least-privilege database roles | The Compose PostgreSQL user is the image superuser (local only). Deployed environments need separate application and migration roles (`MIGRATION_DATABASE_URL`). | Orchestrator | First deployed environment |
+| Least-privilege database roles | The Compose PostgreSQL user is the image superuser (local only). Deployed environments need separate application and migration roles (`MIGRATION_DATABASE_URL`); the application role must also lose `UPDATE`/`DELETE`/`TRUNCATE` on `ruleset` (the trigger already blocks row changes, ADR-007). | Orchestrator | First deployed environment |
 | Redis AUTH and TLS | Compose Redis has no password and binds to loopback; deployed environments need AUTH and `rediss://`. Celery remote-control broadcasts (`inspect`/`control`) reach any broker client. | Orchestrator | First deployed environment |
 | Celery poison messages | `acks_late` + `reject_on_worker_lost` requeue a task that kills its worker forever. Finite retries and a dead-letter table arrive with the jobs model. | Orchestrator | Stage 03 |
 | Worker and the database | The worker does not wait for `migrate` and opens no DB session yet; add `depends_on: migrate` and a sync SQLAlchemy session with the first DB task. | Orchestrator | Stage 03 (first DB task) |
 | Worker and beat healthchecks | `celery inspect ping` costs about 1 s of CPU per probe (interval 60 s); the beat check only proves the schedule store exists; a Redis outage of more than about 3 minutes marks the worker unhealthy (intended). | Orchestrator | Revisit with metrics (deploy) |
 | Beat schedule state | `/tmp/celerybeat-schedule` is lost when the container is recreated (only the countdown restarts). | Orchestrator | Stage 03, if schedules become long-period |
 | Celery banner | Worker and beat print a plain-text startup banner (passwords masked) before JSON logs. | Orchestrator | Deploy (log pipeline) |
-| PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input and reach logged tracebacks. | Orchestrator | Stage 02 (first write paths) |
+| PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input and reach logged tracebacks. Partly resolved in 02.1a: catalog services map constraint and data errors to fixed-text domain errors raised `from None`; an unmapped `IntegrityError` still propagates as is (a 500 with a generic body). | Orchestrator | Each new write path |
+| Ruleset config v1 is provisional | `RulesetConfigV1` may still be amended in place while no ruleset rows exist in a shared database; after that any change is `schema_version: 2`. Stage 04 is its first consumer. | Orchestrator | Stage 04 |
+| Slug renames | Slugs are public URL keys with no redirect mechanism; treat them as stable (ADR-006). | Orchestrator | Stage 05 (first public pages) |
+| UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). | Orchestrator | High-volume tables (02.3) |
+| `competition.country_code` is required | Excludes international competitions until the column becomes nullable or a region code exists. | Owner | When continental competitions are in scope |
 | Problem `type` | All problems use `about:blank` until a public problem-type URI scheme exists. | Owner (domain) | Stage 05 (public API) |
 | Proxy and client IP | The web proxy does not forward `x-forwarded-for`; decide trusted proxies before per-client logic. | Orchestrator | Stage 08 (accounts, rate limits) |
 | Framework-level errors on `/api` | An invalid percent-encoding or `TRACE` gets a plain-text 500 from Next.js before the Route Handler; nothing reaches the API. | Orchestrator | Stage 05 |
@@ -421,23 +439,25 @@ are listed separately below.
    `.python-version` and `.nvmrc` so CI and the images match, or accept the drift.
    Recommended: pin both.
 
+## Validation results (task 02.1a)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0 and PostgreSQL 17.12 (a
+throwaway `postgres:17` container with `--encoding=UTF8`) and Redis 8.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `make lint-api` | Pass (Ruff clean, Pyright strict 0 errors) |
+| Lockfile and OpenAPI | `make lock-check openapi-check` | Pass; `openapi.json` unchanged |
+| Migrations | `make migrate migrate-check` on an empty database | Pass; `alembic check`: no new operations |
+| Round trip | `alembic downgrade 068eed79570d && alembic upgrade head` | Pass; downgrade leaves only `alembic_version`, no trigger or function |
+| Full suite | `make test-all` (with `TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 216 passed, 0 skipped; coverage 98% (catalog modules 94 to 100%); integration tests 37 passed in 3 consecutive runs |
+| Golden checksum | `test_golden_checksum` | `df0753a2409f871d3b138ba2d89d4627e8494b084b5cdd68821bc3f68d6deafd`, matched by `jq -cS . \| tr -d '\n' \| sha256sum` on the canonical bytes |
+
 ## Next recommended task
 
-Stage 01 is Completed. Next: **02.1 Core catalog schema and
-read API** from [02-domain.md](02-domain.md): the `club`, `club_alias`, `competition`,
-`ruleset` (immutable, JSONB validated by a Pydantic schema, checksum) and `season`
-tables with UUID primary keys, `created_at`/`updated_at`, the uniqueness constraints and
-the `club_alias(normalized_name)` index; one reviewed Alembic migration; a `catalog`
-module (models, repository, service); read-only `GET /api/v1/competitions`,
-`GET /api/v1/competitions/{slug}/seasons`, `GET /api/v1/clubs` and
-`GET /api/v1/clubs/{id}`; the OpenAPI and TypeScript client update; and PostgreSQL tests
-for homonymous clubs, aliases without a global unique, and rejected invalid rulesets.
-
-Rationale: these tables are the roots every other Stage 02 entity references (stage,
-participation, round, match and its revisions), they need no match semantics yet, and
-they exercise the whole vertical slice for the first time (migration, module boundaries,
-repository and service layers, Problem Details, OpenAPI, client) at a reviewable size.
-Stages, rounds, participations and matches follow in 02.2; match revisions, point
-adjustments, provenance and the synthetic two-edition seed in 02.3. The UUID, slug and
-identity decisions it needs come from the spec ("IDs internos nunca derivados de nome");
-nothing in it requires real data, a paid provider or a licence.
+**02.1b Catalog read API and client**, after 02.1a merges: a shared keyset pagination
+contract (`{items, next_cursor, meta}`, cursors bound to resource and filters, ADR-016)
+and read-only `GET /api/v1/competitions`, `/competitions/{slug}`,
+`/competitions/{slug}/seasons`, `/seasons/{season_id}`, `/clubs` and `/clubs/{club_id}`,
+with Problem Details for 400, 404 and 422, then the regenerated OpenAPI artifact and
+TypeScript client. It uses only the 02.1a services and fictional data.
