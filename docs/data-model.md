@@ -98,3 +98,18 @@ All keys are required; optional rules are explicit `null` or `[]`.
 | `advancement_rules` | list of `{from_position, to_position, target_stage_slug}` | stage slugs are resolved when stages exist (02.2) |
 | `knockout` | `null` or `{legs: 1 \| 2, away_goals, extra_time, penalty_shootout}` | |
 | `data_requirements` | map from tie-breaker to a list of `results`, `goals`, `cards` | keys must be tie-breakers of the ruleset |
+
+### API mapping (task 02.1b)
+
+Read-only endpoints under `/api/v1` (pagination contract:
+[ADR-016](adr/ADR-016-list-pagination-contract.md)). Internal columns are never exposed:
+`created_at`, `updated_at` and `club_alias.normalized_name`.
+
+| Endpoint | Source | Sort | Notes |
+|---|---|---|---|
+| `GET /competitions` | `competition` | `slug, id` | filters `country_code`, `category` |
+| `GET /competitions/{slug}` | `competition` by `slug` | | |
+| `GET /competitions/{slug}/seasons` | `season` of the competition, with `ruleset.id` and `ruleset.version` | `label DESC, id DESC` | filter `status`; unknown competition is 404 |
+| `GET /seasons/{season_id}` | `season` + `competition` + full `ruleset` | | `config` is returned as validated `RulesetConfigV1`, with its `checksum` |
+| `GET /clubs` | `club` | `slug, id` | filters `country_code`, `state_code`, `active`; homonyms are separate items |
+| `GET /clubs/{club_id}` | `club` + `club_alias` (`name`, `valid_from`, `valid_to`) | aliases by `valid_from NULLS FIRST, name, id` | |

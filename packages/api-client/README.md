@@ -29,6 +29,15 @@ const api = createApiClient({ baseUrl: 'http://127.0.0.1:8000' });
 const { data, error, response } = await api.GET('/health/ready');
 ```
 
+Lists return `{ items, next_cursor, meta }`; pass `next_cursor` back to get the next page
+([ADR-016](../../docs/adr/ADR-016-list-pagination-contract.md)):
+
+```ts
+const { data } = await api.GET('/api/v1/clubs', {
+  params: { query: { country_code: 'ZZ', limit: 50, cursor: previous?.next_cursor ?? undefined } },
+});
+```
+
 The web app uses it through `apps/web/lib/api/browser-client.ts`, which points it at the
 same origin and maps `/health/*` to the web proxy's `/api/health/*`.
 
