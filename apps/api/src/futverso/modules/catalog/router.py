@@ -16,9 +16,13 @@ from futverso.modules.catalog.schemas import (
     Competition,
     CompetitionList,
     CompetitionQuery,
+    RoundList,
+    RoundQuery,
     SeasonDetail,
     SeasonList,
     SeasonQuery,
+    StageList,
+    StageQuery,
 )
 
 router = APIRouter(tags=["catalog"])
@@ -80,6 +84,38 @@ async def list_competition_seasons(
 )
 async def get_season(session: SessionDep, season_id: uuid.UUID) -> SeasonDetail:
     return SeasonDetail.build(await queries.get_season(session, season_id))
+
+
+@router.get(
+    "/seasons/{season_id}/stages",
+    response_model=StageList,
+    responses=problem_responses(400, 404),
+    summary="List the stages of a season",
+)
+async def list_season_stages(
+    session: SessionDep, season_id: uuid.UUID, query: Annotated[StageQuery, Query()]
+) -> StageList:
+    """Stages in order of play, with their effective ruleset. An unknown season is a 404."""
+    page = await queries.list_season_stages(
+        session, season_id, stage_type=query.type, limit=query.limit, cursor=query.cursor
+    )
+    return StageList.build(page, query.limit)
+
+
+@router.get(
+    "/stages/{stage_id}/rounds",
+    response_model=RoundList,
+    responses=problem_responses(400, 404),
+    summary="List the rounds of a stage",
+)
+async def list_stage_rounds(
+    session: SessionDep, stage_id: uuid.UUID, query: Annotated[RoundQuery, Query()]
+) -> RoundList:
+    """Rounds in order (``sequence``). An unknown stage is a 404."""
+    page = await queries.list_stage_rounds(
+        session, stage_id, limit=query.limit, cursor=query.cursor
+    )
+    return RoundList.build(page, query.limit)
 
 
 @router.get(

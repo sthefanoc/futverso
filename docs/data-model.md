@@ -199,3 +199,16 @@ Read-only endpoints under `/api/v1` (pagination contract:
 | `GET /seasons/{season_id}` | `season` + `competition` + full `ruleset` | | `config` is returned as validated `RulesetConfigV1`, with its `checksum` |
 | `GET /clubs` | `club` | `slug, id` | filters `country_code`, `state_code`, `active`; homonyms are separate items |
 | `GET /clubs/{club_id}` | `club` + `club_alias` (`name`, `valid_from`, `valid_to`) | aliases by `valid_from NULLS FIRST, name, id` | |
+
+### API mapping (task 02.2b)
+
+| Endpoint | Source | Sort | Notes |
+|---|---|---|---|
+| `GET /seasons/{season_id}/stages` | `stage` of the season; effective ruleset (`stage.ruleset_id` override, else `season.ruleset_id`); distinct `stage_membership.group_code` per stage | `sequence, id` | filter `type`; `ruleset_source` is `stage` or `season`; `groups` is `[]` unless `type` is `group`; unknown season is 404 |
+| `GET /stages/{stage_id}/rounds` | `round` of the stage | `sequence, id` | no filters; `number` (official round number) may be null; unknown stage is 404 |
+
+Not exposed: `stage.competition_id` (it only exists for the composite foreign keys),
+`stage_membership` rows, `participation` and `venue`, and every timestamp. Cursor keys
+for both lists are the integer `sequence` (as a string) plus the `id`; the sequence key is
+parsed strictly (ASCII digits, no sign or leading zero, at most 32767) and both cursors
+are bound to the parent id from the path.
