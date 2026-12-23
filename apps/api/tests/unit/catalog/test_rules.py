@@ -96,6 +96,7 @@ INVALID: dict[str, Mutation] = {
         [{"from_position": 1, "to_position": 4, "target_stage_slug": "Final Stage"}],
     ),
     "tuple instead of list": _set("tie_breakers", ("wins",)),
+    "blank outcome label": _set("outcome_slots.0.label", "   "),
     "duplicate direct encounter criteria": _set("direct_encounter.criteria", ["points", "points"]),
     "inverted advancement range": _set(
         "advancement_rules",

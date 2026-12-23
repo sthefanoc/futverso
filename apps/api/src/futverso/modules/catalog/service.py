@@ -123,18 +123,26 @@ async def register_ruleset(
     regulation_uri: str,
     effective_from: date,
 ) -> Ruleset:
-    """Validate and store a ruleset. Idempotent for the same version and configuration.
+    """Validate and store a ruleset.
+
+    Idempotent: the same version with the same configuration, regulation URI and
+    effective date returns the existing row.
 
     Raises:
         InvalidRulesetError: the configuration does not match ``RulesetConfigV1``.
-        VersionConflictError: the version exists with a different configuration.
+        VersionConflictError: the version exists with a different configuration,
+            regulation URI or effective date.
     """
     parsed = parse_ruleset_config(config)
     checksum = ruleset_checksum(parsed)
 
     async def existing() -> Ruleset | None:
         found = await repository.get_ruleset_by_version(session, competition_id, version)
-        if found is not None and found.checksum != checksum:
+        if found is not None and (
+            found.checksum != checksum
+            or found.regulation_uri != regulation_uri
+            or found.effective_from != effective_from
+        ):
             raise VersionConflictError(
                 "This ruleset version already exists with a different configuration."
             )

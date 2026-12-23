@@ -90,6 +90,7 @@ async def test_register_ruleset_is_idempotent(session: AsyncSession) -> None:
 
 async def test_register_ruleset_version_conflict(session: AsyncSession) -> None:
     competition = await _competition(session)
+    competition_id = competition.id
     await _ruleset(session, competition)
     changed = valid_config()
     changed["scoring"]["win"] = 2
@@ -99,6 +100,12 @@ async def test_register_ruleset_version_conflict(session: AsyncSession) -> None:
             regulation_uri=REGULATION_URI, effective_from=date(2031, 1, 1),
         )  # fmt: skip
     assert caught.value.status == 409
+    with pytest.raises(VersionConflictError):
+        await service.register_ruleset(
+            session, competition_id=competition_id, version="2031-v1", config=valid_config(),
+            regulation_uri="https://regulations.example/other.pdf",
+            effective_from=date(2031, 1, 1),
+        )  # fmt: skip
 
 
 async def test_concurrent_identical_registration_returns_one_row(

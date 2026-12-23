@@ -93,7 +93,7 @@ class _PositionRange(_Strict):
 
 class OutcomeSlot(_PositionRange):
     type: OutcomeType
-    label: Annotated[str, Field(min_length=1, max_length=80)]
+    label: Annotated[str, Field(min_length=1, max_length=80, pattern=r"\S")]
 
 
 class AdvancementRule(_PositionRange):
