@@ -112,3 +112,10 @@ def test_api_process_never_imports_celery_or_redis() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == ""
+
+
+def test_banner_uris_mask_redis_password(make_settings: SettingsFactory) -> None:
+    # The worker banner prints these URIs (transport and results) at startup.
+    app = create_celery_app(make_settings(REDIS_URL=SecretStr(REDIS_URL)))
+    assert REDIS_PASSWORD not in app.backend.as_uri()
+    assert REDIS_PASSWORD not in app.connection_for_write().as_uri()
