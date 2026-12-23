@@ -36,8 +36,8 @@ a sound basis for later deployments.
 - **Configuration:** Compose reads the root `.env` for interpolation only and never uses
   `env_file`, so host-oriented URLs cannot leak into containers. Every variable has a
   default; ports bind to `127.0.0.1`.
-- **Redis:** Redis 8 (8.12.2) is included now, healthchecked but unused by the API until
-  task 01.5. The owner confirmed Redis 8 over Valkey (Redis 8 is available under AGPLv3 in
+- **Redis:** Redis 8 (8.12.2), the Celery broker and result backend since task 01.5a;
+  the API itself does not use it. The owner confirmed Redis 8 over Valkey (Redis 8 is available under AGPLv3 in
   addition to RSALv2/SSPL).
 - **Web image (task 01.4b):** `apps/web/Dockerfile`, built from the repository root
   (the app needs the workspace package `@futverso/api-client` and the root
@@ -57,7 +57,8 @@ a sound basis for later deployments.
   builds the image with non-root, import, migrations and commit checks. The
   `web-container` job lints and builds the web image and smoke-tests it alone (healthy,
   `/` in pt-BR, the `/api` proxy answers 502 Problem Details with the API unreachable).
-  The full `docker compose up` smoke test belongs to task 01.5b.
+  The `compose-smoke` job (task 01.5b) starts the whole stack, workers included, and
+  probes it end to end (see below).
 - **Worker and beat (task 01.5a):** two services under the optional profile `workers`
   (`make dev-workers`; `make dev` is unchanged). Both reuse `futverso-api:local`
   (`pull_policy: never`, no `build`), get `REDIS_URL=redis://redis:6379/0` and a
@@ -69,6 +70,16 @@ a sound basis for later deployments.
   period. Exactly one `beat` runs (ADR-005); its schedule file is `/tmp/celerybeat-schedule`
   because `/app` is read-only for uid 10001. `make down` and `make clean-volumes` include
   the profile so the worker and beat stop too.
+- **Full-stack smoke (task 01.5b):** `make compose-smoke` runs `scripts/compose-smoke.sh`
+  against a throwaway Compose project named `futverso-smoke` (never the `futverso`
+  development project), with the `workers` profile and `WORKER_HEARTBEAT_SECONDS=5`. It
+  checks the homepage, readiness and version through the web proxy, the migration head,
+  a worker ping, the beat heartbeat, readiness during a short Redis outage and worker
+  recovery afterwards, data persistence across `down`/`up`, and the absence of the default
+  password from the logs; then it always deletes the project's containers, networks and
+  volumes. Machine-local overrides (for example a TLS build secret) are passed with
+  `COMPOSE_SMOKE_FILES`, so nothing environment-specific is committed. CI runs the same
+  target (ADR-014).
 
 ## Consequences
 
