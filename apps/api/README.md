@@ -24,6 +24,7 @@ src/futverso/
   workers/tasks.py     System tasks (ping, heartbeat)
   workers/scheduler.py Beat schedule
   workers/signals.py   Worker JSON logging and per-task log context
+  modules/catalog/     Catalog domain module (competitions, rulesets, seasons, clubs, aliases)
 migrations/            Async Alembic environment and revisions
 tests/unit/            Pure unit tests
 tests/api/             HTTP tests through httpx.ASGITransport (no database)
@@ -159,7 +160,35 @@ uv run alembic check                                   # fails if models and sch
 
 `migrations/env.py` is async (`async_engine_from_config` + `connection.run_sync`) and reads
 `MIGRATION_DATABASE_URL`, falling back to `DATABASE_URL`. File names follow
-`YYYYMMDD_<rev>_<slug>.py`. The only revision today is the empty `baseline`.
+`YYYYMMDD_<rev>_<slug>.py`. Revisions:
+
+| Revision | Name | Content |
+|---|---|---|
+| `068eed79570d` | `baseline` | Empty baseline. |
+| `3f9246a44bb2` | `catalog core` | Catalog tables and the ruleset immutability trigger. |
+
+Every domain module's `models` is imported in `migrations/env.py`, so autogenerate and
+`alembic check` see its tables. Domain errors never carry PostgreSQL messages: services
+raise them `from None` with fixed texts.
+
+## Catalog module
+
+`futverso.modules.catalog` is the first domain module (ADR-006, ADR-007,
+[docs/data-model.md](../../docs/data-model.md)). Its layers:
+
+- `models.py`: ORM models. Relationships are view-only and `lazy="raise"`, so related rows
+  are loaded explicitly and never by an implicit async lazy load.
+- `rules.py`: `RulesetConfigV1`, the canonical JSON and the SHA-256 checksum.
+- `normalization.py`: `normalize_name()` for alias lookup.
+- `repository.py`: queries. Repositories never commit.
+- `service.py`: write functions (`create_competition`, `register_ruleset`, `create_season`,
+  `create_club`, `add_club_alias`). Each commits its own transaction and maps constraint
+  violations to domain errors (`errors.py`). They are entry points for the future admin
+  CLI and ingestion; nothing is writable over HTTP.
+
+Rulesets are immutable: the database trigger rejects every `UPDATE` and `DELETE`, and a
+correction is a new version. Registering the same version with the same configuration is
+idempotent. All test data is fictional (country `ZZ`, `.example` URIs).
 
 ## OpenAPI export
 
