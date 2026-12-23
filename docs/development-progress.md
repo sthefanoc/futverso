@@ -284,6 +284,7 @@ script with `COMPOSE_SMOKE_FILES`; nothing else differs from CI.
 | Workflow lint / security | actionlint 1.7.12 (with shellcheck); zizmor 1.33.1 `--offline` | 0 findings (2 inline ignores: `postgres:17`, `redis:8`) |
 | Compose config | `docker compose config --quiet`, with and without `--profile workers` | Pass |
 | Full smoke | `make compose-smoke` (warm build cache) | Exit 0 in 68 s: up `--wait` 20 s, worker ping 244 ms, heartbeat seen, readiness 200 during a Redis outage and ping 1 s after the restart, sentinel row kept across `down`/`up` (17 s), no default password in any log |
+| `.env` overrides | `make compose-smoke` with `WEB_PORT=3100`, `API_PORT=8100`, `POSTGRES_PASSWORD` changed in a root `.env` (review item 1) | Exit 0: ports and credentials resolved from `docker compose config`; the changed password absent from the logs |
 | Failure path | the script with an injected failing probe | Exit 1; `ps --all` and every service log dumped; summary marks the failed check; project containers and volumes removed |
 | Isolation | `docker ps -a`, `docker volume ls` after each run | No `futverso-smoke` containers or volumes left; the `futverso` project untouched |
 

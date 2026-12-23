@@ -50,7 +50,7 @@ After `docker compose --profile workers up --wait`, the script probes:
 | Beat | a `"worker heartbeat"` JSON line appears (interval 5 s in the smoke stack) |
 | Redis outage | Redis stopped for 3 s: readiness stays 200 on the API and through the proxy; after the restart another ping must succeed |
 | Persistence | a sentinel row in a `compose_smoke` schema survives `down` (without `-v`) and `up --wait`; the schema is dropped afterwards |
-| Secrets | the default database password appears in no service log |
+| Secrets | the effective database password (read from `docker compose config`) appears in no service log |
 
 The Redis outage is deliberately short. The worker's healthcheck runs every 60 s with
 three retries, so a few seconds of outage tests reconnection without turning the worker

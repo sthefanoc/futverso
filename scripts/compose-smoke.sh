@@ -14,8 +14,9 @@
 #                             compose.yaml (e.g. a machine-local build override)
 #   GIT_COMMIT_SHA            commit expected from /api/v1/version (default: git HEAD)
 #   WORKER_HEARTBEAT_SECONDS  beat heartbeat interval inside the smoke stack (default: 5)
-#   API_PORT / WEB_PORT       published loopback ports (defaults: 8000 / 3000)
-#   POSTGRES_USER / POSTGRES_DB  must match compose.yaml (defaults: futverso / futverso)
+# Ports, the database user, name and password are read from the resolved Compose
+# configuration (`docker compose config`), so values from the root .env apply as they do
+# for `make dev`.
 #   GITHUB_STEP_SUMMARY       when set (GitHub Actions), a results table is appended to it
 #
 # Requires docker (with Compose v2), curl and jq. Exit code 0 only if every probe passed.
@@ -25,16 +26,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROJECT="${COMPOSE_SMOKE_PROJECT:-futverso-smoke}"
-API_PORT="${API_PORT:-8000}"
-WEB_PORT="${WEB_PORT:-3000}"
-PG_USER="${POSTGRES_USER:-futverso}"
-PG_DB="${POSTGRES_DB:-futverso}"
 GIT_COMMIT_SHA="${GIT_COMMIT_SHA:-$(git rev-parse HEAD)}"
 WORKER_HEARTBEAT_SECONDS="${WORKER_HEARTBEAT_SECONDS:-5}"
 export GIT_COMMIT_SHA WORKER_HEARTBEAT_SECONDS
 
-API="http://127.0.0.1:${API_PORT}"
-WEB="http://127.0.0.1:${WEB_PORT}"
 SENTINEL_SCHEMA="compose_smoke"
 
 compose_args=(-p "$PROJECT" -f compose.yaml)
@@ -48,18 +43,19 @@ compose_args+=(--profile workers)
 
 dc() { docker compose "${compose_args[@]}" "$@"; }
 
-results=()   # "name|result|detail" rows for the summary table
+SEP=$'\x1f'  # field separator of the rows below (details may contain any printable text)
+results=()   # "name SEP result SEP detail" rows for the summary table
 current=""
 
 log() { printf '[compose-smoke] %s\n' "$*" >&2; }
 fail() {
   log "FAIL: ${current:+${current}: }$*"
   [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::error title=compose-smoke::${current:+${current}: }$*"
-  results+=("${current:-setup}|FAIL|$*")
+  results+=("${current:-setup}${SEP}FAIL${SEP}$*")
   exit 1
 }
 now_ms() { date +%s%3N; }
-pass() { results+=("${current}|ok|$*"); log "ok: ${current}: $*"; }
+pass() { results+=("${current}${SEP}ok${SEP}$*"); log "ok: ${current}: $*"; }
 
 write_summary() {
   local row name result detail
@@ -69,8 +65,9 @@ write_summary() {
     echo "| Check | Result | Detail |"
     echo "|---|---|---|"
     for row in "${results[@]}"; do
-      IFS='|' read -r name result detail <<< "$row"
-      echo "| ${name} | ${result} | ${detail} |"
+      IFS="$SEP" read -r name result detail <<< "$row"
+      # A literal | would split the Markdown table cell.
+      echo "| ${name} | ${result} | ${detail//|/\\|} |"
     done
   } > "${SUMMARY_FILE}"
   cat "${SUMMARY_FILE}" >&2
@@ -120,6 +117,19 @@ retry() {
 
 # Print the HTTP status of a GET (000 when the request fails); the body goes to $2.
 http_status() { curl -sS -o "$2" -w '%{http_code}' --max-time 10 "$1" || echo "000"; }
+
+# Resolve what Compose will actually run (root .env included) instead of assuming defaults.
+current="resolve configuration"
+dc config --format json > "$tmp/config.json" || fail "docker compose config failed"
+cfg() { jq -er "$1" "$tmp/config.json"; }
+API_PORT="$(cfg '.services.api.ports[0].published')" || fail "no published api port"
+WEB_PORT="$(cfg '.services.web.ports[0].published')" || fail "no published web port"
+PG_USER="$(cfg '.services.postgres.environment.POSTGRES_USER')" || fail "no POSTGRES_USER"
+PG_DB="$(cfg '.services.postgres.environment.POSTGRES_DB')" || fail "no POSTGRES_DB"
+PG_PASSWORD="$(cfg '.services.postgres.environment.POSTGRES_PASSWORD')" || fail "no POSTGRES_PASSWORD"
+API="http://127.0.0.1:${API_PORT}"
+WEB="http://127.0.0.1:${WEB_PORT}"
+pass "web :${WEB_PORT}, api :${API_PORT}, database ${PG_DB} as ${PG_USER}"
 
 current="pull images"
 t0=$(now_ms)
@@ -229,7 +239,7 @@ pass "sentinel row kept across down/up (${restart_s}s); schema dropped"
 
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
-if grep -q 'change-me' "$tmp/all.log"; then
+if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then
   fail "the database password appears in the service logs"
 fi
 pass "database password absent from all service logs"

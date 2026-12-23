@@ -112,7 +112,9 @@ required by `ci-ok`). It runs `make compose-smoke`, which calls
   proxy), starts it again and requires another ping;
 - writes a sentinel row in a `compose_smoke` schema, runs `down` without `-v` and
   `up --wait`, requires the row and drops the schema;
-- fails if the default database password appears in any service log;
+- reads the ports and database credentials from `docker compose config` (so a root `.env`
+  applies exactly as for `make dev`) and fails if the effective database password appears
+  in any service log;
 - on failure dumps `ps --all` and every service log; on any exit writes a results table to
   the step summary and runs `down --volumes --remove-orphans`. A final `if: always()` step
   repeats the teardown in case the step was cancelled.
