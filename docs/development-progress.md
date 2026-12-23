@@ -504,6 +504,8 @@ Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0, PostgreSQL 17.12 (a th
 | Group stage then knockout | `test_group_stage_then_knockout_validates_cleanly` | 16 clubs in groups A to D, two-legged quarter-finals, one-leg final, per-stage ruleset overrides; zero structure issues |
 | No fixed counts | `grep -rnE '\b(38\|20)\b' apps/api/src/futverso/modules` | No match |
 
+`CI` on the PR head `b431bec` (after the review fix), [run 51368582400](https://github.com/sthefanoc/futverso/actions/runs/51368582400): all ten jobs succeeded. `integration` (PostgreSQL 17.12, UTF8): 73 integration tests passed, 0 skipped; full suite 315 passed, coverage 98.39%; `compose-smoke` 82 s (the one-shot migration brought the Compose database to `4270b90f978f`). The first head, `e4661d8`, also passed all ten jobs ([run 51367671516](https://github.com/sthefanoc/futverso/actions/runs/51367671516)).
+
 ## Next recommended task
 
 **02.2b Stage and round read API**, after 02.2a merges: `GET /seasons/{season_id}/stages`

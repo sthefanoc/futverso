@@ -133,8 +133,8 @@ All results below are from local runs on PostgreSQL 17.12 (a throwaway container
   catalog revision leaving exactly the five catalog tables, and upgrades again.
 - `grep -rnE '\b(38|20)\b' apps/api/src/futverso/modules` finds nothing.
 
-The full suite: 315 tests passed, none skipped, 98.21% coverage. The new
-`structure.py` is at 100%.
+The full suite: 315 tests passed, none skipped, 98.21% coverage locally and 98.39% in CI
+(all ten jobs green, run 51368582400). The new `structure.py` is at 100%.
 
 ## Trade-offs
 
