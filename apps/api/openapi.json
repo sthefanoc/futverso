@@ -394,6 +394,45 @@
         "title": "GroupHandling",
         "type": "object"
       },
+      "Kickoff": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact kickoff in UTC; null unless `exact`.",
+            "title": "At"
+          },
+          "local_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Date"
+          },
+          "precision": {
+            "$ref": "#/components/schemas/TimePrecision"
+          }
+        },
+        "required": [
+          "precision",
+          "local_date",
+          "at"
+        ],
+        "title": "Kickoff",
+        "type": "object"
+      },
       "Knockout": {
         "additionalProperties": false,
         "properties": {
@@ -454,6 +493,230 @@
         ],
         "title": "LiveResponse",
         "type": "object"
+      },
+      "Match": {
+        "properties": {
+          "away": {
+            "$ref": "#/components/schemas/MatchSide"
+          },
+          "counted": {
+            "description": "Whether the result counts for standings.",
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "extra_time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScorePair"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Goals scored in extra time only."
+          },
+          "home": {
+            "$ref": "#/components/schemas/MatchSide"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kickoff": {
+            "$ref": "#/components/schemas/Kickoff"
+          },
+          "leg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg"
+          },
+          "neutral_venue": {
+            "title": "Neutral Venue",
+            "type": "boolean"
+          },
+          "penalties": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScorePair"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shoot-out; never counted as goals."
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionRef"
+          },
+          "round_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScorePair"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Regular time, stoppage time included."
+          },
+          "season_id": {
+            "format": "uuid",
+            "title": "Season Id",
+            "type": "string"
+          },
+          "stage_id": {
+            "format": "uuid",
+            "title": "Stage Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MatchStatus"
+          },
+          "venue_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue Id"
+          }
+        },
+        "required": [
+          "id",
+          "season_id",
+          "stage_id",
+          "round_id",
+          "leg",
+          "home",
+          "away",
+          "status",
+          "kickoff",
+          "venue_id",
+          "neutral_venue",
+          "score",
+          "extra_time",
+          "penalties",
+          "counted",
+          "revision"
+        ],
+        "title": "Match",
+        "type": "object"
+      },
+      "MatchList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Match"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MatchListMeta"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "meta"
+        ],
+        "title": "MatchList",
+        "type": "object"
+      },
+      "MatchListMeta": {
+        "properties": {
+          "dataset_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest dataset release when the page was read; null before the first.",
+            "title": "Dataset Version"
+          },
+          "limit": {
+            "description": "Page size used for this response.",
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "dataset_version"
+        ],
+        "title": "MatchListMeta",
+        "type": "object"
+      },
+      "MatchSide": {
+        "properties": {
+          "club_id": {
+            "format": "uuid",
+            "title": "Club Id",
+            "type": "string"
+          },
+          "participation_id": {
+            "format": "uuid",
+            "title": "Participation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "participation_id",
+          "club_id"
+        ],
+        "title": "MatchSide",
+        "type": "object"
+      },
+      "MatchStatus": {
+        "enum": [
+          "scheduled",
+          "live",
+          "suspended",
+          "postponed",
+          "cancelled",
+          "finished",
+          "awarded",
+          "abandoned"
+        ],
+        "title": "MatchStatus",
+        "type": "string"
       },
       "NotReadyResponse": {
         "properties": {
@@ -601,6 +864,38 @@
           "status"
         ],
         "title": "ReadyResponse",
+        "type": "object"
+      },
+      "RevisionRef": {
+        "properties": {
+          "dataset_version": {
+            "description": "Dataset release that published it.",
+            "title": "Dataset Version",
+            "type": "integer"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Revision number of this match (1..n).",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "dataset_version",
+          "observed_at",
+          "published_at"
+        ],
+        "title": "RevisionRef",
         "type": "object"
       },
       "Round": {
@@ -900,6 +1195,24 @@
         "title": "RulesetRef",
         "type": "object"
       },
+      "ScorePair": {
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "integer"
+          },
+          "home": {
+            "title": "Home",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "home",
+          "away"
+        ],
+        "title": "ScorePair",
+        "type": "object"
+      },
       "Scoring": {
         "additionalProperties": false,
         "properties": {
@@ -1195,6 +1508,15 @@
           "playoff"
         ],
         "title": "StageType",
+        "type": "string"
+      },
+      "TimePrecision": {
+        "enum": [
+          "exact",
+          "date_only",
+          "unknown"
+        ],
+        "title": "TimePrecision",
         "type": "string"
       },
       "ValidationErrorItem": {
@@ -1767,6 +2089,279 @@
         "summary": "List the seasons of a competition",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/api/v1/matches": {
+      "get": {
+        "description": "Matches in kickoff order with their current revision, paginated by cursor.\n\nMatches with a date but no time follow the timed matches of that day; matches with no\nknown date come last. `from`/`to` filter on the local date, so they exclude matches\nwith no known date. Unknown filter ids return an empty list.",
+        "operationId": "list_matches_api_v1_matches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "season_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Season Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "round_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Round Id"
+            }
+          },
+          {
+            "description": "Matches where the club plays home or away.",
+            "in": "query",
+            "name": "club_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Matches where the club plays home or away.",
+              "title": "Club Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MatchStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Earliest local date, inclusive.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Earliest local date, inclusive.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Latest local date, inclusive.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Latest local date, inclusive.",
+              "title": "To"
+            }
+          },
+          {
+            "description": "Page size (1 to 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size (1 to 100).",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous page's `next_cursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from a previous page's `next_cursor`.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "List matches",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/v1/matches/{match_id}": {
+      "get": {
+        "operationId": "get_match_api_v1_matches__match_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Match"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "Get a match",
+        "tags": [
+          "matches"
         ]
       }
     },

@@ -5,13 +5,14 @@ what they need through these functions, which return frozen dataclasses.
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from futverso.modules.catalog.models import Season, Stage, StageType
+from futverso.modules.catalog.models import Participation, Season, Stage, StageType
 from futverso.modules.catalog.rules import parse_ruleset_config
 
 
@@ -60,3 +61,25 @@ async def stage_context(session: AsyncSession, stage_id: uuid.UUID) -> StageCont
             penalty_shootout=knockout.penalty_shootout,
         ),
     )
+
+
+async def club_ids_for_participations(
+    session: AsyncSession, participation_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """``participation_id -> club_id`` for the given participations, in one query."""
+    if not participation_ids:
+        return {}
+    rows = await session.execute(
+        select(Participation.id, Participation.club_id).where(
+            Participation.id.in_(set(participation_ids))
+        )
+    )
+    return {participation_id: club_id for participation_id, club_id in rows.tuples()}
+
+
+async def participation_ids_for_club(session: AsyncSession, club_id: uuid.UUID) -> list[uuid.UUID]:
+    """Every participation of the club, in any season (empty for an unknown club)."""
+    rows = await session.scalars(
+        select(Participation.id).where(Participation.club_id == club_id).order_by(Participation.id)
+    )
+    return list(rows)
