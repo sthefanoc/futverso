@@ -2,23 +2,27 @@
 
 import math
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
-from sqlalchemy import MetaData
+from sqlalchemy import DateTime, MetaData, func
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from futverso.core.config import Settings
 
+# ``column_0_N_*`` spells every column of a multi-column constraint or index, so two
+# unique constraints that start with the same column (``competition_id``) never collide.
+# Names longer than 63 characters are truncated deterministically by SQLAlchemy.
 NAMING_CONVENTION: dict[str, str] = {
-    "ix": "ix_%(column_0_label)s",
-    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ix": "ix_%(column_0_N_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
     "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",
@@ -26,9 +30,26 @@ NAMING_CONVENTION: dict[str, str] = {
 
 
 class Base(DeclarativeBase):
-    """Declarative base for all ORM models. No models are defined in Stage 01."""
+    """Declarative base for all ORM models (domain modules under ``futverso.modules``)."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class TimestampMixin:
+    """``created_at`` and ``updated_at`` (timestamptz, set by the database).
+
+    ``eager_defaults`` fetches both values with ``RETURNING`` on insert and update, so they
+    never trigger an implicit (async-incompatible) lazy load after a commit.
+    """
+
+    __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012 - SQLAlchemy reads a plain dict
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
 
 
 # libpq (and psycopg's async connect) treat any connect_timeout below 2 seconds as 2.
