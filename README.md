@@ -8,11 +8,12 @@ A documentação técnica está na pasta `docs/`.
 
 Futverso is a modular football analytics, simulation, gaming and fantasy platform. It is
 built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQL and a
-Next.js frontend, with Celery arriving in a later Stage 01 task.
+Next.js frontend, with Celery workers (Redis broker) for background jobs.
 
 > Status: Stage 01 (project foundation) is in progress. The backend API (`apps/api`), its
 > CI, a Docker Compose local stack and the web app (`apps/web`, which shows the API
-> status) exist so far; `make dev` starts the API and the web app together. See
+> status) and an optional Celery worker and beat exist so far; `make dev` starts the API
+> and the web app together, `make dev-workers` adds the worker and beat. See
 > [development progress](docs/development-progress.md).
 
 ## Prerequisites
@@ -48,8 +49,25 @@ applied `alembic upgrade head`. Ports are published on `127.0.0.1` only: web 300
 8000, PostgreSQL 5432 and Redis 6379 (override with `WEB_PORT`, `API_PORT`,
 `POSTGRES_PORT`, `REDIS_PORT`). The web container reaches the API at `http://api:8000`
 over the Compose network and starts only once the API is healthy.
-Redis is not used by the API yet. Compose reads `.env` for interpolation only; the
-containers build their own database URL with the host `postgres`.
+Redis is the Celery broker; the API does not use it. Compose reads `.env` for
+interpolation only; the containers build their own database URL with the host `postgres`.
+
+### Workers (optional)
+
+The Celery worker and beat ([ADR-005](docs/adr/ADR-005-redis-celery-jobs-single-beat.md))
+belong to the Compose profile `workers`, so `make dev` does not start them:
+
+```bash
+make dev-workers            # everything from make dev, plus worker and beat
+make worker-smoke           # send futverso.system.ping and wait: prints task_id and round_trip_ms
+make logs SERVICE=worker    # JSON logs; a "worker heartbeat" line every WORKER_HEARTBEAT_SECONDS
+make down                   # stops the worker and beat too
+```
+
+Beat sends `futverso.system.heartbeat` every `WORKER_HEARTBEAT_SECONDS` (default 300; set
+`WORKER_HEARTBEAT_SECONDS=5` in `.env` to see it quickly). Run exactly one beat. The API's
+readiness does not depend on Redis: with Redis down, `/health/ready` stays 200 and the
+worker reconnects when Redis returns.
 
 ### Tests against the Compose database
 
@@ -60,6 +78,7 @@ host against it (pytest only allows loopback hosts):
 # in .env
 DATABASE_URL=postgresql+psycopg://futverso:change-me@127.0.0.1:5432/futverso
 TEST_DATABASE_URL=postgresql+psycopg://futverso:change-me@127.0.0.1:5432/futverso_test
+TEST_REDIS_URL=redis://127.0.0.1:6379/15
 ```
 
 ```bash
@@ -109,6 +128,11 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **Building behind a TLS-intercepting proxy:** see
   [apps/api/README.md](apps/api/README.md#container-image) and
   [apps/web/README.md](apps/web/README.md#container-image) (optional `build_ca` secret).
+- **`worker` stays unhealthy:** `make logs SERVICE=worker`. It cannot reach Redis
+  (`Cannot connect to redis://...`) or Settings failed. Its healthcheck is
+  `celery inspect ping`, not the API's HTTP check that the image declares.
+- **Worker logs `Connection to broker lost`:** Redis stopped or restarted; the worker
+  retries and resumes on its own (`make ps`, `make logs SERVICE=redis`).
 - **The reported commit is stale:** the image records `HEAD` at build time, not uncommitted
   changes; outside a git checkout it reports `unknown`.
 
@@ -177,7 +201,7 @@ only reads the process environment.
 | `make lint` | `lint-api` (`ruff check`, `ruff format --check`, `pyright` strict for `src/`) and `lint-web` (ESLint, Prettier check, `tsc`). |
 | `make format` | `format-api` (Ruff) and `format-web` (Prettier). |
 | `make test` | `test-api` (unit and API tests, no database) and `test-web` (Vitest, coverage threshold 80%). |
-| `make test-integration` | Tests against a real PostgreSQL (`TEST_DATABASE_URL` required). |
+| `make test-integration` | Tests against a real PostgreSQL (`TEST_DATABASE_URL` required) and Redis (`TEST_REDIS_URL`; skipped without it unless `FUTVERSO_REQUIRE_REDIS=1`). |
 | `make test-all` | Every API test (unit, API, integration) with coverage; fails under 85%. Web tests are not included. |
 | `make migrate` | `alembic upgrade head`. |
 | `make migrate-check` | `alembic check`: fail if the models and the migrated schema drift. |
@@ -189,10 +213,13 @@ only reads the process environment.
 | `make e2e-web` | Build, then run Playwright (desktop and mobile, axe) against a stub API. |
 | `make secrets-scan` | Scan the full git history for secrets with gitleaks (`GITLEAKS=/path/to/gitleaks` if not on `PATH`). |
 | `make dev-api` | Run the API on the host with auto-reload. |
+| `make dev-worker` | Run a Celery worker on the host (`REDIS_URL` from `.env`, e.g. the Compose Redis). |
 | `make dev` | Build and start the Compose stack and wait until it is healthy. |
-| `make down` | Stop the Compose stack, keeping the data volumes. |
+| `make dev-workers` | `make dev` plus the Celery worker and beat (profile `workers`). |
+| `make worker-smoke` | Send `futverso.system.ping` to the Compose worker and wait for the result. |
+| `make down` | Stop the Compose stack (worker and beat included), keeping the data volumes. |
 | `make build` | Build the API and web images (`futverso-api:local`, `futverso-web:local`). |
-| `make logs` | Follow Compose logs (`SERVICE=api` or `SERVICE=web` to filter). |
+| `make logs` | Follow Compose logs (`SERVICE=api`, `web`, `worker`, `beat`, ... to filter). |
 | `make ps` | Show the Compose services. |
 | `make dev-migrate` | Build the API image and re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
@@ -200,8 +227,7 @@ only reads the process environment.
 
 Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
 `format`, `test`, `audit`) run both halves, so they need Python/uv **and** Node 26/pnpm;
-use the `-api` targets for an API-only environment. Celery (01.5) is added by a later
-Stage 01 task.
+use the `-api` targets for an API-only environment.
 
 ## Continuous integration
 
@@ -215,7 +241,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 |---|---|
 | `quality` | `make lock-check`, `make setup-api`, `make lint-api`, `make openapi-check`, `make audit-api` |
 | `unit` | `make setup-api`, `make test-api` |
-| `integration` | PostgreSQL 17 service (UTF-8); `make setup-api`; version/encoding probe; `make migrate`, `make migrate-check`, `FUTVERSO_REQUIRE_DB=1 make test-integration`, `FUTVERSO_REQUIRE_DB=1 make test-all` |
+| `integration` | PostgreSQL 17 (UTF-8) and Redis 8 services; `make setup-api`; version/encoding probes; `make migrate`, `make migrate-check`, `make test-integration`, `make test-all` with `FUTVERSO_REQUIRE_DB=1` and `FUTVERSO_REQUIRE_REDIS=1` |
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
@@ -244,13 +270,16 @@ auto-merged.
 make test-api                               # API only; no PostgreSQL required
 make test-web                               # web only; needs Node 26 and pnpm
 export TEST_DATABASE_URL=postgresql+psycopg://futverso:change-me@localhost:5432/futverso_test
+export TEST_REDIS_URL=redis://127.0.0.1:6379/15  # optional: Celery round-trip tests
 make test-integration                       # fails if TEST_DATABASE_URL is missing
 make test-all                               # coverage report, --cov-fail-under=85
 ```
 
 Integration tests create and drop uniquely named scratch databases on the same server for
 the migration round trip, so the role in `TEST_DATABASE_URL` needs `CREATEDB`. Tests never
-use SQLite and block outbound network access (only loopback hosts are allowed).
+use SQLite and block outbound network access (only loopback hosts are allowed). The Redis
+tests start an in-process worker on a unique queue and delete only the keys they create;
+use a dedicated database index such as `/15`.
 
 ## OpenAPI contract
 

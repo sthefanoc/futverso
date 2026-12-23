@@ -123,6 +123,29 @@ The host integration suite and `make test-all` passed against this PostgreSQL 17
   when pnpm is installed in the image; pnpm works and nothing is blocked, so the warning
   is tracked as debt.
 
+### Celery (task 01.5a)
+
+Locked in `apps/api/uv.lock` on 2026-12-23 (`celery[redis]>=5.7.0`):
+
+| Package | Version |
+|---|---|
+| celery | 5.7.0 |
+| kombu | 5.7.0 (`redis` extra) |
+| redis (redis-py) | 8.2.1 |
+| billiard | 4.3.2 |
+| vine | 5.1.0 |
+| amqp | 5.4.2 (kombu dependency, unused with Redis) |
+| click | 8.5.1 |
+| celery-types (dev, type stubs) | 0.26.0 |
+
+- Redis server: 8.12.2 in Docker Compose (pinned by digest above); the CI `integration`
+  job uses the floating `redis:8` service image, like `postgres:17`, and records the exact
+  `redis_version` in its summary.
+- `celery-types` 0.26.0 covers the surface used here; Pyright strict passes on `src/` with
+  no Celery-specific ignores. If the stubs fall behind Celery, isolate the untyped calls with
+  narrowly scoped `# pyright: ignore[rule]` comments in `futverso/workers/` rather than
+  loosening the configuration.
+
 ## Consequences
 
 - Dependency upgrades are explicit lockfile changes, proposed weekly by Dependabot

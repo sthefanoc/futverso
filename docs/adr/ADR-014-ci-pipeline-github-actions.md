@@ -86,6 +86,14 @@ alone: healthy within 60 s, `/` contains `lang="pt-BR"`, and `/api/health/ready`
 container is always removed. Dependabot gains a `docker` entry for `/apps/web` (Node base
 minor and patch, majors ignored; ADR-011).
 
+## Update (2026-12-23, task 01.5a)
+
+The `integration` job gains a `redis:8` service container (floating major tag, same policy
+as `postgres:17`) for the Celery round-trip tests, a probe step that records
+`redis_version` and fails below 8, and `TEST_REDIS_URL=redis://127.0.0.1:6379/15` with
+`FUTVERSO_REQUIRE_REDIS=1`, so a missing Redis fails instead of skipping. The job count is
+unchanged (nine); the full Compose smoke job is task 01.5b.
+
 ## References
 
 - [docs/00-architecture.md §5, §7](../00-architecture.md)

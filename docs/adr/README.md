@@ -22,7 +22,7 @@ change the decision recorded in §2.
 | [ADR-002](ADR-002-modular-monolith-monorepo-postgresql.md) | Monorepo, modular monolith and a single PostgreSQL database | Accepted |
 | [ADR-003](ADR-003-sqlalchemy-async-psycopg-alembic-pydantic.md) | SQLAlchemy 2 async, psycopg 3, Alembic and Pydantic 2 | Accepted |
 | [ADR-004](ADR-004-nextjs-react-typescript-frontend.md) | Next.js App Router, React and TypeScript for the web app | Accepted |
-| ADR-005 | Redis for cache and broker, Celery for jobs with a single beat | In 00 §2; formalized in task 01.5 |
+| [ADR-005](ADR-005-redis-celery-jobs-single-beat.md) | Redis as broker, Celery for background jobs, a single beat | Accepted |
 | ADR-006 to ADR-010 | Own IDs and source adapters; rules per edition; immutable published results; read-only AI tools; anonymous-first MVP | In 00 §2; formalized when their stages start |
 | [ADR-011](ADR-011-reproducible-builds-and-runtime-versions.md) | Reproducible builds, lockfiles and documented runtime versions | Accepted |
 | ADR-012 | No mandatory ML provider dependency | In 00 §2; formalized in Stage 07/09 |
