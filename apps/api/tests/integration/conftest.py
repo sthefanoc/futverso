@@ -20,7 +20,7 @@ from alembic import command
 from alembic.config import Config
 from psycopg import sql
 from sqlalchemy.engine import URL, make_url
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from futverso.core.config import normalize_database_url
 from futverso.core.db import create_sessionmaker
@@ -138,5 +138,15 @@ async def session(
     try:
         async with create_sessionmaker(engine)() as db_session:
             yield db_session
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def sessions(migrated_database_url: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Extra sessions on the migrated database, for concurrency tests."""
+    engine = create_async_engine(migrated_database_url, hide_parameters=True)
+    try:
+        yield create_sessionmaker(engine)
     finally:
         await engine.dispose()

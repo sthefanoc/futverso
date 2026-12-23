@@ -1,0 +1,4 @@
+# Verified false positives only, one exact fingerprint per line (commit:file:rule:line).
+# generic-api-key matched the test argument "synthetic_uses=PUBLISHABLE" (a Python name,
+# not a credential); the line was reworded in a later commit of the same branch.
+5d00aaab7249ff9049205f4833fa72f7e7d92ce8:apps/api/tests/integration/provenance/test_provenance_service.py:generic-api-key:80

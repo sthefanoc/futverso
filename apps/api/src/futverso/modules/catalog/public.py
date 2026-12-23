@@ -12,7 +12,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from futverso.modules.catalog.models import Participation, Season, Stage, StageType
+from futverso.modules.catalog.models import (
+    Club,
+    Competition,
+    Participation,
+    Round,
+    Season,
+    Stage,
+    StageType,
+    Venue,
+)
 from futverso.modules.catalog.rules import parse_ruleset_config
 
 
@@ -83,3 +92,24 @@ async def participation_ids_for_club(session: AsyncSession, club_id: uuid.UUID) 
         select(Participation.id).where(Participation.club_id == club_id).order_by(Participation.id)
     )
     return list(rows)
+
+
+_ENTITIES: dict[str, type[Competition | Season | Stage | Round | Club | Venue]] = {
+    "competition": Competition,
+    "season": Season,
+    "stage": Stage,
+    "round": Round,
+    "club": Club,
+    "venue": Venue,
+}
+ENTITY_TYPES = frozenset(_ENTITIES)
+
+
+async def existing_ids(
+    session: AsyncSession, entity_type: str, ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The ids among ``ids`` that exist as ``entity_type`` (one of ``ENTITY_TYPES``)."""
+    model = _ENTITIES[entity_type]
+    if not ids:
+        return set()
+    return set(await session.scalars(select(model.id).where(model.id.in_(set(ids)))))

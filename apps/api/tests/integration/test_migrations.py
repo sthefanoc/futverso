@@ -49,6 +49,7 @@ def _tables(url: str) -> set[str]:
 BASELINE = "068eed79570d"
 CATALOG_CORE = "3f9246a44bb2"
 STRUCTURE = "4270b90f978f"
+MATCHES = "f9bcbf0100bc"
 CATALOG_TABLES = {"competition", "ruleset", "season", "club", "club_alias"}
 STRUCTURE_TABLES = {"venue", "participation", "stage", "stage_membership", "round"}
 MATCH_TABLES = {"dataset_release", "match", "match_revision"}
@@ -60,6 +61,22 @@ MATCH_TRIGGERS = {
     "trg_match_revision_projection_consistent",
 }
 MATCH_FUNCTIONS = {"matches_row_immutable", "matches_match_guard", "matches_check_projection"}
+PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
+PROVENANCE_TRIGGERS = {"trg_source_guard", "trg_source_record_guard", "trg_external_mapping_guard"}
+PROVENANCE_FUNCTIONS = {
+    "provenance_source_guard",
+    "provenance_source_record_guard",
+    "provenance_mapping_guard",
+}
+
+
+def _columns(url: str, table: str) -> set[str]:
+    engine = create_engine(_sync_url(url))
+    try:
+        with engine.connect() as connection:
+            return {str(column["name"]) for column in inspect(connection).get_columns(table)}
+    finally:
+        engine.dispose()
 
 
 def _season_unique_constraints(url: str) -> set[str]:
@@ -75,7 +92,7 @@ def _season_unique_constraints(url: str) -> set[str]:
 
 
 def _routines(url: str) -> tuple[set[str], set[str]]:
-    """Names of user triggers and of the catalog's and matches' plpgsql functions."""
+    """Names of user triggers and of the modules' plpgsql functions."""
     engine = create_engine(_sync_url(url))
     try:
         with engine.connect() as connection:
@@ -87,6 +104,7 @@ def _routines(url: str) -> tuple[set[str], set[str]]:
                     text(
                         "SELECT proname FROM pg_proc"
                         " WHERE proname LIKE 'catalog\\_%' OR proname LIKE 'matches\\_%'"
+                        " OR proname LIKE 'provenance\\_%'"
                     )
                 )
             )
@@ -118,14 +136,32 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         *CATALOG_TABLES,
         *STRUCTURE_TABLES,
         *MATCH_TABLES,
+        *PROVENANCE_TABLES,
     }
     assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
+    assert _routines(fresh_database_url) == (
+        {"trg_ruleset_immutable", *MATCH_TRIGGERS, *PROVENANCE_TRIGGERS},
+        {"catalog_ruleset_immutable", *MATCH_FUNCTIONS, *PROVENANCE_FUNCTIONS},
+    )
+    assert "source_id" in _columns(fresh_database_url, "club_alias")
+    assert "source_record_id" in _columns(fresh_database_url, "match_revision")
+
+    command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, MATCHES)
+    assert _version_rows(fresh_database_url) == [MATCHES]
+    assert _tables(fresh_database_url) == {
+        "alembic_version",
+        *CATALOG_TABLES,
+        *STRUCTURE_TABLES,
+        *MATCH_TABLES,
+    }
     assert _routines(fresh_database_url) == (
         {"trg_ruleset_immutable", *MATCH_TRIGGERS},
         {"catalog_ruleset_immutable", *MATCH_FUNCTIONS},
     )
-
-    command.check(config)  # raises if models and schema drift
+    assert "source_id" not in _columns(fresh_database_url, "club_alias")
+    assert "source_record_id" not in _columns(fresh_database_url, "match_revision")
 
     command.downgrade(config, STRUCTURE)
     assert _version_rows(fresh_database_url) == [STRUCTURE]
@@ -185,3 +221,5 @@ def test_offline_sql_generation(capsys: pytest.CaptureFixture[str]) -> None:
     assert "CREATE TABLE stage_membership (" in output
     assert "CREATE TABLE match_revision (" in output
     assert "CREATE CONSTRAINT TRIGGER trg_match_projection_consistent" in output
+    assert "CREATE TABLE source_record (" in output
+    assert "CREATE TRIGGER trg_source_record_guard" in output

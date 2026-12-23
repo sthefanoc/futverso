@@ -52,8 +52,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.2a | Competition structure schema: `stage` (ruleset override through a composite FK), `participation` (status, never deleted), `stage_membership` (groups as `group_code`), `round`, `venue`; write services; `check_season_structure` (advancement targets); ADR-017 | 02.1b | Merged (2026-12-23, `3ad6ff4`) | [#20](https://github.com/sthefanoc/futverso/pull/20) |
 | 02.2b | `GET /seasons/{id}/stages` and `GET /stages/{id}/rounds` on the ADR-016 contract; OpenAPI and TypeScript client | 02.2a | Merged (2026-12-23, `8ad117f`) | [#22](https://github.com/sthefanoc/futverso/pull/22) |
 | 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | Merged | [#24](https://github.com/sthefanoc/futverso/pull/24) (`30aae7f`) |
-| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | In Review | [#26](https://github.com/sthefanoc/futverso/pull/26) |
-| 02.4 | `source`, `source_record`, `external_mapping`, `point_adjustment`, `outbox_event`; `club_alias.source_id`; revisions never deleted | 02.3b | Planned | |
+| 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Merged (2026-12-23, `5a6c37e`) | [#26](https://github.com/sthefanoc/futverso/pull/26) |
+| 02.4a | `source` (licence review), `source_record` (checksum, purge-only), `external_mapping` (reviewed lifecycle), guard triggers; the `publish_release` licence gate; `club_alias.source_id`, `match_revision.source_record_id`; finished → awarded correction-only; ADR-018 | 02.3b | In Review | [#28](https://github.com/sthefanoc/futverso/pull/28) |
+| 02.4b | `point_adjustment`, `outbox_event`; ADR-019, ADR-020 | 02.4a | Planned | |
 | 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
 
 ## Pull request log
@@ -85,7 +86,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#23](https://github.com/sthefanoc/futverso/pull/23) | Build promote task 02.2b to production | `production` | Merged (2026-12-23, `320b408`) |
 | [#24](https://github.com/sthefanoc/futverso/pull/24) | Feat add match revisions and dataset releases | `staging` | Merged (2026-12-23, `30aae7f`) |
 | [#25](https://github.com/sthefanoc/futverso/pull/25) | Build promote task 02.3a to production | `production` | Merged (2026-12-23, `1b3c974`) |
-| [#26](https://github.com/sthefanoc/futverso/pull/26) | Feat add match list api and client | `staging` | In Review |
+| [#26](https://github.com/sthefanoc/futverso/pull/26) | Feat add match list api and client | `staging` | Merged (2026-12-23, `5a6c37e`) |
+| [#27](https://github.com/sthefanoc/futverso/pull/27) | Build promote task 02.3b to production | `production` | Merged (2026-12-23; `production` at `278156f`) |
+| [#28](https://github.com/sthefanoc/futverso/pull/28) | Feat add source provenance and licence gate | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -570,8 +573,44 @@ UTF8 cluster; CI is authoritative on 17), Redis 8, Node 26.15.1 and pnpm 12.30.1
 | Stability | new API, error and key tests | 57 passed in 3 consecutive runs |
 | Client | `make test-web` | 67 passed (api-client 17) |
 
+## Owner decisions (Stage 02)
+
+Approved by the owner on 2026-12-23:
+
+- **Round is part of the immutable match identity.** `match.round_id` cannot change after
+  creation (`trg_match_guard`), so ingestion creates rounds before matches.
+- **An awarded result over a played match is a correction.** Enforced in 02.4a:
+  `TRANSITIONS[finished]` is `{finished}`; only `cause=correction` may award a finished
+  match.
+
+Owner decisions approved on 2026-12-23 and implemented in 02.4a
+([ADR-018](adr/ADR-018-source-provenance-and-licence-gate.md)):
+
+1. Rejecting a source blocks new records, mappings and publications. Purging payloads
+   stays allowed. Published revisions and their checksums stay. The takedown procedure is
+   decided at the Stage 03 licence gate.
+2. `provenance` is a leaf module (`provenance.models` imports only `core.db`).
+3. Point adjustments are stage-scoped, within ±99 points (recorded only; 02.4b).
+4. Licence states are `pending`, `approved` and `rejected`.
+5. Only `finished → awarded` becomes correction-only. Whether `awarded → finished` should
+   also be correction-only stays open (decide later).
+
+## Validation results (task 02.4a)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0 and PostgreSQL 16.15 (a
+throwaway UTF8 cluster; CI is authoritative on 17).
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `ruff check`, `ruff format --check`, `pyright` on `src tests migrations` | Pass (Pyright strict 0 errors) |
+| Contract | `make openapi-check` | Pass; `openapi.json` unchanged (no endpoint in 02.4a) |
+| Migrations | `alembic upgrade head`, `alembic check`, `test_migrations.py` | Pass; `9f27a55eb1ca` round trip to `f9bcbf0100bc` and back; no drift for the partial unique index or the partial `match_revision` index |
+| Full suite | `pytest --cov=futverso` (with `TEST_DATABASE_URL`) | 559 passed, 3 skipped (Redis, not run locally; CI runs them); coverage 98.71%; `modules/provenance` 100% except two defensive lines of `service.py` (98%) |
+| Guards | `test_provenance_constraints.py` (raw SQL) | Deletes, identity changes, non-purge updates and invalid mapping transitions fail with SQLSTATE 23000; CHECKs with 23514; the partial unique index with 23505 |
+| Licence gate | `test_publish_gate.py` | Ingestion without a record, unknown records, pending or display-less sources refuse the whole release; rejection keeps published revisions |
+| Concurrency | `test_provenance_concurrency.py` | Review waits for an in-flight publication; a publication waits for a review and sees the rejection; 2 passed in 3 consecutive runs, no sleeps |
+
 ## Next recommended task
 
-**02.4 Sources and mappings**, after 02.3b merges: `source`, `source_record`,
-`external_mapping`, `point_adjustment` and `outbox_event`, plus `club_alias.source_id`;
-revisions are never deleted.
+**02.4b Adjustments and outbox**, after 02.4a merges: `point_adjustment` (stage-scoped,
+±99) and `outbox_event`; ADR-019 and ADR-020.
