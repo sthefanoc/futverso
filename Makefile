@@ -4,9 +4,9 @@
 # required. Web targets (*-web, client*) run the pnpm workspace (apps/web, packages/*).
 # setup, lint, format, test and audit aggregate the API and web variants.
 # Docker targets (dev, dev-workers, worker-smoke, down, build, logs, ps, dev-migrate,
-# clean-volumes) drive compose.yaml (postgres, redis, migrate, api, web, and the optional
-# worker and beat of the "workers" profile); Compose reads the same .env for variable
-# interpolation only.
+# clean-volumes, compose-smoke) drive compose.yaml (postgres, redis, migrate, api, web, and
+# the optional worker and beat of the "workers" profile); Compose reads the same .env for
+# variable interpolation only.
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
@@ -36,7 +36,7 @@ REQUIRE_PNPM = @command -v $(PNPM) >/dev/null 2>&1 || { \
 	format-web test test-api test-web test-integration test-all migrate migrate-check openapi \
 	openapi-check client client-check audit audit-api audit-web secrets-scan dev-api dev-web \
 	dev-worker build-web start-web e2e-web dev dev-workers worker-smoke down build logs ps \
-	dev-migrate clean-volumes seed-demo
+	dev-migrate clean-volumes compose-smoke seed-demo
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -192,6 +192,12 @@ clean-volumes: ## DESTRUCTIVE: delete the Compose data volumes (requires CONFIRM
 		exit 1; \
 	fi
 	$(COMPOSE_ALL) down --volumes --remove-orphans
+
+# Runs in its own Compose project (futverso-smoke) and always deletes that project's volumes;
+# the `futverso` development stack and its data are never touched. Uses the same loopback
+# ports, so stop `make dev` first. COMPOSE_SMOKE_FILES adds machine-local compose overrides.
+compose-smoke: ## Full-stack smoke test in a throwaway Compose project (same script as CI)
+	GIT_COMMIT_SHA=$(GIT_COMMIT_SHA) scripts/compose-smoke.sh
 
 seed-demo: ## Load demo data (none yet: see the message)
 	@echo "No demo data yet: domain models arrive in Stage 02 and licensed fixtures in Stage 03."

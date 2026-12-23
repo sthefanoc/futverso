@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# Full-stack Docker Compose smoke test (task 01.5b, ADR-014/ADR-015).
+#
+# Builds the images, starts every service (worker and beat included) in a DEDICATED
+# Compose project, probes the stack end to end and always removes that project's
+# containers, networks and volumes on exit. It never touches the `futverso` development
+# project or its data volumes.
+#
+#   make compose-smoke
+#
+# Environment (all optional):
+#   COMPOSE_SMOKE_PROJECT     Compose project name (default: futverso-smoke)
+#   COMPOSE_SMOKE_FILES       extra compose files, colon-separated, appended after
+#                             compose.yaml (e.g. a machine-local build override)
+#   GIT_COMMIT_SHA            commit expected from /api/v1/version (default: git HEAD)
+#   WORKER_HEARTBEAT_SECONDS  beat heartbeat interval inside the smoke stack (default: 5)
+#   API_PORT / WEB_PORT       published loopback ports (defaults: 8000 / 3000)
+#   POSTGRES_USER / POSTGRES_DB  must match compose.yaml (defaults: futverso / futverso)
+#   GITHUB_STEP_SUMMARY       when set (GitHub Actions), a results table is appended to it
+#
+# Requires docker (with Compose v2), curl and jq. Exit code 0 only if every probe passed.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+PROJECT="${COMPOSE_SMOKE_PROJECT:-futverso-smoke}"
+API_PORT="${API_PORT:-8000}"
+WEB_PORT="${WEB_PORT:-3000}"
+PG_USER="${POSTGRES_USER:-futverso}"
+PG_DB="${POSTGRES_DB:-futverso}"
+GIT_COMMIT_SHA="${GIT_COMMIT_SHA:-$(git rev-parse HEAD)}"
+WORKER_HEARTBEAT_SECONDS="${WORKER_HEARTBEAT_SECONDS:-5}"
+export GIT_COMMIT_SHA WORKER_HEARTBEAT_SECONDS
+
+API="http://127.0.0.1:${API_PORT}"
+WEB="http://127.0.0.1:${WEB_PORT}"
+SENTINEL_SCHEMA="compose_smoke"
+
+compose_args=(-p "$PROJECT" -f compose.yaml)
+if [[ -n "${COMPOSE_SMOKE_FILES:-}" ]]; then
+  IFS=':' read -r -a extra_files <<< "$COMPOSE_SMOKE_FILES"
+  for file in "${extra_files[@]}"; do
+    [[ -n "$file" ]] && compose_args+=(-f "$file")
+  done
+fi
+compose_args+=(--profile workers)
+
+dc() { docker compose "${compose_args[@]}" "$@"; }
+
+results=()   # "name|result|detail" rows for the summary table
+current=""
+
+log() { printf '[compose-smoke] %s\n' "$*" >&2; }
+fail() {
+  log "FAIL: ${current:+${current}: }$*"
+  [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::error title=compose-smoke::${current:+${current}: }$*"
+  results+=("${current:-setup}|FAIL|$*")
+  exit 1
+}
+now_ms() { date +%s%3N; }
+pass() { results+=("${current}|ok|$*"); log "ok: ${current}: $*"; }
+
+write_summary() {
+  local row name result detail
+  {
+    echo "### Compose smoke (project \`${PROJECT}\`, commit \`${GIT_COMMIT_SHA:0:7}\`)"
+    echo ""
+    echo "| Check | Result | Detail |"
+    echo "|---|---|---|"
+    for row in "${results[@]}"; do
+      IFS='|' read -r name result detail <<< "$row"
+      echo "| ${name} | ${result} | ${detail} |"
+    done
+  } > "${SUMMARY_FILE}"
+  cat "${SUMMARY_FILE}" >&2
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    cat "${SUMMARY_FILE}" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+cleanup() {
+  local rc=$?
+  set +e
+  if (( rc != 0 )); then
+    log "dumping service state and logs (exit code ${rc})"
+    dc ps --all >&2
+    dc logs --no-color --timestamps >&2
+  fi
+  write_summary
+  log "tearing down project ${PROJECT} (containers, networks, volumes)"
+  dc down --volumes --remove-orphans >&2
+  rm -rf "${SUMMARY_FILE}" "${tmp}"
+  exit "$rc"
+}
+
+for tool in docker curl jq git; do
+  command -v "$tool" >/dev/null 2>&1 || { log "error: ${tool} not found on PATH"; exit 127; }
+done
+docker compose version >/dev/null 2>&1 || { log "error: docker compose (v2) is required"; exit 127; }
+
+SUMMARY_FILE="$(mktemp)"
+tmp="$(mktemp -d)"
+trap cleanup EXIT
+
+# Retry a command with exponential backoff (Docker Hub rate limits and transient errors).
+retry() {
+  local attempts=$1 delay=5 n=1
+  shift
+  until "$@"; do
+    if (( n >= attempts )); then
+      return 1
+    fi
+    log "attempt ${n}/${attempts} failed; retrying in ${delay}s: $*"
+    sleep "$delay"
+    n=$((n + 1))
+    delay=$((delay * 2))
+  done
+}
+
+# Print the HTTP status of a GET (000 when the request fails); the body goes to $2.
+http_status() { curl -sS -o "$2" -w '%{http_code}' --max-time 10 "$1" || echo "000"; }
+
+current="pull images"
+t0=$(now_ms)
+retry 4 dc pull --quiet postgres redis || fail "could not pull postgres/redis"
+pass "$(( ($(now_ms) - t0) / 1000 ))s"
+
+current="build images"
+t0=$(now_ms)
+retry 3 dc build || fail "docker compose build failed"
+pass "api + web in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="stack up --wait"
+t0=$(now_ms)
+dc up --detach --wait --wait-timeout 180 || fail "services did not become healthy"
+pass "all services healthy in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="web homepage"
+code="$(http_status "${WEB}/" "$tmp/home.html")"
+[[ "$code" == "200" ]] || fail "GET / returned ${code}"
+grep -q 'lang="pt-BR"' "$tmp/home.html" || fail 'homepage has no lang="pt-BR"'
+pass "GET / 200, lang=pt-BR"
+
+current="readiness via web proxy"
+code=""
+for _ in $(seq 1 10); do
+  code="$(http_status "${WEB}/api/health/ready" "$tmp/ready.json")"
+  [[ "$code" == "200" ]] && break
+  sleep 1
+done
+[[ "$code" == "200" ]] || fail "GET /api/health/ready returned ${code}: $(head -c 300 "$tmp/ready.json")"
+[[ "$(jq -r .status "$tmp/ready.json")" == "ready" ]] || fail "unexpected body $(cat "$tmp/ready.json")"
+pass 'GET /api/health/ready 200 {"status":"ready"}'
+
+current="api liveness"
+code="$(http_status "${API}/health/live" "$tmp/live.json")"
+[[ "$code" == "200" ]] || fail "GET ${API}/health/live returned ${code}"
+pass "GET /health/live 200"
+
+current="version commit"
+code="$(http_status "${WEB}/api/v1/version" "$tmp/version.json")"
+[[ "$code" == "200" ]] || fail "GET /api/v1/version returned ${code}"
+commit="$(jq -r .commit "$tmp/version.json")"
+[[ "$commit" == "$GIT_COMMIT_SHA" ]] || fail "commit '${commit}' != expected '${GIT_COMMIT_SHA}'"
+pass "commit ${commit:0:7} matches"
+
+current="migrations at head"
+db_rev="$(dc exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -tAc \
+  'select version_num from alembic_version' | tr -d '[:space:]')" || fail "could not read alembic_version"
+head_rev="$(dc exec -T api alembic heads | awk 'NR==1 {print $1}')" || fail "alembic heads failed"
+[[ -n "$db_rev" && "$db_rev" == "$head_rev" ]] || fail "database at '${db_rev}', head is '${head_rev}'"
+pass "alembic_version ${db_rev} = head"
+
+worker_smoke() {
+  dc exec -T worker python -m futverso.cli.worker_smoke --timeout "$1" > "$tmp/ping.json"
+}
+
+current="worker ping"
+worker_smoke 60 || fail "futverso.system.ping did not complete"
+pass "round trip $(jq -r .round_trip_ms "$tmp/ping.json") ms"
+
+current="beat heartbeat"
+t0=$(now_ms)
+found=""
+for _ in $(seq 1 60); do
+  if grep -q '"worker heartbeat"' < <(dc logs --no-color worker 2>/dev/null); then
+    found=1
+    break
+  fi
+  sleep 1
+done
+[[ -n "$found" ]] || fail "no \"worker heartbeat\" log line within 60s (interval ${WORKER_HEARTBEAT_SECONDS}s)"
+pass "heartbeat logged after $(( ($(now_ms) - t0) / 1000 ))s (interval ${WORKER_HEARTBEAT_SECONDS}s)"
+
+# Short Redis outage (well under the worker healthcheck budget): the API must stay ready
+# because it does not depend on Redis (ADR-005), and the worker must reconnect afterwards.
+current="redis outage"
+dc stop redis >/dev/null 2>&1 || fail "could not stop redis"
+sleep 3
+code_web="$(http_status "${WEB}/api/health/ready" "$tmp/ready-outage.json")"
+code_api="$(http_status "${API}/health/ready" "$tmp/ready-outage-api.json")"
+dc start redis >/dev/null 2>&1 || fail "could not start redis"
+[[ "$code_web" == "200" && "$code_api" == "200" ]] \
+  || fail "readiness during the outage: web proxy ${code_web}, api ${code_api} (expected 200)"
+dc up --detach --wait --wait-timeout 60 redis >/dev/null 2>&1 || fail "redis did not become healthy again"
+t0=$(now_ms)
+worker_smoke 90 || fail "worker did not process a ping after redis came back"
+pass "ready 200 during outage; ping ok $(( ($(now_ms) - t0) / 1000 ))s after restart"
+
+# Data survives `down` (without -v) and `up` again.
+current="persistence across restart"
+token="smoke-$(date +%s)-$$"
+dc exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -q \
+  -c "create schema if not exists ${SENTINEL_SCHEMA}" \
+  -c "create table ${SENTINEL_SCHEMA}.sentinel (token text primary key)" \
+  -c "insert into ${SENTINEL_SCHEMA}.sentinel values ('${token}')" >/dev/null \
+  || fail "could not write the sentinel row"
+t0=$(now_ms)
+dc down >/dev/null 2>&1 || fail "docker compose down failed"
+dc up --detach --wait --wait-timeout 180 >/dev/null 2>&1 || fail "stack did not come back healthy"
+restart_s=$(( ($(now_ms) - t0) / 1000 ))
+got="$(dc exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -tAc \
+  "select token from ${SENTINEL_SCHEMA}.sentinel" | tr -d '[:space:]')" || fail "sentinel table missing after restart"
+dc exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -q \
+  -c "drop schema ${SENTINEL_SCHEMA} cascade" >/dev/null || fail "could not drop the sentinel schema"
+[[ "$got" == "$token" ]] || fail "sentinel row lost after down/up (got '${got}')"
+pass "sentinel row kept across down/up (${restart_s}s); schema dropped"
+
+current="no secrets in logs"
+dc logs --no-color > "$tmp/all.log" 2>&1
+if grep -q 'change-me' "$tmp/all.log"; then
+  fail "the database password appears in the service logs"
+fi
+pass "database password absent from all service logs"
+
+current=""
+log "all checks passed"
