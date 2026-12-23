@@ -165,8 +165,8 @@ took 2.2 s with a warm shutdown.
 
 ## Cost
 
-The API image grows from 298.3 MB to 335.3 MB in the local store (+37 MB for Celery,
-kombu, billiard, redis-py and the click helpers). The worker and beat use 68 MB and 52 MB
+The API image grows from 206 MB to 231 MB as reported by the CI runner (298.3 MB to
+335.3 MB in the local store) for Celery, kombu, billiard, redis-py and the click helpers. The worker and beat use 68 MB and 52 MB
 of memory at rest.
 
 ## What is deferred

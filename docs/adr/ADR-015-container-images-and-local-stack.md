@@ -74,7 +74,8 @@ a sound basis for later deployments.
 
 - Images are reproducible from the lockfile and digests; base-image updates are explicit
   Dependabot PRs.
-- The image is 206 MB as reported by the CI runner (mostly the Debian slim base); acceptable
+- The image is 231 MB as reported by the CI runner since task 01.5a (206 MB before Celery
+  and its dependencies; mostly the Debian slim base); acceptable
   for now, revisit with a distroless or smaller base if deployment size matters. The web
   image is 288 MB on the CI runner (408 MB in the local containerd store, which counts
   compressed content plus unpacked layers), mostly the Node base; the
