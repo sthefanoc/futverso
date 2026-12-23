@@ -59,6 +59,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#10](https://github.com/sthefanoc/futverso/pull/10) | Build promote stage 01 tasks 01.2 to 01.4b to production | `production` | Open |
 | [#11](https://github.com/sthefanoc/futverso/pull/11) | Build(deps): web-minor-patch group (Dependabot) | `staging` | Open |
 | [#12](https://github.com/sthefanoc/futverso/pull/12) | Feat add celery worker and beat profile | `staging` | In Review |
+| [#14](https://github.com/sthefanoc/futverso/pull/14) | Ci bump uv to 0.14.0 in the api pipeline | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
