@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Sequence
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.modules.ingestion.models import (
@@ -47,7 +48,7 @@ async def latest_staged(
         return {}
     result = await session.scalars(
         select(StagingRecord)
-        .distinct(StagingRecord.external_id)
+        .ext(distinct_on(StagingRecord.external_id))
         .where(
             StagingRecord.source_id == source_id,
             StagingRecord.record_type == RecordType.MATCH,

@@ -17,6 +17,7 @@ from futverso.modules.provenance.models import LicenceStatus, Source
 from futverso.modules.provenance.rules import payload_checksum
 
 __all__ = [
+    "LicenceStatus",
     "PublishableRecord",
     "SourceSummary",
     "SourceUsageNotPermittedError",

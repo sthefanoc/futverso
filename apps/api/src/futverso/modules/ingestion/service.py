@@ -53,7 +53,6 @@ from futverso.modules.ingestion.models import (
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.errors import SourceUsageNotPermittedError
-from futverso.modules.provenance.models import LicenceStatus
 
 MAX_ISSUES = 1000
 _SCOPE = re.compile(r"[a-z][a-z0-9_]*:[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}")
@@ -152,7 +151,7 @@ async def _check_source(
         raise SourceNotEnabledError(
             "Only synthetic sources can be ingested until the Stage 03 licence gate."
         )
-    if not (source.licence_status == LicenceStatus.APPROVED and source.allows_storage):
+    if not (source.licence_status == provenance.LicenceStatus.APPROVED and source.allows_storage):
         raise SourceUsageNotPermittedError("The source's licence does not allow storage.")
 
 
@@ -392,24 +391,25 @@ async def sync(
             resume_run_id=resume_run_id,
             now=started,
         )
+        run_id = run.id
         try:
             code = await _run_pages(
                 session, provider, run, season_ref, max_pages=max_pages,
                 max_issues=max_issues, now=started,
             )  # fmt: skip
         except ProviderError as exc:
-            await _fail(session, run.id, started, exc.code)
+            await _fail(session, run_id, started, exc.code)
             raise IngestionSourceError(exc.code, exc.detail) from None
         except _RunFailedError as exc:
-            await _fail(session, run.id, started, exc.code)
+            await _fail(session, run_id, started, exc.code)
             raise exc.error from None
         except AppError as exc:
-            await _fail(session, run.id, started, exc.code)
+            await _fail(session, run_id, started, exc.code)
             raise
         except BaseException:
-            await _fail(session, run.id, started, "INTERNAL_ERROR")
+            await _fail(session, run_id, started, "INTERNAL_ERROR")
             raise
-        return _report(await _finish(session, run.id, started, code))
+        return _report(await _finish(session, run_id, started, code))
 
 
 async def _fail(session: AsyncSession, run_id: uuid.UUID, now: datetime, code: str) -> None:
