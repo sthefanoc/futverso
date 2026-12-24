@@ -7,6 +7,7 @@ licence gate of every published change (ADR-018).
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +20,7 @@ from futverso.modules.provenance.models import (
     MappingEntity,
     MappingStatus,
     Source,
+    SourceRecord,
 )
 from futverso.modules.provenance.rules import payload_checksum
 
@@ -33,6 +35,7 @@ __all__ = [
     "active_mappings",
     "lock_publishable_records",
     "payload_checksum",
+    "records_acquired_at",
     "source_by_id",
     "source_by_slug",
 ]
@@ -124,3 +127,17 @@ async def active_mappings(
         key: MappingView(canonical_id=canonical_id, status=MappingStatus(status), mapping_id=id_)
         for key, canonical_id, status, id_ in rows
     }
+
+
+async def records_acquired_at(
+    session: AsyncSession, record_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, datetime]:
+    """``record id -> acquired_at`` of the known records among ``record_ids``."""
+    if not record_ids:
+        return {}
+    rows = await session.execute(
+        select(SourceRecord.id, SourceRecord.acquired_at).where(
+            SourceRecord.id.in_(set(record_ids))
+        )
+    )
+    return {record_id: acquired_at for record_id, acquired_at in rows}
