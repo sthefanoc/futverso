@@ -12,30 +12,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.modules.catalog import service as catalog
 from futverso.modules.catalog.models import StageType
+from futverso.modules.ingestion import publish, service
 from futverso.modules.ingestion import reconcile as reconcile_service
-from futverso.modules.ingestion import service
 from futverso.modules.ingestion.contract import (
     FootballProvider,
     IssueCode,
     Page,
     ProviderError,
-    ProviderMatchDTO,
     StagedItem,
 )
 from futverso.modules.ingestion.models import (
     IngestionIssue,
     IngestionRun,
     IssueResolution,
-    ReconcileOutcome,
-    StagingReconciliation,
     StagingRecord,
 )
+from futverso.modules.ingestion.publish import ApproveReport
 from futverso.modules.ingestion.reconcile import ReconcileReport
-from futverso.modules.ingestion.reconciliation import to_state
 from futverso.modules.ingestion.service import RunReport
 from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
-from futverso.modules.matches.models import ReleaseCause
-from futverso.modules.matches.service import NewMatch, publish_release
 from futverso.modules.provenance import service as provenance
 from futverso.modules.provenance.models import MappingEntity, Source, SourceKind, SourceRecord
 from futverso.modules.provenance.service import SourceUses
@@ -241,44 +236,16 @@ async def reconcile(session: AsyncSession, source_id: uuid.UUID, **kwargs: Any) 
     )
 
 
+async def approve(session: AsyncSession, source_id: uuid.UUID, **kwargs: Any) -> ApproveReport:
+    return await publish.approve(
+        session, source_id=source_id, season_ref=SEASON_REF, actor=ACTOR, now=NOW, **kwargs
+    )
+
+
 async def publish_new(session: AsyncSession, source_id: uuid.UUID, world: World) -> int:
-    """Publishes every ``new`` verdict as 03.4 will (in tests only) and confirms a match
-    mapping for each; returns how many were published."""
-    await session.rollback()
-    rows = (
-        await session.execute(
-            select(StagingRecord, StagingReconciliation)
-            .join(StagingReconciliation)
-            .where(StagingReconciliation.outcome == ReconcileOutcome.NEW)
-        )
-    ).all()
-    planned: list[tuple[str, NewMatch]] = []
-    for record, verdict in rows:
-        dto = ProviderMatchDTO.model_validate(record.normalized_payload)
-        venue = world.venues.get(dto.venue_ref or "")
-        planned.append((
-            record.external_id,
-            NewMatch(
-                stage_id=world.stage_id,
-                home_participation_id=world.participations[dto.home_ref],
-                away_participation_id=world.participations[dto.away_ref],
-                state=to_state(dto, venue), observed_at=NOW,
-                round_id=world.rounds[dto.round_ref or ""], leg=dto.leg,
-                slot=verdict.planned_slot,
-            ),
-        ))  # fmt: skip
-    if not planned:
-        return 0
-    result = await publish_release(
-        session, cause=ReleaseCause.MANUAL, created_by=ACTOR,
-        changes=[change for _, change in planned],
-    )  # fmt: skip
-    refs = {
-        (MappingEntity.MATCH, external_id): match_id
-        for (external_id, _), match_id in zip(planned, result.match_ids, strict=True)
-    }
-    await map_refs(session, source_id, refs)
-    return len(planned)
+    """Publishes the reconciled records (``ingest approve``); returns how many."""
+    del world
+    return (await approve(session, source_id)).records_published
 
 
 async def open_issues(session: AsyncSession, code: IssueCode | None = None) -> list[IngestionIssue]:

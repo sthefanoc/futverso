@@ -73,6 +73,21 @@ async def block(session: AsyncSession, record_id: uuid.UUID) -> None:
     )
 
 
+async def mark_published(session: AsyncSession, versions: dict[uuid.UUID, int]) -> None:
+    """Publishes each reconciled record at its version (ADR-024); others are left alone."""
+    for version in sorted(set(versions.values())):
+        ids = [record_id for record_id, v in versions.items() if v == version]
+        await session.execute(
+            update(StagingRecord)
+            .where(
+                StagingRecord.id.in_(ids),
+                StagingRecord.validation_state == ValidationState.RECONCILED,
+            )
+            .values(validation_state=ValidationState.PUBLISHED, published_version=version)
+            .execution_options(synchronize_session=False)
+        )
+
+
 async def latest_in_scope(
     session: AsyncSession, source_id: uuid.UUID, scope: str, after: str | None, limit: int
 ) -> Sequence[Row[StagingRecord, str]]:
