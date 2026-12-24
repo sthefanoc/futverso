@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-24 (task 03.1, ingestion contract and staging).
+Last updated: 2026-12-24 (task 03.2, awarded to finished as correction-only).
 
 ## Status legend
 
@@ -67,8 +67,8 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 
 | Task | Scope | Depends on | Status | PR |
 |---|---|---|---|---|
-| 03.1 | `FootballProvider` protocol and DTOs; a synthetic CSV adapter (fictional files, no network); `ingestion_run`, `staging_record`, `ingestion_issue` with guard triggers; a resumable, idempotent staging run service; provenance batch observations; the synthetic-only guard; ADR-022 | Stage 02 | In Review | [#37](https://github.com/sthefanoc/futverso/pull/37) |
-| 03.2 | `awarded → finished` correction-only (`TRANSITIONS[awarded] = {awarded}`) | — | Planned | — |
+| 03.1 | `FootballProvider` protocol and DTOs; a synthetic CSV adapter (fictional files, no network); `ingestion_run`, `staging_record`, `ingestion_issue` with guard triggers; a resumable, idempotent staging run service; provenance batch observations; the synthetic-only guard; ADR-022 | Stage 02 | Merged (2026-12-24, `7d6b4c2`, [staging run 51494952186](https://github.com/sthefanoc/futverso/actions/runs/51494952186)) | [#37](https://github.com/sthefanoc/futverso/pull/37) |
+| 03.2 | `awarded → finished` correction-only (`TRANSITIONS[awarded] = {awarded}`) | — | In Review | [#39](https://github.com/sthefanoc/futverso/pull/39) |
 | 03.3 | Reconciliation through confirmed `external_mapping` (no fuzzy merge), quarantine, issue resolution; admin CLI `ingest sync`/`report`; the CLI traceback debt | 03.1 | Planned | — |
 | 03.4 | Publication: `ingest approve` → `publish_release(cause=ingestion)`; zero duplicate revisions on reimport; match mappings for created matches; `source_refs` on the match API; structure check after each imported season | 03.2, 03.3 | Planned | — |
 | 03.5 | Coverage and quality: `source_coverage`, fixture counts and pairs, certified/partial/blocked editions, `GET /seasons/{id}/coverage`, `GET /sources` | 03.4 | Planned | — |
@@ -119,7 +119,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | [#34](https://github.com/sthefanoc/futverso/pull/34) | Docs close stage 02 | `staging` | Merged (2026-12-24, `274d711`) |
 | [#35](https://github.com/sthefanoc/futverso/pull/35) | Docs mark stage 02 completed | `staging` | Merged (2026-12-24, `c58f430`) |
 | [#36](https://github.com/sthefanoc/futverso/pull/36) | Build promote stage 02 closure to production | `production` | Merged (2026-12-24; `production` at `9ddcda2`) |
-| [#37](https://github.com/sthefanoc/futverso/pull/37) | Feat add ingestion contract and staging | `staging` | In Review |
+| [#37](https://github.com/sthefanoc/futverso/pull/37) | Feat add ingestion contract and staging | `staging` | Merged (2026-12-24, `7d6b4c2`) |
+| [#38](https://github.com/sthefanoc/futverso/pull/38) | Build promote task 03.1 to production | `production` | Merged (2026-12-24; `production` at `6e1c0ec`) |
+| [#39](https://github.com/sthefanoc/futverso/pull/39) | Fix make awarded to finished correction-only | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -451,7 +453,6 @@ development agents schedule. Resolved items are listed separately below.
 | Withdrawn and excluded clubs | Participations keep `status`/`left_on` and their memberships; whether their results count is a regulation rule, not modelled yet (ruleset v2). | Orchestrator | Stage 04 |
 | Group code rule is service-only | `group_code` required on `group` stages and forbidden elsewhere is checked by `add_stage_member`, not by PostgreSQL (ADR-017). | Orchestrator | Revisit if another writer appears (Stage 03) |
 | Structure check after ingestion | `check_season_structure` is not enforced on write; it runs on demand as `validate-rules --season` (exit 1 on issues). Ingestion must run it after each imported season. | Orchestrator | 03.4 |
-| `awarded → finished` outside corrections | Still allowed by `TRANSITIONS[awarded]`; owner-approved debt (2026-12-23): a short Stage 03/04 task makes it correction-only. | Orchestrator | 03.2 |
 | `source_refs` on the match resource | Required by the 02-domain "API/CLI" section; deferred to Stage 03 (owner decision, 2026-12-23), where 03's acceptance asks every visible match for a reference and version. | Orchestrator | 03.4 (first task that publishes ingested records) |
 | Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. | Owner | G1 (before 03.8) |
 | Async ingestion in Celery | The run service is async; ADR-005 notes sync SQLAlchemy in workers. Approved 2026-12-24: one `asyncio.run()` per task invocation, as an ADR-005 amendment. | Orchestrator | 03.6 |
@@ -503,6 +504,12 @@ development agents schedule. Resolved items are listed separately below.
 | `finished → awarded` outside corrections | 02.4a: `TRANSITIONS[finished]` is `{finished}`; awarding a played match needs `cause=correction` (owner decision 2026-12-23). |
 | `seed-demo` was a placeholder | 02.5a: `make seed-demo` loads the fictional dataset; `compose-smoke` runs it twice. |
 | Unmapped constraint failures in the CLI | 02.5a review: exit 1 `CONSTRAINT_VIOLATION`, not exit 3. |
+
+### Resolved during Stage 03
+
+| Item | Resolution |
+|---|---|
+| `awarded → finished` outside corrections | 03.2: `TRANSITIONS[awarded]` is `{awarded}`; turning an award back into a played result needs `cause=correction` (owner decision 2026-12-23; ADR-008 amendment). |
 
 ## Owner decisions open at the Stage 01 closure
 
@@ -805,6 +812,22 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
 
+## Validation results (task 03.2)
+
+Run locally on 2026-12-24 with uv 0.14.0 and PostgreSQL 16.15 (a throwaway UTF8 cluster;
+CI is authoritative on 17).
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and format | `uv run ruff check .`, `uv run ruff format --check .` | clean |
+| Types | `uv run pyright` | 0 errors |
+| Unit | `uv run pytest tests/unit` | 385 passed |
+| Integration | `uv run pytest tests/integration` | 217 passed, 3 skipped (Redis; CI runs them) |
+| New test | `test_publish_gate.py::test_a_played_result_over_an_award_is_a_correction` | passed |
+| OpenAPI | `make openapi-check` | up to date (no API change) |
+
+No migration: the rule lives in `matches/rules.py` (`TRANSITIONS`), not in the database.
+
 ## Validation results (task 03.1)
 
 Run locally on 2026-12-24 with Python 3.13, uv 0.14.0 and PostgreSQL 16.15 (a throwaway
@@ -842,8 +865,9 @@ decision before 03.8; these are its agreed starting rules).
 
 ## Next recommended task
 
-**03.2 `awarded → finished` as correction-only** (small, independent), then **03.3
-reconciliation and quarantine** on the staged records of 03.1, with the admin CLI
+**03.3 reconciliation and quarantine** on the staged records of 03.1: resolve references
+only through confirmed `external_mapping` rows, quarantine the rest with issues, treat an
+open error issue (such as a conflicting duplicate) as blocking, and add the admin CLI
 `ingest sync` and `ingest report`.
 
 ### Previous recommendation (Stage 02 closure)
