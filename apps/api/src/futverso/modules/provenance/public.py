@@ -94,6 +94,7 @@ async def source_by_id(session: AsyncSession, source_id: uuid.UUID) -> SourceSum
 class MappingView:
     canonical_id: uuid.UUID
     status: MappingStatus  # proposed or confirmed: only confirmed ones resolve
+    mapping_id: uuid.UUID | None = None
 
 
 async def active_mappings(
@@ -108,7 +109,10 @@ async def active_mappings(
         return {}
     rows = await session.execute(
         select(
-            ExternalMapping.external_id, ExternalMapping.canonical_id, ExternalMapping.status
+            ExternalMapping.external_id,
+            ExternalMapping.canonical_id,
+            ExternalMapping.status,
+            ExternalMapping.id,
         ).where(
             ExternalMapping.source_id == source_id,
             ExternalMapping.entity_type == entity_type,
@@ -117,6 +121,6 @@ async def active_mappings(
         )
     )
     return {
-        key: MappingView(canonical_id=canonical_id, status=MappingStatus(status))
-        for key, canonical_id, status in rows
+        key: MappingView(canonical_id=canonical_id, status=MappingStatus(status), mapping_id=id_)
+        for key, canonical_id, status, id_ in rows
     }

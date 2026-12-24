@@ -7,6 +7,7 @@ is responsible for exporting variables into the process environment.
 import logging
 import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -66,6 +67,9 @@ class Settings(BaseSettings):
     GIT_COMMIT_SHA: str | None = None
     # Interval of the Celery beat heartbeat entry (futverso.system.heartbeat), in seconds.
     WORKER_HEARTBEAT_SECONDS: float = Field(default=300, ge=5, le=86400)
+    # Directory the admin CLI's ``ingest sync`` reads feed files from (absolute, existing).
+    # Unset: the packaged fictional feeds (futverso/seed/ingestion).
+    INGEST_FILES_DIR: Path | None = None
 
     @field_validator("DATABASE_URL", "MIGRATION_DATABASE_URL", mode="before")
     @classmethod
@@ -74,6 +78,19 @@ class Settings(BaseSettings):
             value = value.get_secret_value()
         if isinstance(value, str):
             return SecretStr(normalize_database_url(value.strip()))
+        return value
+
+    @field_validator("INGEST_FILES_DIR", mode="before")
+    @classmethod
+    def _validate_ingest_dir(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        if isinstance(value, str | Path):
+            path = Path(value)
+            if not path.is_absolute() or not path.is_dir():
+                msg = "INGEST_FILES_DIR must be an absolute path to an existing directory"
+                raise ValueError(msg)
+            return path
         return value
 
     @field_validator("LOG_LEVEL", mode="before")
