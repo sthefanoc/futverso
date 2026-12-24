@@ -11,7 +11,7 @@ built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQ
 Next.js frontend, with Celery workers (Redis broker) for background jobs.
 
 > Status: Stage 01 (project foundation) is complete, and Stage 02 (domain modeling) is
-> complete once task 02.5b is merged. The backend API (`apps/api`), its CI, a Docker
+> complete. The backend API (`apps/api`), its CI, a Docker
 > Compose local stack, the web app (`apps/web`, which shows the API status) and an optional
 > Celery worker and beat exist; `make dev` starts the API and the web app together,
 > `make dev-workers` adds the worker and beat, and `make compose-smoke` checks the whole

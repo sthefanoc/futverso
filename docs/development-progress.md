@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-24 (task 02.5b, Stage 02 closure).
+Last updated: 2026-12-24 (Stage 02 completed after the 02.5b merge).
 
 ## Status legend
 
@@ -19,7 +19,7 @@ Last updated: 2026-12-24 (task 02.5b, Stage 02 closure).
 | Stage | Product delivered | Depends on | Status |
 |---|---|---|---|
 | 01 | Runnable setup, CI and documentation | — | Completed (2026-12-23, [checklist](#stage-01-acceptance-checklist)) |
-| 02 | Domain model and regulations | 01 | Completed pending 02.5b merge ([checklist](#stage-02-acceptance-checklist)) |
+| 02 | Domain model and regulations | 01 | Completed (2026-12-24, [checklist](#stage-02-acceptance-checklist)) |
 | 03 | Historical ingestion, updates and reconciliation | 02 | Planned |
 | 04 | Standings API and snapshots | 03 | Planned |
 | 05 | Public comparator | 04 | Planned |
@@ -56,7 +56,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.4a | `source` (licence review), `source_record` (checksum, purge-only), `external_mapping` (reviewed lifecycle), guard triggers; the `publish_release` licence gate; `club_alias.source_id`, `match_revision.source_record_id`; finished → awarded correction-only; ADR-018 | 02.3b | Merged (2026-12-23, `76a140e`, [staging run 51426496429](https://github.com/sthefanoc/futverso/actions/runs/51426496429)) | [#28](https://github.com/sthefanoc/futverso/pull/28) |
 | 02.4b | `point_adjustment` (stage-scoped, ±99, supersede/revoke lineage, as-of reads) published through `dataset_release`; `outbox_event` in `core/events.py` with one `data.changed` event per release; ADR-019, ADR-020 | 02.4a | Merged (2026-12-23, `6c9708c`, [staging run 51431431971](https://github.com/sthefanoc/futverso/actions/runs/51431431971)) | [#30](https://github.com/sthefanoc/futverso/pull/30) |
 | 02.5a | Admin CLI (`import-rules`, `validate-rules` with the structure check, `map-club`, `add-adjustment`, `seed-demo`; `--dry-run`, `--actor`, JSON output and audit line); a deterministic, idempotent synthetic seed (two editions, a playoff, 12 releases) wired to `make seed-demo` and `compose-smoke`; ADR-021 | 02.4b | Merged (2026-12-24, `3007e24`, [staging run 51469316348](https://github.com/sthefanoc/futverso/actions/runs/51469316348)) | [#32](https://github.com/sthefanoc/futverso/pull/32) |
-| 02.5b | Stage 02 closure: consolidated ERD and data dictionary, deviations table, the `02-modeling-football.md` article, the acceptance checklist with evidence, debt consolidation | 02.5a | In Review | [#34](https://github.com/sthefanoc/futverso/pull/34) |
+| 02.5b | Stage 02 closure: consolidated ERD and data dictionary, deviations table, the `02-modeling-football.md` article, the acceptance checklist with evidence, debt consolidation | 02.5a | Merged (2026-12-24, `274d711`, [staging run 51472130807](https://github.com/sthefanoc/futverso/actions/runs/51472130807)) | [#34](https://github.com/sthefanoc/futverso/pull/34) |
 
 ## Pull request log
 
@@ -95,7 +95,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#31](https://github.com/sthefanoc/futverso/pull/31) | Build promote task 02.4b to production | `production` | Merged (2026-12-23; `production` at `a00e3de`) |
 | [#32](https://github.com/sthefanoc/futverso/pull/32) | Feat add admin cli and demo seed | `staging` | Merged (2026-12-24, `3007e24`) |
 | [#33](https://github.com/sthefanoc/futverso/pull/33) | Build promote task 02.5a to production | `production` | Merged (2026-12-24; `production` at `cc13a0f`) |
-| [#34](https://github.com/sthefanoc/futverso/pull/34) | Docs close stage 02 | `staging` | In Review |
+| [#34](https://github.com/sthefanoc/futverso/pull/34) | Docs close stage 02 | `staging` | Merged (`274d711`) |
 
 ## Validation results (task 01.1)
 
@@ -699,7 +699,8 @@ throwaway UTF8 cluster) to gather the article's data and verify the citations be
 ## Stage 02 acceptance checklist
 
 Criteria from [02-domain.md](02-domain.md) ("Aceitação", "Índices e testes" and "Artigo").
-Status: all met; Stage 02 becomes **Completed** when this PR (02.5b) is merged. Test paths
+Status: all met; Stage 02 is **Completed** (02.5b merged as `274d711`, staging run
+[51472130807](https://github.com/sthefanoc/futverso/actions/runs/51472130807)). Test paths
 are under `apps/api/tests/`. CI on `staging` after the last code task (02.5a, `3007e24`):
 run [51469316348](https://github.com/sthefanoc/futverso/actions/runs/51469316348), all ten
 jobs succeeded.
