@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from futverso.core.errors import AppError
 from futverso.modules.ingestion import repository
@@ -132,11 +132,14 @@ async def scope_lock(session: AsyncSession, lock_name: str) -> AsyncGenerator[No
     """A session-level advisory lock on a dedicated connection, held for the whole run.
 
     The run's own session commits page by page and may change pooled connections, so the
-    lock lives on a connection of its own. ``try``: a second run fails fast.
+    lock lives on a connection of its own. ``try``: a second run fails fast. A session
+    bound to a connection (the admin CLI, ADR-021) takes the lock from that connection's
+    engine.
     """
-    engine = session.bind
+    bind = session.bind
+    engine = bind.engine if isinstance(bind, AsyncConnection) else bind
     if not isinstance(engine, AsyncEngine):
-        raise TypeError("ingestion runs need a session bound to an engine")
+        raise TypeError("ingestion runs need a session bound to an engine or a connection")
     async with engine.connect() as connection:
         acquired = await connection.scalar(text(_LOCK), {"lock_name": lock_name})
         await connection.commit()

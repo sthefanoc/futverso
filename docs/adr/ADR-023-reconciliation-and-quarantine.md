@@ -87,3 +87,20 @@ discrepancy blocks that record's publication instead of overwriting anything.
   by code and unmapped key (`ingestion.queries`).
 - The downgrade returns `quarantined` and `reconciled` records to `staged` and drops the
   verdicts; nothing else is lost.
+
+## Operating it from the admin CLI (task 03.3b)
+
+- `ingest sync FILE --source SLUG --season-ref REF --actor HANDLE` stages the feed and,
+  when the run succeeds, reconciles the scope; it prints both reports. A provider failure
+  exits 1 with `SOURCE_ERROR`, the provider's code and the failed run (`run_id`,
+  `has_cursor`), so `--resume-run-id` can continue it. A run stopped by `--max-pages` is
+  printed without a reconciliation.
+- `ingest reconcile` re-runs the reconciliation, typically after `map-*` confirmed the
+  keys that `ingest report` lists under `unmapped_keys`.
+- `ingest report` is read-only: the latest run, counts by state and verdict, open issues
+  by code, the unmapped keys with the records each blocks, and up to 500 open issues
+  (`--limit`, `--code`).
+- `ingest resolve-issue ID --resolution resolved|ignored --note TEXT` calls
+  `resolve_issue`; the note is stored, never printed.
+- The disclosure rule holds: output carries identifiers (external ids, mapping keys,
+  codes, field names), never source values, file paths or notes.

@@ -87,3 +87,22 @@ may be stored before the Stage 03 licence gate.
 - **SQL fixtures or `COPY`:** faster, but they bypass the services, the licence gate, the
   outbox and the checksums the seed is meant to exercise.
 - **Typer/Click:** not needed; argparse keeps the dependency set unchanged.
+
+## Amendment (2026-12-24, task 03.3b)
+
+- **New commands.** `ingest sync`, `ingest reconcile`, `ingest report` and
+  `ingest resolve-issue` (ADR-022, ADR-023); `map-season`, `map-stage`, `map-round`,
+  `map-venue` and `map-match` next to `map-club`; `review-mapping ID --decision
+  confirm|reject`. The audit line names nested commands in full (`"ingest sync"`).
+- **Mappings are idempotent.** `map-*` with the same target returns the existing mapping
+  (`created: false`), and with `--confirm` confirms it if it was only proposed; another
+  target for the same key is `MAPPING_CONFLICT`.
+- **Feed files.** `ingest sync` reads only `.csv` files inside `INGEST_FILES_DIR` (an
+  absolute, existing directory; by default the packaged fictional feeds in
+  `futverso/seed/ingestion`). Relative paths are relative to that directory; symlinks and
+  `..` are resolved before the check. Every refusal is `FILE_NOT_ALLOWED` (exit 1), checked
+  before any database connection, and the path is never printed.
+- **No tracebacks.** An unexpected exception exits 3 with `INTERNAL_ERROR` and fixed text;
+  invalid settings exit 3 with `SETTINGS_INVALID` (a settings error may quote
+  `DATABASE_URL`). Neither prints the exception's message. The audit line gains
+  `error_type`: the exception's type, or the error code.

@@ -195,10 +195,11 @@ async def test_map_club(cli: Any, session: AsyncSession) -> None:
     assert await _count(session, ExternalMapping) == 0
     code, proposed = await cli(*base, "--external-id", "c-1", "--note", "Same crest")
     assert (code, proposed["result"]["status"]) == (0, "proposed")
-    code, conflict = await cli(*base, "--external-id", "c-1", "--confirm")
-    assert (code, conflict["error"]["code"]) == (1, "MAPPING_CONFLICT")
-    code, confirmed = await cli(*base, "--external-id", "c-2", "--confirm")
-    assert (code, confirmed["result"]["status"]) == (0, "confirmed")
+    code, later = await cli(*base, "--external-id", "c-1", "--confirm")  # confirms it (03.3b)
+    assert (code, later["result"]["status"], later["result"]["created"]) == (0, "confirmed", False)
+    assert later["result"]["mapping_id"] == proposed["result"]["mapping_id"]
+    code, confirmed = await cli(*base, "--external-id", "c-2")
+    assert (code, confirmed["result"]["status"]) == (0, "proposed")
     await session.rollback()
     reviewers = set(await session.scalars(select(ExternalMapping.reviewed_by)))
     assert reviewers == {None, "cli:test"}
