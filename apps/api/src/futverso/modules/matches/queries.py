@@ -4,6 +4,10 @@
 over the null-safe kickoff sort ``(sort_on, sort_at, id)`` (ADR-008). The page and
 ``meta.dataset_version`` are read from one ``REPEATABLE READ`` snapshot, so the version
 reported is exactly the one the items reflect.
+
+Each match carries its ``source_refs`` (ADR-025): the per-match source records linked by
+its published revisions, up to the revision shown, from sources approved for display. They
+cost two batched statements per page, whatever its size.
 """
 
 import uuid
@@ -27,19 +31,32 @@ from futverso.modules.catalog import public
 from futverso.modules.matches import repository
 from futverso.modules.matches.models import Match, MatchRevision
 from futverso.modules.matches.repository import MatchFilters
+from futverso.modules.provenance import public as provenance
 
 MATCHES_SCOPE = "matches:kickoff-asc"
 
 
 @dataclass(frozen=True, slots=True)
+class SourceRefView:
+    """One source reference of a match: the latest revision it backs, up to the one shown."""
+
+    source: str
+    external_id: str
+    reference_uri: str | None
+    attribution: str | None
+    version: int
+
+
+@dataclass(frozen=True, slots=True)
 class MatchView:
-    """A match with its current revision, its release time and both clubs."""
+    """A match with its current revision, its release time, both clubs and its sources."""
 
     match: Match
     revision: MatchRevision
     published_at: datetime
     home_club_id: uuid.UUID
     away_club_id: uuid.UUID
+    source_refs: tuple[SourceRefView, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +116,7 @@ async def _views(session: AsyncSession, rows: Sequence[repository.MatchRow]) -> 
         for participation_id in (row[0].home_participation_id, row[0].away_participation_id)
     }
     clubs = await public.club_ids_for_participations(session, sorted(participations))
+    refs = await _source_refs(session, [(row[0].id, row[1].version) for row in rows])
     return [
         MatchView(
             match=match,
@@ -106,9 +124,40 @@ async def _views(session: AsyncSession, rows: Sequence[repository.MatchRow]) -> 
             published_at=published_at,
             home_club_id=clubs[match.home_participation_id],
             away_club_id=clubs[match.away_participation_id],
+            source_refs=refs.get(match.id, ()),
         )
         for match, revision, published_at in rows
     ]
+
+
+async def _source_refs(
+    session: AsyncSession, bounds: Sequence[tuple[uuid.UUID, int]]
+) -> dict[uuid.UUID, tuple[SourceRefView, ...]]:
+    """``match id -> refs`` sorted by source then external id: one entry per (source,
+    external id), with the latest version and the reference of its latest record."""
+    links = await repository.revision_record_links(session, bounds)
+    records = await provenance.displayable_match_records(
+        session, sorted({record_id for _, record_id, _ in links}, key=str)
+    )
+    latest: dict[uuid.UUID, dict[tuple[str, str], SourceRefView]] = {}
+    for match_id, record_id, version in links:
+        record = records.get(record_id)
+        if record is None:
+            continue
+        key = (record.source, record.external_id)
+        known = latest.setdefault(match_id, {}).get(key)
+        if known is None or version > known.version:
+            latest[match_id][key] = SourceRefView(
+                source=record.source,
+                external_id=record.external_id,
+                reference_uri=record.reference_uri,
+                attribution=record.attribution,
+                version=version,
+            )
+    return {
+        match_id: tuple(by_key[key] for key in sorted(by_key))
+        for match_id, by_key in latest.items()
+    }
 
 
 async def list_matches(
@@ -116,8 +165,8 @@ async def list_matches(
 ) -> MatchPage:
     """Current matches in kickoff order. Unknown filter ids give an empty page, not 404.
 
-    One keyset query plus one batched club lookup per page. The cursor is validated before
-    any query.
+    One keyset query, one batched club lookup and at most two batched source-reference
+    statements per page. The cursor is validated before any query.
     """
     after = _after(cursor, query)
     await _snapshot(session)
