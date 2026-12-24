@@ -12,6 +12,8 @@ Usage::
     python -m futverso.cli.admin ingest sync FILE --source SLUG --season-ref REF \\
         --actor HANDLE [--resume-run-id ID] [--max-pages N] [--dry-run]
     python -m futverso.cli.admin ingest reconcile --source SLUG --season-ref REF --actor HANDLE
+    python -m futverso.cli.admin ingest approve --source SLUG --season-ref REF --actor HANDLE \\
+        [--run-id ID] [--expect-plan CHECKSUM] [--limit N] [--dry-run]
     python -m futverso.cli.admin ingest report --source SLUG --season-ref REF [--limit N]
     python -m futverso.cli.admin ingest resolve-issue ID --resolution resolved|ignored \\
         --note TEXT --actor HANDLE [--dry-run]

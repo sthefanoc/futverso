@@ -36,7 +36,7 @@ REQUIRE_PNPM = @command -v $(PNPM) >/dev/null 2>&1 || { \
 	format-web test test-api test-web test-integration test-all migrate migrate-check openapi \
 	openapi-check client client-check audit audit-api audit-web secrets-scan dev-api dev-web \
 	dev-worker build-web start-web e2e-web dev dev-workers worker-smoke down build logs ps \
-	dev-migrate clean-volumes compose-smoke seed-demo ingest-sync ingest-report
+	dev-migrate clean-volumes compose-smoke seed-demo ingest-sync ingest-approve ingest-report
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -208,11 +208,16 @@ seed-demo: ## Load the fictional demo dataset (two editions and a playoff; local
 # Stage and reconcile a fictional feed (ADR-023), e.g. after `make seed-demo`:
 #   make ingest-sync INGEST_ARGS="futverso-demo-feed-2032.csv --source futverso-demo \
 #     --season-ref 2032 --actor cli:you"
+#   make ingest-approve INGEST_ARGS="--source futverso-demo --season-ref 2032 \
+#     --actor cli:you --dry-run"
 #   make ingest-report INGEST_ARGS="--source futverso-demo --season-ref 2032"
 # Feed files are read from INGEST_FILES_DIR (default: the packaged fictional feeds).
 INGEST_ARGS ?=
 ingest-sync: ## Stage and reconcile a feed file of a synthetic source (INGEST_ARGS=...)
 	cd $(API_DIR) && $(UV_RUN) python -m futverso.cli.admin ingest sync $(INGEST_ARGS)
+
+ingest-approve: ## Publish a scope's reconciled records as one release (INGEST_ARGS=...)
+	cd $(API_DIR) && $(UV_RUN) python -m futverso.cli.admin ingest approve $(INGEST_ARGS)
 
 ingest-report: ## Print a scope's latest run, counts, open issues and unmapped keys
 	cd $(API_DIR) && $(UV_RUN) python -m futverso.cli.admin ingest report $(INGEST_ARGS)
