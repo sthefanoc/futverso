@@ -148,3 +148,25 @@ async def test_an_award_over_a_played_match_is_a_correction(session: AsyncSessio
         session, _update(match_id, 1, walkover, None), cause=ReleaseCause.CORRECTION
     )
     assert result.revisions_written == 1
+
+
+async def test_a_played_result_over_an_award_is_a_correction(session: AsyncSession) -> None:
+    league = await make_league(session)
+    source_id = (await synthetic_source(session)).id
+    record = (await observe(session, source_id)).id
+    a, b = league.members[:2]
+    walkover = replace(finished(3, 0), status=MatchStatus.AWARDED, note="Decisão fictícia")
+    match_id = await create_match(session, league.stage_id, a, b, walkover)
+    played = finished(2, 2)
+    with pytest.raises(InvalidStatusTransitionError):
+        await publish(session, _update(match_id, 1, played, None))
+    with pytest.raises(InvalidStatusTransitionError):
+        await publish(session, _update(match_id, 1, played, record), cause=INGESTION)
+    assert await _count(session, MatchRevision) == 1
+    noted = replace(walkover, note="Decisão fictícia confirmada")  # award to award still works
+    assert (await publish(session, _update(match_id, 1, noted, None))).revisions_written == 1
+    result = await publish(
+        session, _update(match_id, 2, played, None), cause=ReleaseCause.CORRECTION
+    )
+    assert result.revisions_written == 1
+    assert await _count(session, MatchRevision) == 3

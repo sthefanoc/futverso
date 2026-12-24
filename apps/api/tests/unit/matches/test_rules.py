@@ -33,7 +33,7 @@ ALLOWED = {
     S.POSTPONED: "postponed scheduled live finished cancelled abandoned awarded",
     S.ABANDONED: "abandoned scheduled live finished awarded cancelled",
     S.FINISHED: "finished",  # an award over a played match is a correction
-    S.AWARDED: "awarded finished",
+    S.AWARDED: "awarded",  # and so is turning an award back into a played result
     S.CANCELLED: "cancelled",
 }
 UNKNOWN = TimePrecision.UNKNOWN

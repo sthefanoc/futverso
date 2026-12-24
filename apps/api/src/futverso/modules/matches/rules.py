@@ -34,9 +34,10 @@ TRANSITIONS: dict[MatchStatus, frozenset[MatchStatus]] = {
         {S.POSTPONED, S.SCHEDULED, S.LIVE, S.FINISHED, S.CANCELLED, S.ABANDONED, S.AWARDED}
     ),
     S.ABANDONED: frozenset({S.ABANDONED, S.SCHEDULED, S.LIVE, S.FINISHED, S.AWARDED, S.CANCELLED}),
-    # An award over a played match is a correction (owner decision, 2026-12-23).
+    # Moving between a played result and an award, in either direction, is a correction
+    # (owner decisions, 2026-12-23).
     S.FINISHED: frozenset({S.FINISHED}),
-    S.AWARDED: frozenset({S.AWARDED, S.FINISHED}),
+    S.AWARDED: frozenset({S.AWARDED}),
     S.CANCELLED: frozenset({S.CANCELLED}),
 }
 _RESULTS = frozenset({S.FINISHED, S.AWARDED})

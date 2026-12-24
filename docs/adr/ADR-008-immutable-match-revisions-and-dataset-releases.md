@@ -61,6 +61,9 @@ stage look like at release N" for standings (Stage 04).
     `postponed`, `cancelled`, `finished`, `awarded`, `abandoned`).
   - A release with cause `correction` may leave the graph.
   - Only a correction may change the score of a finished or awarded match.
+  - Moving between `finished` and `awarded`, in either direction, needs a correction:
+    `TRANSITIONS[finished]` is `{finished}` (02.4a) and `TRANSITIONS[awarded]` is
+    `{awarded}` (03.2, amendment of 2026-12-24; owner decisions of 2026-12-23).
 - **Knockout rules.**
   - Extra time and penalties follow the stage's effective knockout rules (its override,
     else the season ruleset), read through the catalog facade `catalog.public`.
