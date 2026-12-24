@@ -39,12 +39,15 @@ __all__ = [
     "INGESTION_SLOT_PREFIX",
     "AdjustmentFact",
     "InvalidStatusTransitionError",
+    "MatchFact",
     "MatchHead",
     "MatchSnapshot",
     "MatchState",
+    "MatchStatus",
     "MatchValidationError",
     "Score",
     "SlotOwner",
+    "SourcedRevision",
     "StageMatchIndex",
     "adjustment_id_by_slot",
     "check_observation",
@@ -53,6 +56,9 @@ __all__ = [
     "match_snapshots",
     "release_versions_by_note",
     "revision_versions_by_record",
+    "season_data_version",
+    "season_match_facts",
+    "season_revision_sources",
     "stage_adjustments_as_of",
     "stage_match_index",
     "state_checksum",
@@ -276,3 +282,92 @@ def check_observation(
     check_leg(stage, leg)
     check_score(new, stage, leg)
     check_transition(previous, new, correction=False)
+
+
+# Coverage (task 03.5a, ADR-026).
+
+
+@dataclass(frozen=True, slots=True)
+class MatchFact:
+    """A match of a season as coverage counts it: its identity and current state."""
+
+    id: uuid.UUID
+    stage_id: uuid.UUID
+    round_id: uuid.UUID | None
+    home_participation_id: uuid.UUID
+    away_participation_id: uuid.UUID
+    leg: int | None
+    status: MatchStatus
+    counted: bool  # the current revision counts for the standings
+    sourced: bool  # the current revision cites a source record
+
+
+async def season_match_facts(session: AsyncSession, season_id: uuid.UUID) -> list[MatchFact]:
+    """Every match of the season with its current revision, by id. One query."""
+    rows = await session.execute(
+        select(
+            Match.id, Match.stage_id, Match.round_id, Match.home_participation_id,
+            Match.away_participation_id, Match.leg, Match.status, MatchRevision.counted,
+            MatchRevision.source_record_id.is_not(None),
+        )
+        .join(MatchRevision, MatchRevision.id == Match.current_revision_id)
+        .where(Match.season_id == season_id)
+        .order_by(Match.id)
+    )  # fmt: skip
+    return [
+        MatchFact(id_, stage, round_, home, away, leg, MatchStatus(status), counted, sourced)
+        for id_, stage, round_, home, away, leg, status, counted, sourced in rows
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class SourcedRevision:
+    """The revisions of one match that cite one source record, aggregated."""
+
+    match_id: uuid.UUID
+    source_record_id: uuid.UUID
+    counted: bool  # at least one of them counts for the standings
+    last_published_at: datetime
+
+
+async def season_revision_sources(
+    session: AsyncSession, season_id: uuid.UUID
+) -> list[SourcedRevision]:
+    """Per (match, source record) of the season: whether a revision citing the record
+    counted, and when the last one was published. One query."""
+    rows = await session.execute(
+        select(
+            MatchRevision.match_id, MatchRevision.source_record_id,
+            func.bool_or(MatchRevision.counted), func.max(DatasetRelease.published_at),
+        )
+        .join(Match, Match.id == MatchRevision.match_id)
+        .join(DatasetRelease, DatasetRelease.version == MatchRevision.dataset_version)
+        .where(Match.season_id == season_id, MatchRevision.source_record_id.is_not(None))
+        .group_by(MatchRevision.match_id, MatchRevision.source_record_id)
+        .order_by(MatchRevision.match_id, MatchRevision.source_record_id)
+    )  # fmt: skip
+    return [
+        SourcedRevision(match_id, record_id, counted, published_at)
+        for match_id, record_id, counted, published_at in rows
+        if record_id is not None
+    ]
+
+
+async def season_data_version(
+    session: AsyncSession, season_id: uuid.UUID, stage_ids: Sequence[uuid.UUID]
+) -> int:
+    """The last dataset version that changed a match or an adjustment of the season
+    (0 when none did). One query."""
+    revisions = (
+        select(func.max(MatchRevision.dataset_version))
+        .join(Match, Match.id == MatchRevision.match_id)
+        .where(Match.season_id == season_id)
+        .scalar_subquery()
+    )
+    adjustments = (
+        select(func.max(PointAdjustment.dataset_version))
+        .where(PointAdjustment.stage_id.in_(set(stage_ids) or {uuid.UUID(int=0)}))
+        .scalar_subquery()
+    )
+    version = await session.scalar(select(func.coalesce(func.greatest(revisions, adjustments), 0)))
+    return int(version or 0)

@@ -25,6 +25,7 @@ from futverso.modules.provenance.models import (
 from futverso.modules.provenance.rules import payload_checksum
 
 __all__ = [
+    "ConfirmedMapping",
     "DisplayableRecord",
     "LicenceStatus",
     "MappingEntity",
@@ -34,9 +35,11 @@ __all__ = [
     "SourceSummary",
     "SourceUsageNotPermittedError",
     "active_mappings",
+    "confirmed_mappings",
     "displayable_match_records",
     "lock_publishable_records",
     "payload_checksum",
+    "record_sources",
     "records_acquired_at",
     "source_by_id",
     "source_by_slug",
@@ -73,6 +76,14 @@ class SourceSummary:
     is_synthetic: bool
     licence_status: LicenceStatus
     allows_storage: bool
+    allows_display: bool = False
+
+    @property
+    def publishable(self) -> bool:
+        """Approved for storage and display: what ``publish_release`` requires."""
+        return self.licence_status == LicenceStatus.APPROVED and (
+            self.allows_storage and self.allows_display
+        )
 
 
 def _summary(source: Source | None) -> SourceSummary | None:
@@ -84,6 +95,7 @@ def _summary(source: Source | None) -> SourceSummary | None:
         is_synthetic=source.is_synthetic,
         licence_status=LicenceStatus(source.licence_status),
         allows_storage=source.allows_storage,
+        allows_display=source.allows_display,
     )
 
 
@@ -188,3 +200,57 @@ async def displayable_match_records(
         record_id: DisplayableRecord(slug, external_id, reference_uri, attribution)
         for record_id, slug, external_id, reference_uri, attribution in rows
     }
+
+
+# Coverage (task 03.5a, ADR-026).
+
+
+async def record_sources(
+    session: AsyncSession, record_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, SourceSummary]:
+    """``record id -> its source`` for the known records among ``record_ids``. One query."""
+    if not record_ids:
+        return {}
+    rows = await session.execute(
+        select(SourceRecord.id, Source)
+        .join(Source, Source.id == SourceRecord.source_id)
+        .where(SourceRecord.id.in_(set(record_ids)))
+    )
+    found: dict[uuid.UUID, SourceSummary] = {}
+    for record_id, source in rows:
+        summary = _summary(source)
+        if summary is not None:  # pragma: no branch - an inner join
+            found[record_id] = summary
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedMapping:
+    source_id: uuid.UUID
+    external_id: str
+    canonical_id: uuid.UUID
+
+
+async def confirmed_mappings(
+    session: AsyncSession,
+    entity_type: MappingEntity,
+    *,
+    canonical_id: uuid.UUID | None = None,
+    source_id: uuid.UUID | None = None,
+) -> list[ConfirmedMapping]:
+    """The confirmed mappings of ``entity_type`` to ``canonical_id`` and/or from
+    ``source_id``, by (source id, external id). One query."""
+    query = select(
+        ExternalMapping.source_id, ExternalMapping.external_id, ExternalMapping.canonical_id
+    ).where(
+        ExternalMapping.entity_type == entity_type,
+        ExternalMapping.status == MappingStatus.CONFIRMED,
+    )
+    if canonical_id is not None:
+        query = query.where(ExternalMapping.canonical_id == canonical_id)
+    if source_id is not None:
+        query = query.where(ExternalMapping.source_id == source_id)
+    rows = await session.execute(
+        query.order_by(ExternalMapping.source_id, ExternalMapping.external_id)
+    )
+    return [ConfirmedMapping(source, external, canonical) for source, external, canonical in rows]

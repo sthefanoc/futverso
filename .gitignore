@@ -16,6 +16,8 @@ node_modules/
 # Web (Next.js, Vitest, Playwright)
 .next/
 coverage/
+# ...but the API's coverage module and its tests are source (task 03.5a)
+!/apps/api/**/coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo

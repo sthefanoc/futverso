@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,13 +21,14 @@ from futverso.modules.catalog.models import (
     Round,
     Ruleset,
     Season,
+    SeasonStatus,
     Stage,
     StageMembership,
     StageType,
     Venue,
 )
-from futverso.modules.catalog.rules import parse_ruleset_config
-from futverso.modules.catalog.structure import StructureIssue
+from futverso.modules.catalog.rules import RulesetConfigV1, parse_ruleset_config
+from futverso.modules.catalog.structure import StageInput, StructureIssue, check_structure
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,3 +204,119 @@ async def check_season_structure(
     publication (ADR-024). Raises the catalog's ``UnknownReferenceError`` for an unknown
     season."""
     return await service.check_season_structure(session, season_id)
+
+
+# Coverage (task 03.5a, ADR-026): every fact the coverage report needs about one season.
+
+
+@dataclass(frozen=True, slots=True)
+class MemberFact:
+    participation_id: uuid.UUID
+    group_code: str | None
+    active: bool  # the participation's status is ``active``
+
+
+@dataclass(frozen=True, slots=True)
+class StageFacts:
+    """A stage with what its effective ruleset says about its schedule."""
+
+    id: uuid.UUID
+    slug: str
+    type: StageType
+    sequence: int
+    ruleset_id: uuid.UUID  # the effective ruleset: the override or the season's
+    expected: int | None  # ``scheduled_games_expected``
+    legs: int | None  # knockout legs, when the ruleset has knockout rules
+    cards_required: bool  # a tie-breaker needs card data
+    members: tuple[MemberFact, ...]
+    rounds: int
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonFacts:
+    id: uuid.UUID
+    competition: str  # the competition's slug
+    label: str
+    status: SeasonStatus
+    stages: tuple[StageFacts, ...]  # by sequence
+    structure_issues: tuple[StructureIssue, ...]
+
+
+_CARD_TIE_BREAKERS = {"red_cards", "yellow_cards"}
+
+
+def _cards_required(config: RulesetConfigV1) -> bool:
+    return bool(_CARD_TIE_BREAKERS & set(config.tie_breakers)) or any(
+        "cards" in needs for needs in config.data_requirements.values()
+    )
+
+
+async def season_facts(session: AsyncSession, season_id: uuid.UUID) -> SeasonFacts | None:
+    """The season's stages, effective rulesets, members and round counts, and its
+    structure issues (``check_structure``). ``None`` for an unknown season. Four queries."""
+    found = (
+        await session.execute(
+            select(Competition.slug, Season.label, Season.status, Ruleset.id, Ruleset.config)
+            .join(Competition, Competition.id == Season.competition_id)
+            .join(Ruleset, Ruleset.id == Season.ruleset_id)
+            .where(Season.id == season_id)
+        )
+    ).one_or_none()
+    if found is None:
+        return None
+    competition, label, status, season_ruleset_id, season_config = found
+    stages = (
+        await session.execute(
+            select(Stage, Ruleset.config)
+            .outerjoin(Ruleset, Ruleset.id == Stage.ruleset_id)
+            .where(Stage.season_id == season_id)
+            .order_by(Stage.sequence)
+        )
+    ).all()
+    members: dict[uuid.UUID, list[MemberFact]] = {}
+    for stage_id, participation_id, group_code, participation_status in await session.execute(
+        select(
+            StageMembership.stage_id, StageMembership.participation_id,
+            StageMembership.group_code, Participation.status,
+        )
+        .join(Participation, Participation.id == StageMembership.participation_id)
+        .where(StageMembership.season_id == season_id)
+        .order_by(StageMembership.participation_id)
+    ):  # fmt: skip
+        members.setdefault(stage_id, []).append(
+            MemberFact(participation_id, group_code, participation_status == "active")
+        )
+    rounds: dict[uuid.UUID, int] = {
+        stage_id: count
+        for stage_id, count in await session.execute(
+            select(Round.stage_id, func.count())
+            .join(Stage, Stage.id == Round.stage_id)
+            .where(Stage.season_id == season_id)
+            .group_by(Round.stage_id)
+        )
+    }
+    default = parse_ruleset_config(season_config)
+    facts: list[StageFacts] = []
+    inputs: list[StageInput] = []
+    for stage, override in stages:
+        config = default if stage.ruleset_id is None else parse_ruleset_config(override)
+        stage_members = tuple(members.get(stage.id, ()))
+        groups: dict[str | None, int] = {}
+        for member in stage_members:
+            groups[member.group_code] = groups.get(member.group_code, 0) + 1
+        stage_type = StageType(stage.type)
+        facts.append(
+            StageFacts(
+                id=stage.id, slug=stage.slug, type=stage_type, sequence=stage.sequence,
+                ruleset_id=stage.ruleset_id or season_ruleset_id,
+                expected=config.scheduled_games_expected,
+                legs=None if config.knockout is None else config.knockout.legs,
+                cards_required=_cards_required(config), members=stage_members,
+                rounds=rounds.get(stage.id, 0),
+            )
+        )  # fmt: skip
+        inputs.append(StageInput(stage.slug, stage_type, stage.sequence, config, groups))
+    return SeasonFacts(
+        id=season_id, competition=competition, label=label, status=SeasonStatus(status),
+        stages=tuple(facts), structure_issues=tuple(check_structure(inputs)),
+    )  # fmt: skip
