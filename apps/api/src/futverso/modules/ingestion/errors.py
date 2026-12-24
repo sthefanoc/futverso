@@ -18,6 +18,10 @@ class ProviderSourceMismatchError(IngestionValidationError):
     code: ClassVar[str] = "PROVIDER_SOURCE_MISMATCH"
 
 
+class RunNotInScopeError(IngestionValidationError):
+    code: ClassVar[str] = "RUN_NOT_IN_SCOPE"
+
+
 class IngestionConflictError(AppError):
     status: ClassVar[int] = 409
     code: ClassVar[str] = "INGESTION_CONFLICT"
@@ -35,6 +39,12 @@ class RunInProgressError(IngestionConflictError):
 
 class RunNotResumableError(IngestionConflictError):
     code: ClassVar[str] = "RUN_NOT_RESUMABLE"
+
+
+class PlanStaleError(IngestionConflictError):
+    """The stored verdicts no longer match the data (ADR-024): nothing was published."""
+
+    code: ClassVar[str] = "PLAN_STALE"
 
 
 class IngestionSourceError(IngestionConflictError):
@@ -78,6 +88,9 @@ CONSTRAINT_ERRORS: dict[str, AppError] = {
     ),
     "uq_ingestion_issue_open_record_code": IngestionConflictError(
         "This record already has an open issue with this code."
+    ),
+    "fk_staging_record_published_version_dataset_release": UnknownReferenceError(
+        "The dataset release does not exist."
     ),
     "fk_staging_reconciliation_staging_record_id_staging_record": UnknownReferenceError(
         "The staged record does not exist."
