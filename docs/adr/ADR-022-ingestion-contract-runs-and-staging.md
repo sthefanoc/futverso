@@ -31,6 +31,7 @@ follow.
   translate source codes. Its validators mirror the `match_revision` CHECKs, so a bad row
   becomes an ingestion issue at staging time, not a failure at publication. Rejected rows
   carry field locations and error types only, never input values.
+  Provider errors carry a fixed code and fixed text, never source data or file paths.
 - **A synthetic CSV adapter.** `SyntheticCsvProvider` reads a local file of fictional
   matches (fixed header, UTF-8, at most 10 MiB and 50,000 rows). Kickoffs carry their UTC
   offset, so no time-zone database is needed and a kickoff without a time becomes
