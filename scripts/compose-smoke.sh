@@ -237,6 +237,33 @@ dc exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -q \
 [[ "$got" == "$token" ]] || fail "sentinel row lost after down/up (got '${got}')"
 pass "sentinel row kept across down/up (${restart_s}s); schema dropped"
 
+# Demo seed (ADR-021): fictional data loaded through the admin CLI inside the api container,
+# read back through the web proxy, then a second run that must publish nothing.
+seed_demo() { dc exec -T api python -m futverso.cli.admin seed-demo > "$tmp/$1"; }
+
+current="demo seed"
+t0=$(now_ms)
+seed_demo seed.json || fail "seed-demo failed: $(head -c 300 "$tmp/seed.json")"
+releases="$(jq -r '.result.releases | length' "$tmp/seed.json")"
+[[ "$releases" == "12" ]] || fail "expected 12 releases, got ${releases}"
+pass "12 releases in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="matches via web proxy"
+code="$(http_status "${WEB}/api/v1/matches?limit=5" "$tmp/matches.json")"
+[[ "$code" == "200" ]] || fail "GET /api/v1/matches returned ${code}"
+count="$(jq -r '.items | length' "$tmp/matches.json")"
+[[ "$count" == "5" ]] || fail "expected 5 matches, got ${count}"
+version="$(jq -r '.meta.dataset_version' "$tmp/matches.json")"
+[[ "$version" == "12" ]] || fail "expected dataset_version 12, got ${version}"
+pass "GET /api/v1/matches?limit=5 200, 5 items, dataset_version 12"
+
+current="demo seed idempotent"
+t0=$(now_ms)
+seed_demo seed-again.json || fail "second seed-demo failed"
+again="$(jq -r '.result.releases | length' "$tmp/seed-again.json")"
+[[ "$again" == "0" ]] || fail "second run published ${again} releases"
+pass "second run: 0 releases in $(( ($(now_ms) - t0) / 1000 ))s"
+
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
 if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then

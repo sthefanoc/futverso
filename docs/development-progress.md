@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-23 (task 02.3b).
+Last updated: 2026-12-23 (task 02.5a).
 
 ## Status legend
 
@@ -54,8 +54,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | 02.3a | `dataset_release`, `match`, `match_revision` (immutable; status machine; regular, extra-time and penalty scores; time precision), current-match projection checked at COMMIT; `publish_release` and the as-of read; `catalog.public` facade; ADR-008 | 02.2b | Merged | [#24](https://github.com/sthefanoc/futverso/pull/24) (`30aae7f`) |
 | 02.3b | `GET /matches` and `GET /matches/{id}` on the ADR-016 contract; OpenAPI and TypeScript client | 02.3a | Merged (2026-12-23, `5a6c37e`) | [#26](https://github.com/sthefanoc/futverso/pull/26) |
 | 02.4a | `source` (licence review), `source_record` (checksum, purge-only), `external_mapping` (reviewed lifecycle), guard triggers; the `publish_release` licence gate; `club_alias.source_id`, `match_revision.source_record_id`; finished → awarded correction-only; ADR-018 | 02.3b | Merged (2026-12-23, `76a140e`, [staging run 51426496429](https://github.com/sthefanoc/futverso/actions/runs/51426496429)) | [#28](https://github.com/sthefanoc/futverso/pull/28) |
-| 02.4b | `point_adjustment` (stage-scoped, ±99, supersede/revoke lineage, as-of reads) published through `dataset_release`; `outbox_event` in `core/events.py` with one `data.changed` event per release; ADR-019, ADR-020 | 02.4a | In Review | [#30](https://github.com/sthefanoc/futverso/pull/30) |
-| 02.5 | Admin CLI (`import-rules`, `validate-rules`, `map-club`, `add-adjustment`); a synthetic two-edition seed wired to `make seed-demo`; ERD completion; Stage 02 article and closure | 02.4 | Planned | |
+| 02.4b | `point_adjustment` (stage-scoped, ±99, supersede/revoke lineage, as-of reads) published through `dataset_release`; `outbox_event` in `core/events.py` with one `data.changed` event per release; ADR-019, ADR-020 | 02.4a | Merged (2026-12-23, `6c9708c`, [staging run 51431431971](https://github.com/sthefanoc/futverso/actions/runs/51431431971)) | [#30](https://github.com/sthefanoc/futverso/pull/30) |
+| 02.5a | Admin CLI (`import-rules`, `validate-rules` with the structure check, `map-club`, `add-adjustment`, `seed-demo`; `--dry-run`, `--actor`, JSON output and audit line); a deterministic, idempotent synthetic seed (two editions, a playoff, 12 releases) wired to `make seed-demo` and `compose-smoke`; ADR-021 | 02.4b | In Review | [#32](https://github.com/sthefanoc/futverso/pull/32) |
+| 02.5b | Stage 02 closure: consolidated ERD and data dictionary, deviations table, the `02-modeling-football.md` article, the acceptance checklist with evidence, debt consolidation | 02.5a | Planned | |
 
 ## Pull request log
 
@@ -90,7 +91,9 @@ Source: [00-architecture.md §8](00-architecture.md).
 | [#27](https://github.com/sthefanoc/futverso/pull/27) | Build promote task 02.3b to production | `production` | Merged (2026-12-23; `production` at `278156f`) |
 | [#28](https://github.com/sthefanoc/futverso/pull/28) | Feat add source provenance and licence gate | `staging` | Merged (2026-12-23, `76a140e`) |
 | [#29](https://github.com/sthefanoc/futverso/pull/29) | Build promote task 02.4a to production | `production` | Merged (2026-12-23; `production` at `45fa3d9`) |
-| [#30](https://github.com/sthefanoc/futverso/pull/30) | Feat add point adjustments and outbox | `staging` | In Review |
+| [#30](https://github.com/sthefanoc/futverso/pull/30) | Feat add point adjustments and outbox | `staging` | Merged (2026-12-23, `6c9708c`) |
+| [#31](https://github.com/sthefanoc/futverso/pull/31) | Build promote task 02.4b to production | `production` | Merged (2026-12-23; `production` at `a00e3de`) |
+| [#32](https://github.com/sthefanoc/futverso/pull/32) | Feat add admin cli and demo seed | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -189,7 +192,7 @@ API image (both pass; the image is now built once, by the `api` service).
 | Host tests on Compose PostgreSQL 17 | `make migrate-check`; `FUTVERSO_REQUIRE_DB=1 make test-integration`; `FUTVERSO_REQUIRE_DB=1 make test-all` | No new upgrade operations; 10 passed, 0 skipped; 113 passed, 97.40% coverage |
 | Migration failure | `migrate` with a wrong password | Exit 1, `password authentication failed`; password not in the output |
 | Destructive target guard | `make clean-volumes` without `CONFIRM=yes` | Refused, exit 1 |
-| Demo seed | `make seed-demo` | Prints the placeholder message |
+| Demo seed | `make seed-demo` | Printed a placeholder message (01.3); loads the fictional demo dataset since 02.5a |
 | GitHub Actions | [run 50705470778](https://github.com/sthefanoc/futverso/actions/runs/50705470778) on PR #5 (`67b68db`, after the independent-review fixes) | All six jobs success: `quality`, `unit`, `integration` (PostgreSQL 17.12, 113 passed, 97.40%), `secrets`, `container` (`uid=10001, size=206 MB`), `ci-ok` |
 
 ## Validation results (task 01.4a)
@@ -414,13 +417,16 @@ are listed separately below.
 | UUIDv4 primary keys | Random index order; UUIDv7 needs PostgreSQL 18 or Python 3.14 (ADR-006). `match_revision` (the first high-volume table, 02.3a) keeps UUIDv4: its reads go through `(match_id, version)` and `(match_id, dataset_version)`, not the primary key. | Orchestrator | Revisit at Stage 03 volumes |
 | Publication lock | Every `publish_release` takes one global advisory lock, so publications are serialized (ADR-008); since 02.4b it also covers point adjustments (ADR-019). | Orchestrator | Partition per competition if ingestion contends (Stage 03) |
 | Two-legged aggregates | Extra time and penalties on the last leg are checked against the knockout rules, but the aggregate (and away goals) is not; standings own it. | Orchestrator | Stage 04 |
-| Match write path is internal | `publish_release` has no HTTP endpoint; ingestion (Stage 03) and the admin CLI (02.5) call it. Least-privilege roles must also remove `UPDATE`/`DELETE`/`TRUNCATE` on `dataset_release` and `match_revision` from the application role. | Orchestrator | 02.5 / first deployed environment |
+| Match write path is internal | `publish_release` has no HTTP endpoint; ingestion (Stage 03) and the admin CLI (02.5a, ADR-021) call it. The CLI has no authentication: whoever can run it with `DATABASE_URL` can write. Least-privilege roles must also remove `UPDATE`/`DELETE`/`TRUNCATE` on `dataset_release` and `match_revision` from the application role. | Orchestrator | 02.5 / first deployed environment |
 | Outbox relay | `outbox_event` rows accumulate: no relay task, schedule, retry/backoff policy, dead-letter state or retention of delivered rows yet; delivery will be at least once (ADR-020). | Orchestrator | Stage 03/04 (first consumer) |
 | Adjustment scope | Only point adjustments to one stage member: no season- or competition-wide sanctions, deducted goals or score-less forfeits (ADR-019). | Owner (domain) | Stage 04, if a regulation needs them |
 | Append-only privileges | When database roles exist, the application role must lose `UPDATE`/`DELETE` on `point_adjustment` and `DELETE` on undelivered `outbox_event` rows, as for `match_revision` and `source_record` (the triggers already refuse them). | Orchestrator | First deployed environment |
 | Withdrawn and excluded clubs | Participations keep `status`/`left_on` and their memberships; whether their results count is a regulation rule, not modelled yet (ruleset v2). | Orchestrator | Stage 04 |
 | Group code rule is service-only | `group_code` required on `group` stages and forbidden elsewhere is checked by `add_stage_member`, not by PostgreSQL (ADR-017). | Orchestrator | Revisit if another writer appears (Stage 03) |
-| Structure check is deferred | `check_season_structure` (advancement targets, group and knockout rules) is not enforced on write; it must be run, and 02.5 wires it into `validate-rules`. | Orchestrator | 02.5 |
+| Structure check is deferred | `check_season_structure` (advancement targets, group and knockout rules) is not enforced on write; since 02.5a it runs as `validate-rules --season` (exit 1 on issues). Nothing forces an operator to run it. | Orchestrator | Stage 03 (run it after each ingested season) |
+| `awarded → finished` outside corrections | Still allowed by `TRANSITIONS[awarded]`; owner-approved debt (2026-12-23): a short Stage 03/04 task makes it correction-only. | Orchestrator | Stage 03/04 |
+| `source_refs` on the match resource | Deferred to Stage 03 (owner decision, 2026-12-23): the API exposes no source references yet. | Orchestrator | Stage 03 |
+| Demo seed scope | Fictional only, `local`/`test` only (ADR-021); its relegation and playoff ordering is a seed-only approximation, not the ruleset tie-breakers; about 15 s locally. A mapping left `proposed` by an interrupted run is not confirmed later. | Orchestrator | Stage 04 (standings) |
 | Venue scope | No capacity, no history, no club home venue (ADR-017). | Orchestrator | When a feature needs them |
 | `competition.country_code` is required | Excludes international competitions until the column becomes nullable or a region code exists. | Owner | When continental competitions are in scope |
 | Catalog list scope | No name or alias search on `/clubs`, no user-selectable sort, no total counts (ADR-016). Search needs a trigram or full-text index decision. | Orchestrator | When a screen needs it (Stage 05) |
@@ -599,7 +605,17 @@ Owner decisions approved on 2026-12-23 and implemented in 02.4a
    [ADR-019](adr/ADR-019-point-adjustments.md)).
 4. Licence states are `pending`, `approved` and `rejected`.
 5. Only `finished → awarded` becomes correction-only. Whether `awarded → finished` should
-   also be correction-only stays open (decide later).
+   also be correction-only stays open (decided for 02.5a below).
+
+Owner decisions approved on 2026-12-23 for 02.5a
+([ADR-021](adr/ADR-021-admin-cli-and-demo-seed.md)):
+
+1. `source_refs` on the match resource is deferred to Stage 03.
+2. The demo seed runs only in `local` and `test`.
+3. `awarded → finished` becomes correction-only in a short Stage 03/04 task; 02.5a leaves
+   it unchanged (owner-approved debt).
+4. Stage 03 starts with synthetic adapters; the licence gate is decided before the first
+   real import.
 
 ## Validation results (task 02.4a)
 
@@ -632,9 +648,31 @@ UTF8 cluster; CI is authoritative on 17).
 | Concurrency | `test_adjustments.py::test_concurrent_supersedes_have_one_winner`, `test_outbox.py::test_concurrent_claims_are_disjoint` | One winner and one `VERSION_CONFLICT`; two claims get disjoint sets without waiting; the 40 new tests passed in 3 consecutive runs, no sleeps |
 | Claim plan | `EXPLAIN` of `events.claim_query` | `Limit → LockRows → Index Scan using ix_outbox_event_pending` |
 
+## Validation results (task 02.5a)
+
+Run locally on 2026-12-23 with Python 3.13.18, uv 0.14.0 and PostgreSQL 16 (a throwaway
+UTF8 cluster; CI is authoritative on 17).
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `ruff check`, `ruff format --check`, `pyright` | Pass (Pyright strict 0 errors) |
+| Contract | `make openapi-check` | Pass; `openapi.json` and the TypeScript client unchanged (no endpoint) |
+| Full suite | `pytest --cov=futverso` (with `TEST_DATABASE_URL`) | 656 passed (57 new), 3 skipped (Redis, not run locally; CI runs them); coverage 99%; `cli/admin.py` 100%, `cli/rules_file.py` 100%, `seed/plan.py` 100%, `seed/demo.py` 99% (three defensive branches) |
+| Seed, fresh | `python -m futverso.cli.admin seed-demo` | 15.2 s; 28 clubs, 934 matches, 1,871 revisions, 12 releases, 4 adjustments, 12 outbox events, 3 rulesets, 28 confirmed mappings |
+| Seed, second run | the same command again | 1.5 s; 0 releases, nothing created, the 12 steps skipped; row counts unchanged |
+| Seed, dry run | `seed-demo --dry-run` on an empty database | 12 releases reported (deferred checks run by `SET CONSTRAINTS ALL IMMEDIATE`); every table still empty |
+| Concurrency | `test_demo_seed.py::test_concurrent_seeds_publish_once` | Two seeds at once: one publishes versions 1–12, the other waits on the advisory lock and skips every step |
+| Fiction | `test_every_country_is_zz_and_every_url_is_fictional` | Every stored country is `ZZ`; every ruleset, source, record and decision URL is `https://….example/…`; every source is synthetic |
+| Structure | `validate-rules --season liga-ficticia-demo/2031` and `/2032` | Exit 0, no issues; a broken season exits 1 with `UNKNOWN_TARGET_STAGE` |
+| Constraint failures | an unmapped `IntegrityError` | Exit 1 `CONSTRAINT_VIOLATION` (type only), not exit 3 (self-review fix) |
+| Refusals | `APP_ENV=production seed-demo`; a non-synthetic `futverso-demo` source | Exit 3 `SEED_REFUSED`, no connection opened in the first case, nothing written in the second |
+| Compose smoke | `make compose-smoke` (with the uncommitted sandbox override) | Pass, every check; new: demo seed (12 releases, 18 s in the api container), `GET /api/v1/matches?limit=5` through the web proxy (200, 5 items, `dataset_version` 12), second run (0 releases, 2 s) |
+
 ## Next recommended task
 
-**02.5 Admin CLI, seed and Stage 02 closure**, after 02.4b merges: `import-rules`,
-`validate-rules` (wiring `check_season_structure`), `map-club`, `add-adjustment`; a
-synthetic two-edition seed wired to `make seed-demo`; ERD completion; the Stage 02
-article and acceptance checklist.
+**02.5b Stage 02 closure**, after 02.5a merges: the consolidated ERD and data dictionary,
+the deviations table, the `02-modeling-football.md` article, the Stage 02 acceptance
+checklist with evidence and the debt consolidation. Stage 02 becomes Completed once 02.5b
+is merged. Stage 03 then starts with synthetic adapters (03.1: the `FootballProvider`
+protocol, `ingestion_run`/`staging_record`/`ingestion_issue` and a CSV adapter on
+fictional fixtures); the licence gate is decided before the first real import.
