@@ -47,6 +47,15 @@ class IngestionSourceError(IngestionConflictError):
         self.provider_code = code
 
 
+class IssueNotFoundError(AppError):
+    status: ClassVar[int] = 404
+    code: ClassVar[str] = "ISSUE_NOT_FOUND"
+
+
+class IssueAlreadyResolvedError(IngestionConflictError):
+    code: ClassVar[str] = "ISSUE_ALREADY_RESOLVED"
+
+
 # Constraint (or unique index) name -> domain error; a unit test checks every unique and
 # foreign-key constraint is listed. ``ck_*`` violations become IngestionValidationError.
 CONSTRAINT_ERRORS: dict[str, AppError] = {
@@ -67,4 +76,12 @@ CONSTRAINT_ERRORS: dict[str, AppError] = {
     "fk_ingestion_issue_record_run_staging_record": UnknownReferenceError(
         "The staged record does not exist in this run."
     ),
+    "uq_ingestion_issue_open_record_code": IngestionConflictError(
+        "This record already has an open issue with this code."
+    ),
+    "fk_staging_reconciliation_staging_record_id_staging_record": UnknownReferenceError(
+        "The staged record does not exist."
+    ),
+    "fk_staging_reconciliation_match_id_match": UnknownReferenceError("The match does not exist."),
+    "fk_staging_reconciliation_stage_id_stage": UnknownReferenceError("The stage does not exist."),
 }

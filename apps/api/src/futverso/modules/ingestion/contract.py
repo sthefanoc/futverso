@@ -143,8 +143,20 @@ class StagedItem:
 
 
 class IssueCode(StrEnum):
+    # Found by sync (03.1); never resolved automatically.
     INVALID_RECORD = "INVALID_RECORD"
     CONFLICTING_DUPLICATE = "CONFLICTING_DUPLICATE"
+    # Found by reconciliation (ADR-023); resolved automatically once they no longer apply.
+    UNRESOLVED_REFERENCES = "UNRESOLVED_REFERENCES"
+    REFERENCE_INCONSISTENT = "REFERENCE_INCONSISTENT"
+    MATCH_IDENTITY_MISMATCH = "MATCH_IDENTITY_MISMATCH"
+    MATCH_NOT_MAPPED = "MATCH_NOT_MAPPED"
+    STATUS_CONFLICT = "STATUS_CONFLICT"
+    MATCH_RULE_VIOLATION = "MATCH_RULE_VIOLATION"
+    STAGED_PAYLOAD_INVALID = "STAGED_PAYLOAD_INVALID"
+
+
+RECONCILE_CODES = frozenset(IssueCode) - {IssueCode.INVALID_RECORD, IssueCode.CONFLICTING_DUPLICATE}
 
 
 @dataclass(frozen=True, slots=True)

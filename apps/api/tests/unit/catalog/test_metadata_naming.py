@@ -23,7 +23,12 @@ CATALOG_TABLES = {
 MATCH_TABLES = {"dataset_release", "match", "match_revision", "point_adjustment"}
 PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
 CORE_TABLES = {"outbox_event"}
-INGESTION_TABLES = {"ingestion_run", "staging_record", "ingestion_issue"}
+INGESTION_TABLES = {
+    "ingestion_run",
+    "staging_record",
+    "ingestion_issue",
+    "staging_reconciliation",
+}
 # Append-only tables: no ``updated_at``. A release has ``published_at`` instead of
 # ``created_at``.
 # ``source_record`` only allows purging its payload: it has no ``updated_at`` either, nor

@@ -86,6 +86,7 @@ follow.
 
 - 03.3 reconciles staged records through confirmed `external_mapping` rows and adds
   quarantine states (expand-only on the `validation_state` CHECK); 03.4 publishes them.
+  See [ADR-023](ADR-023-reconciliation-and-quarantine.md) (03.3a).
 - `staging_record.normalized_payload` is a copy of licensed data that ADR-018's purge does
   not cover: a staged-payload purge must exist before the first real source (licence gate).
 - The run service is async; ADR-005 notes sync SQLAlchemy in workers. The Celery task
