@@ -522,6 +522,39 @@ Indexes `(run_id, severity)` and `ix_ingestion_issue_open_errors (run_id) WHERE 
 = 'open' AND severity = 'error'`. Trigger `trg_ingestion_issue_guard`: no DELETE; identity
 fixed; resolved once, `open → resolved | ignored`.
 
+## Reconciliation (task 03.3a, revision `1410782612b5`)
+
+One verdict per staged record
+([ADR-023](adr/ADR-023-reconciliation-and-quarantine.md)). The migration widens
+`ck_staging_record_state_valid` to `staged`, `blocked`, `quarantined`, `reconciled` and
+replaces the staging guard: identity never changes, `blocked` is final and nothing returns
+to `staged`. The downgrade moves `quarantined` and `reconciled` records back to `staged`.
+
+### staging_reconciliation
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `staging_record_id` | uuid | no | PK, FK `staging_record` |
+| `outcome` | varchar(16) | no | `new`, `changed`, `unchanged`, `conflict`, `unresolved`, `held` |
+| `match_id` | uuid | yes | FK `match`; required for `changed`/`unchanged`, allowed for `conflict` |
+| `planned_slot` | varchar(40) | yes | slug pattern (the service writes `ing-` + 24 hex digits); set exactly for `new` |
+| `stage_id` | uuid | yes | FK `stage`; set exactly for `new`, `changed`, `unchanged` |
+| `expected_version` | integer | yes | `> 0`; set exactly when a match is known and the outcome is not `conflict` |
+| `state_checksum` | char(64) | yes | `^[0-9a-f]{64}$`; set exactly with `stage_id` |
+| `reconciled_by`, `reconciled_at` | varchar(80), timestamptz | no | handle pattern |
+| `created_at`, `updated_at` | timestamptz | no | |
+
+Trigger `trg_staging_reconciliation_guard`: no DELETE; `staging_record_id` and
+`created_at` never change (a later reconciliation updates the verdict in place).
+
+`ingestion_issue` gains the reconcile codes (`UNRESOLVED_REFERENCES`,
+`REFERENCE_INCONSISTENT`, `MATCH_IDENTITY_MISMATCH`, `MATCH_NOT_MAPPED`,
+`STATUS_CONFLICT`, `MATCH_RULE_VIOLATION`, `STAGED_PAYLOAD_INVALID`) and three indexes:
+`ix_ingestion_issue_staging_record_id` (linked issues),
+`ix_ingestion_issue_open_unlinked_ref (record_ref)` (open unlinked errors, for held
+records) and the partial unique `uq_ingestion_issue_open_record_code (staging_record_id,
+code)` for open issues other than `CONFLICTING_DUPLICATE`.
+
 ### API mapping (task 02.1b)
 
 Read-only endpoints under `/api/v1` (pagination contract:
