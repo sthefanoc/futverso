@@ -771,7 +771,8 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
    rights are missing. Approved on 2026-12-23: Stage 03 starts with synthetic adapters and
    this decision is taken before the first real import.
 2. **Still open from Stage 01:** branch protection requiring `ci-ok` plus CodeQL, and the
-   Python/Node patch pins (see "Owner decisions open at the Stage 01 closure").
+   Python/Node patch pins (see "Owner decisions open at the Stage 01 closure"; its uv item
+   is closed: #6 and #14 were merged on 2026-12-23).
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
 

@@ -28,8 +28,8 @@ Conventions for every table:
 
 ## Stage 02 schema (consolidated)
 
-Eighteen tables (plus `alembic_version`), from six migrations: `068eed79570d` (baseline),
-`3f9246a44bb2` (catalog), `4270b90f978f` (structure), `f9bcbf0100bc` (matches),
+Eighteen tables (plus `alembic_version`), from five migrations on top of the empty
+baseline `068eed79570d`: `3f9246a44bb2` (catalog), `4270b90f978f` (structure), `f9bcbf0100bc` (matches),
 `9f27a55eb1ca` (provenance) and `00ea59b095b0` (point adjustments and outbox). Every edge
 is a real foreign key (`ON DELETE RESTRICT`); the labels name the composite keys that keep
 both ends in the same competition, season or stage.

@@ -38,7 +38,7 @@ Four requirements pulled against the obvious design:
 
 ## The schema
 
-Eighteen tables in six migrations. The consolidated diagram from
+Eighteen tables in five migrations. The consolidated diagram from
 [`docs/data-model.md`](../data-model.md), simplified here:
 
 ```mermaid
