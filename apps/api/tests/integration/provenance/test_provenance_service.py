@@ -308,3 +308,48 @@ async def test_club_alias_names_its_source(session: AsyncSession) -> None:
         await catalog_service.add_club_alias(
             session, club_id=club.id, name="Fictício FC", source_id=uuid.uuid4()
         )
+
+
+async def test_batch_observations_deduplicate_and_keep_input_order(session: AsyncSession) -> None:
+    source_id = (await synthetic_source(session)).id
+    batch = [
+        service.Observation("match", "partida-1", {"gols": [1, 0]}),
+        service.Observation("match", "partida-2", {"gols": [2, 2]}),
+        service.Observation("match", "partida-1", {"gols": [1, 0]}),  # identical: stored once
+        service.Observation("match", "partida-1", {"gols": [3, 0]}),  # a new observation
+    ]
+    first = await service.record_observations(
+        session, source_id=source_id, acquired_at=ACQUIRED, observations=batch, now=NOW
+    )
+    assert [r.external_id for r in first] == ["partida-1", "partida-2", "partida-1", "partida-1"]
+    assert first[0].id == first[2].id != first[3].id
+    again = await service.record_observations(
+        session, source_id=source_id, acquired_at=ACQUIRED, observations=batch[:2], now=NOW
+    )
+    assert [r.id for r in again] == [first[0].id, first[1].id]
+    assert await session.scalar(select(func.count()).select_from(SourceRecord)) == 3
+    assert (
+        await service.record_observations(
+            session, source_id=source_id, acquired_at=ACQUIRED, observations=[], now=NOW
+        )
+        == []
+    )
+
+
+async def test_batch_observations_follow_the_licence(session: AsyncSession) -> None:
+    pending = (await synthetic_source(session, slug="fonte-pendente", uses=None)).id
+    batch = [service.Observation("match", "partida-1", PAYLOAD)]
+    with pytest.raises(SourceUsageNotPermittedError):
+        await service.record_observations(
+            session, source_id=pending, acquired_at=ACQUIRED, observations=batch, now=NOW
+        )
+    with pytest.raises(ProvenanceValidationError):
+        await service.record_observations(
+            session, source_id=pending, acquired_at=NOW + timedelta(hours=1),
+            observations=batch, now=NOW,
+        )  # fmt: skip
+    with pytest.raises(UnknownReferenceError):
+        await service.record_observations(
+            session, source_id=uuid.uuid4(), acquired_at=ACQUIRED, observations=batch, now=NOW
+        )
+    assert await session.scalar(select(func.count()).select_from(SourceRecord)) == 0

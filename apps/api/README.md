@@ -221,6 +221,26 @@ participations are never deleted (a club that leaves becomes `withdrawn` or `exc
 composite foreign keys keep stages, memberships and participations inside one season and
 competition. No club or round count is fixed in code.
 
+## Ingestion module
+
+`futverso.modules.ingestion` (Stage 03, [ADR-022](../../docs/adr/ADR-022-ingestion-contract-runs-and-staging.md))
+stages source data; it publishes nothing yet.
+
+- `contract.py`: the `FootballProvider` protocol, `Coverage`, `Page`, the provider DTOs
+  (`ProviderMatchDTO` mirrors the match revision rules) and the provider errors
+  (`SOURCE_UNAVAILABLE`, `INVALID_SCHEMA`, `INVALID_CURSOR`).
+- `synthetic_csv.py`: `SyntheticCsvProvider`, a provider over a local CSV file of
+  fictional matches (see `HEADER`); no network.
+- `models.py`, `repository.py`: `ingestion_run`, `staging_record`, `ingestion_issue`.
+- `service.py`: `sync(session, provider=..., source_id=..., season_ref=..., actor=...)`
+  fetches page by page, records the raw rows through `provenance.service`, stages the
+  normalised rows (an identical reimport writes nothing), writes issues for invalid rows
+  and commits the cursor with each page. A failed run resumes with `resume_run_id`; a
+  second run of the same source and season fails with `RUN_IN_PROGRESS`. Only approved
+  synthetic sources with storage are accepted until the Stage 03 licence gate.
+
+Fixtures for tests live in `tests/fixtures/ingestion/` (fictional clubs and matches).
+
 ## OpenAPI export
 
 ```bash

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Row, select, update
+from sqlalchemy import Row, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -79,6 +79,23 @@ async def find_record(
             SourceRecord.checksum == checksum,
         )
     )
+
+
+async def find_records(
+    session: AsyncSession, source_id: uuid.UUID, keys: Sequence[tuple[str, str, str]]
+) -> dict[tuple[str, str, str], SourceRecord]:
+    """Records by ``(record type, external id, checksum)`` within one source."""
+    if not keys:
+        return {}
+    result = await session.scalars(
+        select(SourceRecord).where(
+            SourceRecord.source_id == source_id,
+            tuple_(SourceRecord.record_type, SourceRecord.external_id, SourceRecord.checksum).in_(
+                keys
+            ),
+        )
+    )
+    return {(r.record_type, r.external_id, r.checksum): r for r in result}
 
 
 async def purge_payloads(
