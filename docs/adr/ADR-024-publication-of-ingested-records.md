@@ -1,7 +1,6 @@
 # ADR-024: Publication of ingested records
 
-- Status: Accepted; the decisions marked *pending* use the plan's defaults and wait for the
-  owner's confirmation before merge
+- Status: Accepted; the decisions marked below were approved by the owner on 2026-12-24
 - Date: 2026-12-24
 
 ## Context
@@ -33,7 +32,7 @@ cannot finish.
 - **`PLAN_STALE` refuses the whole batch.** On a stale batch, a mismatching
   `--expect-plan`, or a `MatchVersionConflictError`/`SlotConflictError` from a concurrent
   writer, approval reconciles the scope again (when the data moved) and publishes nothing.
-  *(Pending owner confirmation.)*
+  *(Approved by the owner, 2026-12-24.)*
 - **Plan checksum.** SHA-256 of the canonical JSON of the sorted
   `[external_id, outcome, match_id, planned_slot, expected_version, state_checksum]` rows.
   A dry run prints it; `--expect-plan` pins the publication to exactly that plan.
@@ -44,8 +43,8 @@ cannot finish.
   2. `provenance.service.confirm_ingested_match_mappings`: a confirmed `match` mapping per
      created match, with the approving `--actor` as proposer and reviewer and the note
      "Created by ingestion approval." A proposed mapping to the same match is confirmed; a
-     mapping to another match is `MAPPING_CONFLICT`. *(Auto-confirmation by the actor is
-     pending owner confirmation.)*
+     mapping to another match is `MAPPING_CONFLICT`. *(Auto-confirmation by the actor was
+     approved by the owner, 2026-12-24.)*
   3. Each record whose match has a revision observed in it becomes `published`, with
      `published_version` set to that revision's dataset version.
 - **Recovery without a journal.** After a crash between commits, the next approval finds
@@ -64,7 +63,7 @@ cannot finish.
   blocking.
 - **Split of 03.4.** 03.4a (this ADR) is the service, the command and the state. The
   `source_refs` read model, the OpenAPI and client change, the 2033 demo season and the
-  compose smoke move to 03.4b. *(Pending owner confirmation.)*
+  compose smoke move to 03.4b. *(Approved by the owner, 2026-12-24.)*
 
 ## Alternatives considered
 

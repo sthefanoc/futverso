@@ -953,9 +953,9 @@ decision before 03.8; these are its agreed starting rules).
 4. **Async ingestion in Celery (03.6).** One `asyncio.run()` per task
    invocation, recorded as an ADR-005 amendment.
 
-### 03.4 decisions (pending owner confirmation before merge)
+### 03.4 decisions (approved by the owner on 2026-12-24)
 
-Implemented in 03.4a as the plan's defaults and recorded in ADR-024:
+Implemented in 03.4a and recorded in ADR-024 (the remaining 03.4 decisions apply to 03.4b):
 
 1. **Split 03.4** into 03.4a (service, command, state) and 03.4b (`source_refs`, OpenAPI
    and client, 2033 demo season, compose smoke).
