@@ -123,6 +123,8 @@ class Edition:
 
     @property
     def end(self) -> date:
+        if not self.fixtures:  # structure only: the last round's week
+            return self.start + timedelta(weeks=self.rounds - 1)
         return max(fixture.kickoff.on for fixture in self.fixtures)
 
 
@@ -218,12 +220,21 @@ def corrected(result: Result) -> Result:
     return replace(result, home=result.home + 1, note="Score corrected after video review.")
 
 
+# The 2033 edition has a structure but no fixtures: a source feed fills it through
+# ingestion (task 03.4b, ``seed/ingestion/futverso-demo-feed-2033.csv``). It reuses the
+# 20-club 2031 ruleset and the first twenty clubs, whose source references are
+# ``club-001`` to ``club-020``.
+THIRD_LABEL = "2033"
+THIRD_RULESET = "2031"
+
+
 @dataclass(frozen=True, slots=True)
 class DemoPlan:
     first: Edition
     second: Edition
     playoff: tuple[Fixture, ...]
     playoff_results: dict[str, Result]
+    third: Edition
 
 
 def build_plan() -> DemoPlan:
@@ -257,4 +268,6 @@ def build_plan() -> DemoPlan:
         "ida": Result(1, 0),
         "volta": Result(1, 0, extra_time=(0, 0), penalties=(4, 3)),  # 1-1 on aggregate
     }
-    return DemoPlan(first, second, playoff, playoff_results)
+    third = Edition(THIRD_LABEL, THIRD_RULESET, date(2033, 4, 3),
+                    tuple(club.slug for club in CLUBS[:FIRST_EDITION_CLUBS]), (), 38)  # fmt: skip
+    return DemoPlan(first, second, playoff, playoff_results, third)

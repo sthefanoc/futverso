@@ -1,7 +1,9 @@
 """Match API DTOs (ADR-003): separate from the ORM models, read-only.
 
 Never exposed: ``slot``, ``checksum``, ``note``, the generated ``sort_*`` columns,
-``current_revision_id`` and the row timestamps. Timestamps are serialized in UTC.
+``current_revision_id`` and the row timestamps; of the sources, only the display metadata of
+``SourceRef`` (no payload, checksum, record id, licence note or terms URL). Timestamps
+are serialized in UTC.
 """
 
 import uuid
@@ -12,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from futverso.core.pagination import DEFAULT_LIMIT, Cursor, Limit
 from futverso.modules.matches.models import MatchStatus, TimePrecision
-from futverso.modules.matches.queries import MatchPage, MatchView
+from futverso.modules.matches.queries import MatchPage, MatchView, SourceRefView
 
 
 class MatchListQuery(BaseModel):
@@ -66,6 +68,24 @@ class RevisionRef(BaseModel):
     published_at: datetime
 
 
+class SourceRef(BaseModel):
+    source: str = Field(description="Slug of a source approved for display.")
+    external_id: str = Field(description="The source's identifier of the match.")
+    reference_uri: str | None = Field(description="Where the source published it, if given.")
+    attribution: str | None = Field(description="Attribution the source requires, if any.")
+    version: int = Field(description="Latest match revision this source backs (≤ revision).")
+
+    @classmethod
+    def build(cls, view: SourceRefView) -> "SourceRef":
+        return cls(
+            source=view.source,
+            external_id=view.external_id,
+            reference_uri=view.reference_uri,
+            attribution=view.attribution,
+            version=view.version,
+        )
+
+
 def _utc(value: datetime | None) -> datetime | None:
     return None if value is None else value.astimezone(UTC)
 
@@ -91,6 +111,10 @@ class Match(BaseModel):
     penalties: ScorePair | None = Field(description="Shoot-out; never counted as goals.")
     counted: bool = Field(description="Whether the result counts for standings.")
     revision: RevisionRef
+    source_refs: list[SourceRef] = Field(
+        description="Sources whose published records back this match, by source and id; "
+        "empty when none is approved for display."
+    )
 
     @classmethod
     def build(cls, view: MatchView) -> "Match":
@@ -121,6 +145,7 @@ class Match(BaseModel):
                 observed_at=revision.observed_at.astimezone(UTC),
                 published_at=view.published_at.astimezone(UTC),
             ),
+            source_refs=[SourceRef.build(ref) for ref in view.source_refs],
         )
 
 

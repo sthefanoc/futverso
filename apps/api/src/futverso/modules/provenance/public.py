@@ -25,6 +25,7 @@ from futverso.modules.provenance.models import (
 from futverso.modules.provenance.rules import payload_checksum
 
 __all__ = [
+    "DisplayableRecord",
     "LicenceStatus",
     "MappingEntity",
     "MappingStatus",
@@ -33,6 +34,7 @@ __all__ = [
     "SourceSummary",
     "SourceUsageNotPermittedError",
     "active_mappings",
+    "displayable_match_records",
     "lock_publishable_records",
     "payload_checksum",
     "records_acquired_at",
@@ -141,3 +143,48 @@ async def records_acquired_at(
         )
     )
     return {record_id: acquired_at for record_id, acquired_at in rows}
+
+
+MATCH_RECORD_TYPE = "match"
+
+
+@dataclass(frozen=True, slots=True)
+class DisplayableRecord:
+    """The public face of a per-match source record (ADR-025): no payload, no checksum."""
+
+    source: str  # the source's slug
+    external_id: str
+    reference_uri: str | None
+    attribution: str | None
+
+
+async def displayable_match_records(
+    session: AsyncSession, record_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, DisplayableRecord]:
+    """The per-match records among ``record_ids`` whose source is approved for display.
+
+    Records of another type (for example a seed release record), of a pending or rejected
+    source, or of a source with display turned off are absent. One query.
+    """
+    if not record_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            SourceRecord.id,
+            Source.slug,
+            SourceRecord.external_id,
+            SourceRecord.reference_uri,
+            Source.attribution,
+        )
+        .join(Source, Source.id == SourceRecord.source_id)
+        .where(
+            SourceRecord.id.in_(set(record_ids)),
+            SourceRecord.record_type == MATCH_RECORD_TYPE,
+            Source.licence_status == LicenceStatus.APPROVED,
+            Source.allows_display.is_(True),
+        )
+    )
+    return {
+        record_id: DisplayableRecord(slug, external_id, reference_uri, attribution)
+        for record_id, slug, external_id, reference_uri, attribution in rows
+    }

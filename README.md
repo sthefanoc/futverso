@@ -251,6 +251,7 @@ container) writes through the domain services; there is no write API
 | `ingest sync FILE --source SLUG --season-ref REF --actor HANDLE [--resume-run-id ID] [--max-pages N]` | Stage a feed file of a synthetic source, then reconcile the scope ([ADR-022](docs/adr/ADR-022-ingestion-contract-runs-and-staging.md), [ADR-023](docs/adr/ADR-023-reconciliation-and-quarantine.md)). |
 | `ingest reconcile --source SLUG --season-ref REF --actor HANDLE` | Reconcile the scope again (after mapping keys). |
 | `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run, counts, open issues and unmapped keys (read-only). |
+| `ingest approve --source SLUG --season-ref REF --actor HANDLE [--expect-plan CHECKSUM] [--run-id ID] [--limit N]` | Publish the reconciled `new` and `changed` records as one `ingestion` release, or nothing if the plan is stale ([ADR-024](docs/adr/ADR-024-publication-of-ingested-records.md)). |
 | `ingest resolve-issue ID --resolution resolved\|ignored --note TEXT --actor HANDLE` | Record a decision on one issue. |
 | `add-adjustment ... --actor HANDLE` | Publish a point adjustment, `--amends ID` or `--revokes ID`, as one dataset release. |
 | `seed-demo [--actor HANDLE]` | Load the fictional demo dataset (local/test only). |
@@ -284,6 +285,29 @@ The six records stay quarantined until their season, stage and round keys are ma
 (`ingest report` lists those keys and the records each one blocks). Once they are, a
 record that describes a seeded match that has no mapping is reported as
 `MATCH_NOT_MAPPED`: nothing is attached by name, and `map-match` links the two explicitly.
+
+The seed's 2033 season has its structure but no matches; the packaged 2033 feed fills it.
+Map its season, stage and round (the clubs are already mapped), preview the approval and
+publish exactly that plan ([ADR-024](docs/adr/ADR-024-publication-of-ingested-records.md)):
+
+```bash
+cd apps/api
+admin() { uv run python -m futverso.cli.admin "$@"; }
+admin ingest sync futverso-demo-feed-2033.csv --source futverso-demo --season-ref 2033 --actor cli:you
+admin map-season --source futverso-demo --external-id liga-ficticia-demo/2033 \
+  --season liga-ficticia-demo/2033 --confirm --actor cli:you
+admin map-stage --source futverso-demo --external-id liga-ficticia-demo/2033/pontos-corridos \
+  --season liga-ficticia-demo/2033 --stage pontos-corridos --confirm --actor cli:you
+admin map-round --source futverso-demo --external-id liga-ficticia-demo/2033/pontos-corridos/r01 \
+  --season liga-ficticia-demo/2033 --stage pontos-corridos --round 1 --confirm --actor cli:you
+admin ingest reconcile --source futverso-demo --season-ref 2033 --actor cli:you
+admin ingest approve --source futverso-demo --season-ref 2033 --actor cli:you --dry-run
+admin ingest approve --source futverso-demo --season-ref 2033 --actor cli:you \
+  --expect-plan CHECKSUM_FROM_THE_DRY_RUN
+```
+
+The ten published matches carry `source_refs` naming `futverso-demo` and their feed ids
+([ADR-025](docs/adr/ADR-025-source-references-on-the-match-resource.md)).
 
 ## Continuous integration
 

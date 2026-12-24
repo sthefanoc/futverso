@@ -1,0 +1,11 @@
+external_id,competition_ref,season_ref,stage_ref,round_ref,leg,home_ref,away_ref,status,kickoff_at,local_date,venue_ref,home_goals,away_goals,home_et_goals,away_et_goals,home_pens,away_pens,updated_at
+demo-feed-2033-r01-m01,liga-ficticia-demo,2033,pontos-corridos,r01,,club-001,club-002,NS,2033-04-02T18:30:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m02,liga-ficticia-demo,2033,pontos-corridos,r01,,club-003,club-004,NS,2033-04-02T16:00:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m03,liga-ficticia-demo,2033,pontos-corridos,r01,,club-005,club-006,NS,2033-04-02T18:30:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m04,liga-ficticia-demo,2033,pontos-corridos,r01,,club-007,club-008,NS,2033-04-02T16:00:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m05,liga-ficticia-demo,2033,pontos-corridos,r01,,club-009,club-010,NS,2033-04-02T18:30:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m06,liga-ficticia-demo,2033,pontos-corridos,r01,,club-011,club-012,NS,2033-04-03T16:00:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m07,liga-ficticia-demo,2033,pontos-corridos,r01,,club-013,club-014,NS,2033-04-03T18:30:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m08,liga-ficticia-demo,2033,pontos-corridos,r01,,club-015,club-016,NS,2033-04-03T16:00:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m09,liga-ficticia-demo,2033,pontos-corridos,r01,,club-017,club-018,NS,2033-04-03T18:30:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
+demo-feed-2033-r01-m10,liga-ficticia-demo,2033,pontos-corridos,r01,,club-019,club-020,NS,2033-04-03T16:00:00-03:00,,,,,,,,,2033-03-01T12:00:00Z
