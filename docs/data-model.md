@@ -568,6 +568,23 @@ code)` for open issues other than `CONFLICTING_DUPLICATE`.
 published` once, together with `published_version`; a published record never changes
 again. The downgrade returns published records to `reconciled` and drops the column.
 
+## Coverage report (task 03.5a, no migration)
+
+`coverage show --season COMPETITION/LABEL` prints a season's coverage report, computed on
+read by the `coverage` module from the catalog, matches, provenance and ingestion facades
+([ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md)). Nothing is stored.
+
+| Field | Source |
+|---|---|
+| `features.fixtures.expected_count` | Σ of `ruleset.config.scheduled_games_expected` (E) over the stages' effective rulesets; `null` when one is unknown |
+| `features.fixtures.observed_count` | every `match` of the season, any status |
+| `features.scores.observed_count` | matches `finished` or `awarded` whose current revision is `counted` |
+| `stages[].expected_rounds` | league: `k (n - 1)` (even n) or `k n` (odd n), `k = E / C(n, 2)`; compared with the stage's `round` rows |
+| `sources[]` | the `source_record`s cited by the season's revisions, grouped by `source`: matches observed, matches with a counted revision, last `dataset_release.published_at` |
+| `ingestion` | the `season:<ref>` scopes of the confirmed season mappings: open `ingestion_issue` rows by severity, latest `staging_record` states |
+| `data_version` | the last `dataset_version` of the season's revisions and adjustments |
+| `report_checksum` | SHA-256 of the canonical JSON of the other fields |
+
 ### API mapping (task 02.1b)
 
 Read-only endpoints under `/api/v1` (pagination contract:
@@ -660,7 +677,7 @@ schema. Each one is deliberate and recorded where it was decided.
 | `ingestion_run.counts`, `errors` (JSON) | counter columns, `error_code`, `ingestion_issue` rows | Counters are checked (`records_seen` adds up, never decrease); errors never hold source values | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
 | `ingestion_run.scope` (structured) | `scope` text `<kind>:<ref>` | One key for the run lock and the running-run index | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
 | `staging_record.payload_ref` | `source_record_id` plus `normalized_payload` | The raw payload already lives in `source_record` (ADR-018) | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
-| `source_coverage` | not yet | Coverage arrives with 03.5 | Stage 03 split (03.1 plan) |
+| `source_coverage` | not in 03.5a: the report is computed on read; a snapshot table is planned for certification (03.5b) | Coverage changes with every release and licence review; only a certification needs a stored copy | [ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md) |
 | `created_at`/`updated_at` on every table | only `created_at` (or `published_at`) on immutable tables | An immutable row is never updated | [ADR-007](adr/ADR-007-versioned-immutable-rulesets.md), [ADR-008](adr/ADR-008-immutable-match-revisions-and-dataset-releases.md) |
 
 ## Demo seed

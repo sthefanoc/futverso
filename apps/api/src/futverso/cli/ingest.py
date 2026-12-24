@@ -35,6 +35,8 @@ from futverso.cli.common import (
 )
 from futverso.core.config import Settings
 from futverso.modules.catalog import public as catalog
+from futverso.modules.coverage.service import season_coverage
+from futverso.modules.ingestion import public as ingestion_public
 from futverso.modules.ingestion import publish, queries
 from futverso.modules.ingestion import reconcile as reconciliation
 from futverso.modules.ingestion import service as ingestion
@@ -149,7 +151,7 @@ async def _source_id(session: AsyncSession, source: str) -> uuid.UUID:
     return found.id
 
 
-async def _season_id(session: AsyncSession, raw: str) -> uuid.UUID:
+async def season_id_for(session: AsyncSession, raw: str) -> uuid.UUID:
     match = SEASON.fullmatch(raw)
     competition_id = (
         None
@@ -166,7 +168,7 @@ async def _season_id(session: AsyncSession, raw: str) -> uuid.UUID:
 
 async def _stage_id(session: AsyncSession, args: argparse.Namespace) -> uuid.UUID:
     stage_id = (
-        await catalog.stage_ids_by_slug(session, await _season_id(session, args.season))
+        await catalog.stage_ids_by_slug(session, await season_id_for(session, args.season))
     ).get(args.stage)
     if stage_id is None:
         raise CommandError("UNKNOWN_STAGE", "The stage does not exist in the season.")
@@ -197,7 +199,7 @@ async def _canonical(session: AsyncSession, args: argparse.Namespace) -> uuid.UU
         case "map-venue":
             return await _by_slug(session, args.venue, "venue")
         case "map-season":
-            return await _season_id(session, args.season)
+            return await season_id_for(session, args.season)
         case "map-stage":
             return await _stage_id(session, args)
         case "map-round":
@@ -315,7 +317,11 @@ async def _ingest_approve(
         session, source_id=await _source_id(session, args.source), season_ref=args.season_ref,
         actor=args.actor, run_id=args.run_id, expect_plan=args.expect_plan,
     )  # fmt: skip
-    return report.as_dict(limit=min(args.limit, MAX_REPORT_ISSUES))
+    result = report.as_dict(limit=min(args.limit, MAX_REPORT_ISSUES))
+    for season_result in result["seasons"]:  # coverage after the release (ADR-026)
+        coverage = await season_coverage(session, uuid.UUID(season_result["season_id"]))
+        season_result["coverage"] = coverage.summary()
+    return result
 
 
 def _run(run: Any) -> dict[str, Any] | None:
@@ -347,6 +353,7 @@ async def _ingest_report(
     counts = await queries.scope_counts(session, source_id, scope)
     by_code = await queries.open_issues_by_code(session, source_id, scope)
     listed = await queries.open_issues(session, source_id, scope, limit=args.limit, code=args.code)
+    seasons = await ingestion_public.seasons_for_scope(session, source_id, args.season_ref)
     return {
         "scope": scope,
         "run": _run(await queries.latest_run(session, source_id, scope)),
@@ -368,6 +375,9 @@ async def _ingest_report(
                 for issue in listed
             ],
         },
+        "coverage": [
+            (await season_coverage(session, season_id)).summary() for season_id in seasons
+        ],
     }
 
 
