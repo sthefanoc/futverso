@@ -71,7 +71,6 @@ class ApproveReport:
                 "blocked",
                 "published",
                 "pending_run",
-                "unreconciled",
                 "other_run",
             )
         }
@@ -106,13 +105,33 @@ class ApproveReport:
 
 
 @dataclass(frozen=True, slots=True)
+class _Record:
+    """What approval needs of a staged record: plain values, so a rollback inside
+    ``publish_release`` (a no-op release) expires nothing it still reads."""
+
+    id: uuid.UUID
+    external_id: str
+    source_record_id: uuid.UUID
+
+
+@dataclass(frozen=True, slots=True)
+class _Stored:
+    outcome: str
+    match_id: uuid.UUID | None
+    planned_slot: str | None
+    stage_id: uuid.UUID | None
+    expected_version: int | None
+    state_checksum: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class _Item:
-    record: StagingRecord
+    record: _Record
     verdict: Verdict  # re-derived now
-    stored: StagingReconciliation | None
+    stored: _Stored | None
 
 
-def _fields(v: Verdict | StagingReconciliation) -> tuple[object, ...]:
+def _fields(v: Verdict | _Stored) -> tuple[object, ...]:
     return (v.outcome, v.match_id, v.planned_slot, v.stage_id, v.expected_version,
             v.state_checksum)  # fmt: skip
 
@@ -128,6 +147,13 @@ def _stale(item: _Item) -> bool:
     if stored_writes and fresh.outcome == ReconcileOutcome.UNCHANGED:
         return False
     return stored is None or _fields(fresh) != _fields(stored)
+
+
+def _stored(row: StagingReconciliation | None) -> _Stored | None:
+    if row is None:
+        return None
+    return _Stored(row.outcome, row.match_id, row.planned_slot, row.stage_id,
+                   row.expected_version, row.state_checksum)  # fmt: skip
 
 
 def plan_checksum(items: Sequence[_Item]) -> str:
@@ -182,7 +208,11 @@ async def _items(
                     live.append(record)
         verdicts = await derive(session, source_id, live, ctx) if live else {}
         stored = await repository.verdicts(session, [r.id for r in live])
-        return [_Item(r, verdicts[r.id], stored.get(r.id)) for r in live]
+        return [
+            _Item(_Record(r.id, r.external_id, r.source_record_id), verdicts[r.id],
+                  _stored(stored.get(r.id)))
+            for r in live
+        ]  # fmt: skip
 
     return await transaction(session, work)
 
@@ -242,24 +272,24 @@ async def _match_ids(session: AsyncSession, items: Sequence[_Item]) -> dict[uuid
         verdict = it.verdict
         if verdict.match_id is not None:
             found[it.record.id] = verdict.match_id
-        elif verdict.planned_slot is not None and verdict.stage_id is not None:
-            if verdict.stage_id not in slots:
-                slots[verdict.stage_id] = await matches.match_heads_by_slot(
-                    session, verdict.stage_id
-                )
-            head = slots[verdict.stage_id].get(verdict.planned_slot)
-            if head is not None:
-                found[it.record.id] = head.id
+            continue
+        stage_id, slot = verdict.stage_id, verdict.planned_slot or ""
+        if stage_id is not None and stage_id not in slots:
+            slots[stage_id] = await matches.match_heads_by_slot(session, stage_id)
+        head = slots.get(stage_id, {}).get(slot) if stage_id is not None else None
+        if head is not None:  # pragma: no branch - a published new match is in its slot
+            found[it.record.id] = head.id
     return found
 
 
 async def _seasons(session: AsyncSession, items: Sequence[_Item]) -> list[dict[str, Any]]:
     """The structure check of every season the batch touches (report only)."""
-    season_ids: set[uuid.UUID] = set()
-    for stage_id in {it.verdict.stage_id for it in items if it.verdict.stage_id is not None}:
-        stage = await catalog.stage_context(session, stage_id)
-        if stage is not None:
-            season_ids.add(stage.season_id)
+    stages = [
+        await catalog.stage_context(session, stage_id)
+        for stage_id in {it.verdict.stage_id for it in items}
+        if stage_id is not None
+    ]
+    season_ids = {stage.season_id for stage in stages if stage is not None}
     seasons: list[dict[str, Any]] = []
     for season_id in sorted(season_ids, key=str):
         issues = await catalog.check_season_structure(session, season_id)
@@ -322,8 +352,6 @@ async def approve(
             elif outcome in {ReconcileOutcome.CONFLICT, ReconcileOutcome.UNRESOLVED,
                              ReconcileOutcome.HELD}:  # fmt: skip
                 report.skipped["quarantined"] += 1
-            elif it.record.validation_state == ValidationState.STAGED:
-                report.skipped["unreconciled"] += 1  # pragma: no cover - always stale first
         report.plan_checksum = plan_checksum(writes)
         report.records = [
             {"external_id": it.record.external_id, "outcome": it.verdict.outcome.value,
