@@ -14,12 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from futverso.modules.provenance import repository
 from futverso.modules.provenance.errors import SourceUsageNotPermittedError
 from futverso.modules.provenance.models import LicenceStatus, Source
+from futverso.modules.provenance.rules import payload_checksum
 
 __all__ = [
     "PublishableRecord",
     "SourceSummary",
     "SourceUsageNotPermittedError",
     "lock_publishable_records",
+    "payload_checksum",
+    "source_by_id",
     "source_by_slug",
 ]
 
@@ -53,10 +56,10 @@ class SourceSummary:
     slug: str
     is_synthetic: bool
     licence_status: LicenceStatus
+    allows_storage: bool
 
 
-async def source_by_slug(session: AsyncSession, slug: str) -> SourceSummary | None:
-    source = await session.scalar(select(Source).where(Source.slug == slug))
+def _summary(source: Source | None) -> SourceSummary | None:
     if source is None:
         return None
     return SourceSummary(
@@ -64,4 +67,13 @@ async def source_by_slug(session: AsyncSession, slug: str) -> SourceSummary | No
         slug=source.slug,
         is_synthetic=source.is_synthetic,
         licence_status=LicenceStatus(source.licence_status),
+        allows_storage=source.allows_storage,
     )
+
+
+async def source_by_slug(session: AsyncSession, slug: str) -> SourceSummary | None:
+    return _summary(await session.scalar(select(Source).where(Source.slug == slug)))
+
+
+async def source_by_id(session: AsyncSession, source_id: uuid.UUID) -> SourceSummary | None:
+    return _summary(await session.scalar(select(Source).where(Source.id == source_id)))
