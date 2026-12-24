@@ -264,6 +264,34 @@ again="$(jq -r '.result.releases | length' "$tmp/seed-again.json")"
 [[ "$again" == "0" ]] || fail "second run published ${again} releases"
 pass "second run: 0 releases in $(( ($(now_ms) - t0) / 1000 ))s"
 
+# Coverage (ADR-026): the read-only report of each seeded season, through the admin CLI.
+coverage() {
+  dc exec -T api python -m futverso.cli.admin coverage show --season "liga-ficticia-demo/$1"
+}
+summary='[.result.status, .result.ready_for_certification, (.result.reasons | map(.code) | join(",")),
+  .result.features.fixtures.observed_count, .result.features.fixtures.expected_count,
+  .result.features.scores.observed_count] | map(tostring) | join("/")'
+
+current="coverage 2031"
+t0=$(now_ms)
+coverage 2031 > "$tmp/coverage-2031.json" || fail "coverage show failed: $(head -c 300 "$tmp/coverage-2031.json")"
+got="$(jq -r "$summary" "$tmp/coverage-2031.json")"
+[[ "$got" == "partial/true/NOT_CERTIFIED/380/380/380" ]] || fail "unexpected ${got}"
+pass "${got} in $(( $(now_ms) - t0 )) ms"
+
+current="coverage 2032"
+t0=$(now_ms)
+coverage 2032 > "$tmp/coverage-2032.json" || fail "coverage show failed"
+got="$(jq -r "$summary" "$tmp/coverage-2032.json")/$(jq -r \
+  '[.result.stages[].fixtures.observed_count] | map(tostring) | join("+")' "$tmp/coverage-2032.json")"
+[[ "$got" == "partial/true/NOT_CERTIFIED/554/554/554/552+2" ]] || fail "unexpected ${got}"
+pass "${got} in $(( $(now_ms) - t0 )) ms"
+
+current="coverage unknown season"
+if coverage 1999 > "$tmp/coverage-1999.json" 2>/dev/null; then fail "season 1999 was found"; fi
+[[ "$(jq -r .error.code "$tmp/coverage-1999.json")" == "UNKNOWN_SEASON" ]] || fail "expected UNKNOWN_SEASON"
+pass "exit 1, UNKNOWN_SEASON"
+
 # Ingestion (ADR-023): the packaged fictional feed (6 rows of the seeded 2032 season),
 # staged and reconciled through the admin CLI. Its season, stage and round are not mapped,
 # so all 6 records stay quarantined with one issue each; a second sync stages nothing.
@@ -283,7 +311,9 @@ current="ingest report"
 ingest report "${feed_scope[@]}" > "$tmp/ingest-report.json" || fail "ingest report failed"
 open="$(jq -r '.result.issues.open_by_code.UNRESOLVED_REFERENCES' "$tmp/ingest-report.json")"
 [[ "$open" == "6" ]] || fail "expected 6 open UNRESOLVED_REFERENCES issues, got ${open}"
-pass "6 open UNRESOLVED_REFERENCES issues"
+linked="$(jq -c '.result.coverage' "$tmp/ingest-report.json")"
+[[ "$linked" == "[]" ]] || fail "an unmapped scope reported coverage ${linked}"
+pass "6 open UNRESOLVED_REFERENCES issues, coverage []"
 
 current="ingest sync idempotent"
 ingest sync futverso-demo-feed-2032.csv "${feed_scope[@]}" --actor smoke:ingest \
@@ -358,7 +388,25 @@ got="$(jq -r '.result | [.release.dataset_version, .release.revisions_written,
   | join("/")' "$tmp/approve.json")"
 [[ "$got" == "13/10/10/10/0" ]] || fail "expected 13/10/10/10/0, got ${got}"
 season_2033="$(jq -r '.result.seasons[0].season_id' "$tmp/approve.json")"
-pass "release 13: 10 revisions, 10 mappings, 10 published in $(( ($(now_ms) - t0) / 1000 ))s"
+status="$(jq -r '.result.seasons[0].coverage.status' "$tmp/approve.json")"
+[[ "$status" == "partial" ]] || fail "expected seasons[0].coverage.status partial, got ${status}"
+pass "release 13: 10 revisions, 10 mappings, 10 published, coverage partial in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="coverage 2033"
+t0=$(now_ms)
+coverage 2033 > "$tmp/coverage-2033.json" || fail "coverage show failed"
+got="$(jq -r "$summary" "$tmp/coverage-2033.json")/$(jq -r \
+  '[.result.reasons[] | select(.severity == "blocking")] | length' "$tmp/coverage-2033.json")"
+expected="partial/false/SEASON_NOT_COMPLETED,FIXTURES_INCOMPLETE,SCORES_INCOMPLETE,NOT_CERTIFIED/10/380/0/0"
+[[ "$got" == "$expected" ]] || fail "unexpected ${got}"
+pass "${got} in $(( $(now_ms) - t0 )) ms"
+
+current="2033 ingest report coverage"
+ingest report "${scope_2033[@]}" > "$tmp/report-2033.json" || fail "ingest report failed"
+got="$(jq -r '.result.coverage | [length, .[0].status, .[0].season_id] | map(tostring) | join("/")' \
+  "$tmp/report-2033.json")"
+[[ "$got" == "1/partial/${season_2033}" ]] || fail "unexpected ${got}"
+pass "coverage[0].status partial"
 
 current="2033 matches with source refs"
 code="$(http_status "${WEB}/api/v1/matches?season_id=${season_2033}&limit=100" "$tmp/m2033.json")"
