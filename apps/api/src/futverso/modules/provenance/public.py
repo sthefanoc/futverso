@@ -8,13 +8,20 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.modules.provenance import repository
 from futverso.modules.provenance.errors import SourceUsageNotPermittedError
-from futverso.modules.provenance.models import LicenceStatus
+from futverso.modules.provenance.models import LicenceStatus, Source
 
-__all__ = ["PublishableRecord", "SourceUsageNotPermittedError", "lock_publishable_records"]
+__all__ = [
+    "PublishableRecord",
+    "SourceSummary",
+    "SourceUsageNotPermittedError",
+    "lock_publishable_records",
+    "source_by_slug",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,3 +45,23 @@ async def lock_publishable_records(
         )
         for record_id, source_id, status, storage, display in rows
     }
+
+
+@dataclass(frozen=True, slots=True)
+class SourceSummary:
+    id: uuid.UUID
+    slug: str
+    is_synthetic: bool
+    licence_status: LicenceStatus
+
+
+async def source_by_slug(session: AsyncSession, slug: str) -> SourceSummary | None:
+    source = await session.scalar(select(Source).where(Source.slug == slug))
+    if source is None:
+        return None
+    return SourceSummary(
+        id=source.id,
+        slug=source.slug,
+        is_synthetic=source.is_synthetic,
+        licence_status=LicenceStatus(source.licence_status),
+    )

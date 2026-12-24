@@ -14,9 +14,10 @@ Next.js frontend, with Celery workers (Redis broker) for background jobs.
 > API (`apps/api`), its CI, a Docker Compose local stack, the web app (`apps/web`, which
 > shows the API status) and an optional Celery worker and beat exist; `make dev` starts the
 > API and the web app together, `make dev-workers` adds the worker and beat, and
-> `make compose-smoke` checks the whole stack end to end. There is no football data or
-> domain model yet: that starts in Stage 02. See
-> [development progress](docs/development-progress.md).
+> `make compose-smoke` checks the whole stack end to end. Stage 02 (domain modeling) adds
+> the catalog, matches, provenance and point adjustments, a read-only API and an admin CLI;
+> `make seed-demo` loads a fictional demo dataset. No real football data is stored until
+> the Stage 03 licence gate. See [development progress](docs/development-progress.md).
 
 ## Prerequisites
 
@@ -226,11 +227,31 @@ only reads the process environment.
 | `make dev-migrate` | Build the API image and re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make compose-smoke` | Full-stack smoke test, the same script CI runs, in a throwaway Compose project (`futverso-smoke`): build, start everything including the workers, probe it, then delete that project's containers and volumes. Uses the same ports as `make dev`, so stop that first. |
-| `make seed-demo` | Placeholder: there is no demo data until Stages 02 and 03. |
+| `make seed-demo` | Load the fictional demo dataset (28 invented clubs, a 20-club and a 24-club edition, a two-legged playoff; 12 dataset releases) into `DATABASE_URL` through the admin CLI. Runs only with `APP_ENV=local` or `test`; idempotent; `SEED_ARGS=--dry-run` keeps nothing. For the Compose stack: `docker compose exec api python -m futverso.cli.admin seed-demo`. |
 
 Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
 `format`, `test`, `audit`) run both halves, so they need Python/uv **and** Node 26/pnpm;
 use the `-api` targets for an API-only environment.
+
+## Admin CLI
+
+`python -m futverso.cli.admin` (run from `apps/api` with `uv run`, or inside the `api`
+container) writes through the domain services; there is no write API
+([ADR-021](docs/adr/ADR-021-admin-cli-and-demo-seed.md)).
+
+| Command | What it does |
+|---|---|
+| `import-rules FILE --actor HANDLE` | Validate a ruleset file (envelope + config v1) and store it; the same file again is a no-op. |
+| `validate-rules [FILE] [--season COMPETITION/LABEL]` | Validate a file offline and/or run the structure check of a stored season (read-only). |
+| `map-club --source SLUG --external-id ID --club SLUG --actor HANDLE [--confirm]` | Propose (and confirm) a source's club id mapping. |
+| `add-adjustment ... --actor HANDLE` | Publish a point adjustment, `--amends ID` or `--revokes ID`, as one dataset release. |
+| `seed-demo [--actor HANDLE]` | Load the fictional demo dataset (local/test only). |
+
+Every write command takes `--dry-run` (everything runs, then rolls back after the deferred
+checks). Output: one JSON object on stdout and one JSON audit line on stderr. Exit codes:
+0 ok, 1 rejected, 2 bad usage, 3 environment (database unreachable, seed refused).
+Rule files are fictional examples in
+[`apps/api/src/futverso/seed/rulesets`](apps/api/src/futverso/seed/rulesets).
 
 ## Continuous integration
 
@@ -248,7 +269,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
-| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, no password in the logs; logs dumped on failure, project always removed |
+| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), no password in the logs; logs dumped on failure, project always removed |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
 | `ci-ok` | Fails unless all nine jobs succeeded. This is the single check to require in branch protection. |
