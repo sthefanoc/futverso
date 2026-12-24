@@ -96,7 +96,19 @@ def _domain_error(exc: IntegrityError) -> AppError | None:
     return None
 
 
-async def _transaction[T](session: AsyncSession, work: Callable[[], Awaitable[T]]) -> T:
+def season_scope(season_ref: str) -> str:
+    scope = f"season:{season_ref}"
+    if _SCOPE.fullmatch(scope) is None:
+        raise IngestionValidationError("The season reference is not a valid scope.")
+    return scope
+
+
+def lock_name(source_id: uuid.UUID, scope: str) -> str:
+    """The advisory lock a sync and a reconciliation of one scope share."""
+    return f"futverso.ingestion:{source_id}:{scope}"
+
+
+async def transaction[T](session: AsyncSession, work: Callable[[], Awaitable[T]]) -> T:
     try:
         result = await work()
         await session.commit()
@@ -116,7 +128,7 @@ async def _transaction[T](session: AsyncSession, work: Callable[[], Awaitable[T]
 
 
 @contextlib.asynccontextmanager
-async def _scope_lock(session: AsyncSession, lock_name: str) -> AsyncGenerator[None]:
+async def scope_lock(session: AsyncSession, lock_name: str) -> AsyncGenerator[None]:
     """A session-level advisory lock on a dedicated connection, held for the whole run.
 
     The run's own session commits page by page and may change pooled connections, so the
@@ -186,7 +198,7 @@ async def _open_run(
         await session.flush()
         return run
 
-    return await _transaction(session, work)
+    return await transaction(session, work)
 
 
 async def _own_run(session: AsyncSession, run_id: uuid.UUID) -> IngestionRun:
@@ -229,10 +241,12 @@ async def _stage_page(
                 issues.append(_issue(run, IssueCode.CONFLICTING_DUPLICATE, external_id, earlier[1]))
                 rejected += 1
                 continue
+            # Reconciled or quarantined records are still the latest observation (ADR-023);
+            # a blocked one (a conflicting duplicate) is staged again.
             if (
                 previous is not None
                 and previous.checksum == checksum
-                and previous.validation_state == ValidationState.STAGED
+                and previous.validation_state != ValidationState.BLOCKED
             ):
                 seen_in_run[external_id] = (checksum, None)
                 unchanged += 1
@@ -271,7 +285,7 @@ async def _stage_page(
         await session.flush()
         return run
 
-    return await _transaction(session, work)
+    return await transaction(session, work)
 
 
 def _issue(
@@ -301,7 +315,7 @@ async def _finish(
         await session.flush()
         return run
 
-    return await _transaction(session, work)
+    return await transaction(session, work)
 
 
 def _report(run: IngestionRun) -> RunReport:
@@ -378,13 +392,11 @@ async def sync(
     ``PAGE_LIMIT_REACHED``. A failed run resumes with ``resume_run_id``.
     """
     started = now or datetime.now(UTC)
-    scope = f"season:{season_ref}"
-    if _SCOPE.fullmatch(scope) is None:
-        raise IngestionValidationError("The season reference is not a valid scope.")
+    scope = season_scope(season_ref)
     if max_pages is not None and max_pages < 1:
         raise IngestionValidationError("A run fetches at least one page.")
     await _check_source(session, provider, source_id)
-    async with _scope_lock(session, f"futverso.ingestion:{source_id}:{scope}"):
+    async with scope_lock(session, lock_name(source_id, scope)):
         run = await _open_run(
             session,
             source_id=source_id,
