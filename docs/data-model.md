@@ -555,6 +555,19 @@ Trigger `trg_staging_reconciliation_guard`: no DELETE; `staging_record_id` and
 records) and the partial unique `uq_ingestion_issue_open_record_code (staging_record_id,
 code)` for open issues other than `CONFLICTING_DUPLICATE`.
 
+## Publication (task 03.4a, revision `31242df169d0`)
+
+`ingest approve` publishes reconciled records
+([ADR-024](adr/ADR-024-publication-of-ingested-records.md)). `staging_record` gains:
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `published_version` | bigint | yes | FK `dataset_release (version)` RESTRICT; set exactly when `validation_state = 'published'` (`ck_staging_record_published_iff_version`) |
+
+`ck_staging_record_state_valid` adds `published`. The guard allows `reconciled →
+published` once, together with `published_version`; a published record never changes
+again. The downgrade returns published records to `reconciled` and drops the column.
+
 ### API mapping (task 02.1b)
 
 Read-only endpoints under `/api/v1` (pagination contract:

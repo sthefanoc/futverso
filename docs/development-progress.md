@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-24 (task 03.3b, ingestion admin commands).
+Last updated: 2026-12-24 (task 03.4a, publication of ingested records).
 
 ## Status legend
 
@@ -70,8 +70,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.1 | `FootballProvider` protocol and DTOs; a synthetic CSV adapter (fictional files, no network); `ingestion_run`, `staging_record`, `ingestion_issue` with guard triggers; a resumable, idempotent staging run service; provenance batch observations; the synthetic-only guard; ADR-022 | Stage 02 | Merged (2026-12-24, `7d6b4c2`, [staging run 51494952186](https://github.com/sthefanoc/futverso/actions/runs/51494952186)) | [#37](https://github.com/sthefanoc/futverso/pull/37) |
 | 03.2 | `awarded → finished` correction-only (`TRANSITIONS[awarded] = {awarded}`) | — | Merged (2026-12-24, `ce16dd3`, [staging run 51496894352](https://github.com/sthefanoc/futverso/actions/runs/51496894352)) | [#39](https://github.com/sthefanoc/futverso/pull/39) |
 | 03.3a | Reconciliation engine: `staging_reconciliation` verdicts, `quarantined`/`reconciled` states, resolution through confirmed `external_mapping` only (no fuzzy merge), reconcile issues with auto-resolution, `resolve_issue`, report queries; ADR-023 | 03.1, 03.2 | Merged (2026-12-24, `86d9061`, [staging run 51565305520](https://github.com/sthefanoc/futverso/actions/runs/51565305520)) | [#41](https://github.com/sthefanoc/futverso/pull/41) |
-| 03.3b | Admin CLI `ingest sync`/`reconcile`/`report`/`resolve-issue`, `map-*` mapping commands (including `map-match`) and `review-mapping`, `INGEST_FILES_DIR`, the CLI traceback debt, compose-smoke ingestion steps | 03.3a | In Review | [#43](https://github.com/sthefanoc/futverso/pull/43) |
-| 03.4 | Publication: `ingest approve` → `publish_release(cause=ingestion)`; zero duplicate revisions on reimport; match mappings for created matches; `source_refs` on the match API; structure check after each imported season | 03.3b | Planned | — |
+| 03.3b | Admin CLI `ingest sync`/`reconcile`/`report`/`resolve-issue`, `map-*` mapping commands (including `map-match`) and `review-mapping`, `INGEST_FILES_DIR`, the CLI traceback debt, compose-smoke ingestion steps | 03.3a | Merged (2026-12-24, `74297cc`, [staging run 51570120524](https://github.com/sthefanoc/futverso/actions/runs/51570120524); production at `655cf3a` via [#44](https://github.com/sthefanoc/futverso/pull/44)) | [#43](https://github.com/sthefanoc/futverso/pull/43) |
+| 03.4a | Publication: `ingest approve` → one `publish_release(cause=ingestion)` per batch, verdicts re-derived (`PLAN_STALE` refuses the batch), `--expect-plan`, `--dry-run`; auto-confirmed match mappings; `published` state with `published_version`; recovery after an interrupted approval; `ing-` slots reserved; structure check report; ADR-024 | 03.3b | In Review | Pending |
+| 03.4b | `source_refs` on the match API (OpenAPI and client), the 2033 demo season and the compose-smoke approval steps | 03.4a | Planned | — |
 | 03.5 | Coverage and quality: `source_coverage`, fixture counts and pairs, certified/partial/blocked editions, `GET /seasons/{id}/coverage`, `GET /sources` | 03.4 | Planned | — |
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Planned | — |
 | 03.7 | HTTP provider harness against a fictional `.example` provider: timeouts, retries with jitter, `Retry-After`; `backfill` CLI | 03.4 | Planned | — |
@@ -126,7 +127,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | [#40](https://github.com/sthefanoc/futverso/pull/40) | Build promote task 03.2 to production | `production` | Merged (2026-12-24; `production` at `51ee6d2`) |
 | [#41](https://github.com/sthefanoc/futverso/pull/41) | Feat add staging reconciliation and quarantine | `staging` | Merged (2026-12-24, `86d9061`) |
 | [#42](https://github.com/sthefanoc/futverso/pull/42) | Build promote task 03.3a to production | `production` | Merged (2026-12-24; `production` at `bc84670`) |
-| [#43](https://github.com/sthefanoc/futverso/pull/43) | Feat add ingestion admin commands | `staging` | In Review |
+| [#43](https://github.com/sthefanoc/futverso/pull/43) | Feat add ingestion admin commands | `staging` | Merged (2026-12-24, `74297cc`) |
+| [#44](https://github.com/sthefanoc/futverso/pull/44) | Build promote task 03.3b to production | `production` | Merged (2026-12-24; `production` at `655cf3a`) |
+| Pending | Feat publish ingested records with ingest approve | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -456,7 +459,6 @@ development agents schedule. Resolved items are listed separately below.
 | Append-only privileges | When database roles exist, the application role must lose `UPDATE`/`DELETE` on `point_adjustment` and `DELETE` on undelivered `outbox_event` rows, as for `match_revision` and `source_record` (the triggers already refuse them). | Orchestrator | First deployed environment |
 | Withdrawn and excluded clubs | Participations keep `status`/`left_on` and their memberships; whether their results count is a regulation rule, not modelled yet (ruleset v2). | Orchestrator | Stage 04 |
 | Group code rule is service-only | `group_code` required on `group` stages and forbidden elsewhere is checked by `add_stage_member`, not by PostgreSQL (ADR-017). | Orchestrator | Revisit if another writer appears (Stage 03) |
-| Structure check after ingestion | `check_season_structure` is not enforced on write; it runs on demand as `validate-rules --season` (exit 1 on issues). Ingestion must run it after each imported season. | Orchestrator | 03.4 |
 | `source_refs` on the match resource | Required by the 02-domain "API/CLI" section; deferred to Stage 03 (owner decision, 2026-12-23), where 03's acceptance asks every visible match for a reference and version. | Orchestrator | 03.4 (first task that publishes ingested records) |
 | Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. | Owner | G1 (before 03.8) |
 | Async ingestion in Celery | The run service is async; ADR-005 notes sync SQLAlchemy in workers. Approved 2026-12-24: one `asyncio.run()` per task invocation, as an ADR-005 amendment. | Orchestrator | 03.6 |
@@ -516,6 +518,7 @@ development agents schedule. Resolved items are listed separately below.
 | Item | Resolution |
 |---|---|
 | `awarded → finished` outside corrections | 03.2: `TRANSITIONS[awarded]` is `{awarded}`; turning an award back into a played result needs `cause=correction` (owner decision 2026-12-23; ADR-008 amendment). |
+| Structure check after ingestion | 03.4a: `ingest approve` reports `check_season_structure` for each season it touches (`seasons[*].structure_issues`); issues are reported, not blocking. |
 | Admin CLI unexpected errors | 03.3b: an unexpected exception exits 3 with `INTERNAL_ERROR` and fixed text, invalid settings exit 3 with `SETTINGS_INVALID`; no traceback or message, the audit line carries the exception type only (ADR-021 amendment). |
 | A proposed club mapping could not be confirmed later | 03.3b: `review-mapping ID --decision confirm|reject`, and `map-*` again with `--confirm` confirms the same proposed mapping. |
 | Ingestion runs could not use the CLI's sessions | 03.3b: the scope lock accepts a session bound to a connection (it takes the lock from that connection's engine). |
@@ -821,6 +824,33 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
 
+## Validation results (task 03.4a)
+
+Run locally on 2026-12-24 with Python 3.13 and PostgreSQL 16 (a throwaway cluster; CI runs
+PostgreSQL 17):
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- `pytest --cov=futverso`: 788 passed, 3 skipped (the Redis tests); total coverage 99%;
+  `ingestion/publish.py` 99%.
+- Fictional 30-match feed: one approval writes 1 release (`ingestion`), 30 matches,
+  30 revisions with a source record, 1 outbox event, 30 confirmed match mappings (proposer
+  and reviewer the actor), no other mapping, 30 records `published` at version 1. A second
+  approval is a no-op. The update feed publishes 1 release with 3 revisions; `r07-m1`
+  keeps its id at `current_version` 2.
+- Interruptions injected after the release and after the mappings (a replaced service
+  function, no sleeps): the next approval finishes with the same counts and the same
+  `published_version`, `recovered: 30`.
+- Stale plans: staged but unreconciled records, a mismatching `--expect-plan`, and an
+  editor's release between derivation and publication each raise `PLAN_STALE` with no new
+  release. The new integration tests passed three runs in a row.
+- `--dry-run`: the row count of every table and the outbox are unchanged; the output
+  carries a 64-hex plan checksum.
+- Migration `31242df169d0`: round trip with 30 published records (downgrade to
+  `reconciled`, upgrade), `alembic check` clean.
+- A generated 552-row season (24 clubs, 46 rounds): first approval 3.7 s (3.3 s inside
+  `publish_release`), the same as a dry run 3.8 s, a no-op 0.02 s.
+- `openapi.json` and the TypeScript client are unchanged (no API change).
+
 ## Validation results (task 03.3b)
 
 Run locally on 2026-12-24 with Python 3.13, uv 0.11.32 (the lockfile is unchanged) and
@@ -923,6 +953,15 @@ decision before 03.8; these are its agreed starting rules).
 4. **Async ingestion in Celery (03.6).** One `asyncio.run()` per task
    invocation, recorded as an ADR-005 amendment.
 
+### 03.4 decisions (pending owner confirmation before merge)
+
+Implemented in 03.4a as the plan's defaults and recorded in ADR-024:
+
+1. **Split 03.4** into 03.4a (service, command, state) and 03.4b (`source_refs`, OpenAPI
+   and client, 2033 demo season, compose smoke).
+2. **`PLAN_STALE` refuses the whole batch**: nothing is published from a stale plan.
+3. **The `--actor` handle** is the proposer and reviewer of auto-confirmed match mappings.
+
 ### 03.3 decisions (approved by the owner on 2026-12-24)
 
 Implemented in 03.3a and recorded in ADR-023:
@@ -935,6 +974,11 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.4b source references**: `source_refs` on the match API (OpenAPI and client), the
+2033 demo season published through `ingest approve`, and the compose-smoke approval steps.
+
+### Previous recommendation (task 03.3b)
 
 **03.4 publication**: `ingest approve` publishes the reconciled `new` and `changed`
 records through `publish_release(cause=ingestion)`, each change naming its source record,
