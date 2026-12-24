@@ -49,13 +49,17 @@ STORED = SourceUses(storage=True, display=True)
 
 
 async def feed_source(
-    session: AsyncSession, *, uses: SourceUses | None = STORED, synthetic: bool = True
+    session: AsyncSession,
+    *,
+    uses: SourceUses | None = STORED,
+    synthetic: bool = True,
+    slug: str = SLUG,
 ) -> Source:
     """The fictional feed; ``uses=None`` leaves it pending, ``synthetic=False`` makes it
     a (still fictional) non-synthetic source."""
     return await provenance.register_source(
         session,
-        slug=SLUG,
+        slug=slug,
         name="Feed fictício",
         kind=SourceKind.DATASET,
         homepage_url="https://feed.futverso.example/",
