@@ -81,6 +81,10 @@ discrepancy blocks that record's publication instead of overwriting anything.
 
 - 03.4 publishes `new`, `changed` (with `expected_version`) and nothing else, and maps the
   matches it creates (owner decision 2, Stage 03).
+- *Amended by 03.4a ([ADR-024](ADR-024-publication-of-ingested-records.md)):* a planned
+  slot held by a match with the record's identity and state checksum (one an interrupted
+  approval created) keeps the verdict `new`; any other owner is a `slot_taken` conflict
+  that names the match. Reconciliation skips `published` records.
 - An unlinked duplicate issue holds every record of that external id in the source until a
   reviewer resolves it.
 - Issue volume grows with a backfill (one per quarantined record); reporting groups them

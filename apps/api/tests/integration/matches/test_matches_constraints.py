@@ -134,7 +134,7 @@ async def test_releases_and_revisions_can_be_truncated_by_the_test_harness(
 ) -> None:
     await _two_matches(session)
     with psycopg.connect(migrated_conninfo) as connection:
-        connection.execute(  # staging_reconciliation references match (03.3a)
+        connection.execute(  # match and dataset_release are referenced by ingestion
             "TRUNCATE dataset_release, match, match_revision, point_adjustment,"
-            " staging_reconciliation"
+            " staging_reconciliation, ingestion_issue, staging_record"
         )

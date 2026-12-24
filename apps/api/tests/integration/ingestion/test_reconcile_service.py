@@ -106,12 +106,12 @@ async def test_confirmed_mappings_plan_new_matches_and_resolve_the_issues(
     assert len(slots) == 30
     assert all(slot and slot.startswith("ing-") for slot in slots)
 
-    assert await publish_new(session, source_id, world) == 30  # what 03.4 will do
-    assert (await reconcile(session, source_id)).outcomes["unchanged"] == 30
+    assert await publish_new(session, source_id, world) == 30  # ingest approve (ADR-024)
+    assert (await reconcile(session, source_id)).skipped_published == 30
 
     await sync(session, source_id, csv_provider(UPDATE))  # three rows changed at the source
     report = await reconcile(session, source_id)
-    assert (report.outcomes["changed"], report.outcomes["unchanged"]) == (3, 27)
+    assert (report.outcomes["changed"], report.skipped_published) == (3, 27)
     changed = (
         await session.scalars(
             select(StagingReconciliation).where(StagingReconciliation.outcome == "changed")
@@ -147,7 +147,7 @@ async def test_published_results_conflict_without_failing_the_run(session: Async
     run = await sync(session, source_id, csv_provider(CONFLICTS))
     assert (run.status, run.records_staged) == (RunStatus.SUCCEEDED, 4)
     report = await reconcile(session, source_id)  # returns normally
-    assert (report.outcomes["conflict"], report.outcomes["unchanged"]) == (4, 26)
+    assert (report.outcomes["conflict"], report.skipped_published) == (4, 26)
     found = {i.record_ref: i.details for i in await open_issues(session)}
     assert found == {
         # awarded 3-0, the source now says played 1-1 (03.2 review finding 1)

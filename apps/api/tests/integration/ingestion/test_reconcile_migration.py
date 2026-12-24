@@ -25,7 +25,7 @@ from tests.integration.test_migrations import (
     _sync_url,  # pyright: ignore[reportPrivateUsage]
 )
 
-HEAD = "1410782612b5"
+HEAD = "head"
 
 
 async def _populate(url: str) -> None:

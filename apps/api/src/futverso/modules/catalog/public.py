@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from futverso.modules.catalog import service
 from futverso.modules.catalog.models import (
     Club,
     ClubAlias,
@@ -26,6 +27,7 @@ from futverso.modules.catalog.models import (
     Venue,
 )
 from futverso.modules.catalog.rules import parse_ruleset_config
+from futverso.modules.catalog.structure import StructureIssue
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,3 +194,12 @@ async def stage_member_ids(session: AsyncSession, stage_id: uuid.UUID) -> set[uu
         select(StageMembership.participation_id).where(StageMembership.stage_id == stage_id)
     )
     return set(rows)
+
+
+async def check_season_structure(
+    session: AsyncSession, season_id: uuid.UUID
+) -> list[StructureIssue]:
+    """The season's structure issues (read-only): ingestion reports them after a
+    publication (ADR-024). Raises the catalog's ``UnknownReferenceError`` for an unknown
+    season."""
+    return await service.check_season_structure(session, season_id)

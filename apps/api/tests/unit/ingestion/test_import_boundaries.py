@@ -4,6 +4,7 @@
   ``provenance.models`` only in ``models.py`` (foreign-key registration);
 - ingestion reads matches through ``public`` (reconciliation, ADR-023) and imports
   ``matches.models`` only for its enums and, in ``models.py``, foreign-key registration;
+  only ``publish.py`` writes, through ``matches.service.publish_release`` (ADR-008, ADR-024);
 - ingestion reads the catalog only through ``public``;
 - no module imports ingestion.
 """
@@ -31,6 +32,7 @@ def test_ingestion_uses_the_matches_and_catalog_facades() -> None:
         "synthetic_csv.py": enums,
         "models.py": enums,
         "reconciliation.py": enums,
+        "publish.py": {*enums, "futverso.modules.matches.service"},
     }
     assert _offending("ingestion", "matches", allowed) == set()
     assert _offending("ingestion", "catalog", {"*": {"futverso.modules.catalog.public"}}) == set()

@@ -224,7 +224,8 @@ competition. No club or round count is fixed in code.
 ## Ingestion module
 
 `futverso.modules.ingestion` (Stage 03, [ADR-022](../../docs/adr/ADR-022-ingestion-contract-runs-and-staging.md))
-stages source data; it publishes nothing yet.
+stages source data, reconciles it ([ADR-023](../../docs/adr/ADR-023-reconciliation-and-quarantine.md))
+and publishes it ([ADR-024](../../docs/adr/ADR-024-publication-of-ingested-records.md)).
 
 - `contract.py`: the `FootballProvider` protocol, `Coverage`, `Page`, the provider DTOs
   (`ProviderMatchDTO` mirrors the match revision rules) and the provider errors
@@ -238,6 +239,12 @@ stages source data; it publishes nothing yet.
   and commits the cursor with each page. A failed run resumes with `resume_run_id`; a
   second run of the same source and season fails with `RUN_IN_PROGRESS`. Only approved
   synthetic sources with storage are accepted until the Stage 03 licence gate.
+- `publish.py`: `approve(session, source_id=..., season_ref=..., actor=...)` publishes the
+  scope's reconciled records as one `ingestion` release through
+  `matches.service.publish_release`, confirms the created matches' mappings and marks the
+  records `published`. Verdicts are derived again first: a stale batch is refused whole
+  (`PLAN_STALE`). `make ingest-approve INGEST_ARGS="... --dry-run"` previews the plan and
+  its checksum; `--expect-plan CHECKSUM` publishes exactly that plan.
 
 Fixtures for tests live in `tests/fixtures/ingestion/` (fictional clubs and matches).
 

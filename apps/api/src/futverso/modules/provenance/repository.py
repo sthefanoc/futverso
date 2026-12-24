@@ -135,3 +135,23 @@ async def confirmed_canonical_id(
             ExternalMapping.status == MappingStatus.CONFIRMED,
         )
     )
+
+
+async def lock_active_mappings(
+    session: AsyncSession, source_id: uuid.UUID, entity_type: str, external_ids: Sequence[str]
+) -> dict[str, ExternalMapping]:
+    """The proposed or confirmed mappings of ``external_ids``, locked for update."""
+    if not external_ids:
+        return {}
+    rows = await session.scalars(
+        select(ExternalMapping)
+        .where(
+            ExternalMapping.source_id == source_id,
+            ExternalMapping.entity_type == entity_type,
+            ExternalMapping.external_id.in_(set(external_ids)),
+            ExternalMapping.status.in_((MappingStatus.PROPOSED, MappingStatus.CONFIRMED)),
+        )
+        .order_by(ExternalMapping.external_id)
+        .with_for_update()
+    )
+    return {mapping.external_id: mapping for mapping in rows}
