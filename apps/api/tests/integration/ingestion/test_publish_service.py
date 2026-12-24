@@ -319,6 +319,7 @@ async def test_records_not_ready_are_counted_and_left_alone(session: AsyncSessio
     assert (pinned.no_op, pinned.skipped["other_run"]) == (True, 7)
     report = await approve(session, source_id)
     assert (report.plan["changed"], report.skipped["quarantined"]) == (3, 4)
+    assert report.as_dict()["plan"]["unchanged"] == 0
     assert await states(session) == {"published": 33, "quarantined": 4}
 
 

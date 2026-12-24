@@ -71,7 +71,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.2 | `awarded → finished` correction-only (`TRANSITIONS[awarded] = {awarded}`) | — | Merged (2026-12-24, `ce16dd3`, [staging run 51496894352](https://github.com/sthefanoc/futverso/actions/runs/51496894352)) | [#39](https://github.com/sthefanoc/futverso/pull/39) |
 | 03.3a | Reconciliation engine: `staging_reconciliation` verdicts, `quarantined`/`reconciled` states, resolution through confirmed `external_mapping` only (no fuzzy merge), reconcile issues with auto-resolution, `resolve_issue`, report queries; ADR-023 | 03.1, 03.2 | Merged (2026-12-24, `86d9061`, [staging run 51565305520](https://github.com/sthefanoc/futverso/actions/runs/51565305520)) | [#41](https://github.com/sthefanoc/futverso/pull/41) |
 | 03.3b | Admin CLI `ingest sync`/`reconcile`/`report`/`resolve-issue`, `map-*` mapping commands (including `map-match`) and `review-mapping`, `INGEST_FILES_DIR`, the CLI traceback debt, compose-smoke ingestion steps | 03.3a | Merged (2026-12-24, `74297cc`, [staging run 51570120524](https://github.com/sthefanoc/futverso/actions/runs/51570120524); production at `655cf3a` via [#44](https://github.com/sthefanoc/futverso/pull/44)) | [#43](https://github.com/sthefanoc/futverso/pull/43) |
-| 03.4a | Publication: `ingest approve` → one `publish_release(cause=ingestion)` per batch, verdicts re-derived (`PLAN_STALE` refuses the batch), `--expect-plan`, `--dry-run`; auto-confirmed match mappings; `published` state with `published_version`; recovery after an interrupted approval; `ing-` slots reserved; structure check report; ADR-024 | 03.3b | In Review | Pending |
+| 03.4a | Publication: `ingest approve` → one `publish_release(cause=ingestion)` per batch, verdicts re-derived (`PLAN_STALE` refuses the batch), `--expect-plan`, `--dry-run`; auto-confirmed match mappings; `published` state with `published_version`; recovery after an interrupted approval; `ing-` slots reserved; structure check report; ADR-024 | 03.3b | In Review | [#45](https://github.com/sthefanoc/futverso/pull/45) |
 | 03.4b | `source_refs` on the match API (OpenAPI and client), the 2033 demo season and the compose-smoke approval steps | 03.4a | Planned | — |
 | 03.5 | Coverage and quality: `source_coverage`, fixture counts and pairs, certified/partial/blocked editions, `GET /seasons/{id}/coverage`, `GET /sources` | 03.4 | Planned | — |
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Planned | — |
@@ -129,7 +129,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | [#42](https://github.com/sthefanoc/futverso/pull/42) | Build promote task 03.3a to production | `production` | Merged (2026-12-24; `production` at `bc84670`) |
 | [#43](https://github.com/sthefanoc/futverso/pull/43) | Feat add ingestion admin commands | `staging` | Merged (2026-12-24, `74297cc`) |
 | [#44](https://github.com/sthefanoc/futverso/pull/44) | Build promote task 03.3b to production | `production` | Merged (2026-12-24; `production` at `655cf3a`) |
-| Pending | Feat publish ingested records with ingest approve | `staging` | In Review |
+| [#45](https://github.com/sthefanoc/futverso/pull/45) | Feat publish ingested records with ingest approve | `staging` | In Review |
 
 ## Validation results (task 01.1)
 

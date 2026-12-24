@@ -62,7 +62,9 @@ PAGE_SIZE = 500
 class ApproveReport:
     scope: str
     plan_checksum: str = ""
-    plan: dict[str, int] = field(default_factory=lambda: {o: 0 for o in ("new", "changed")})
+    plan: dict[str, int] = field(
+        default_factory=lambda: {o: 0 for o in ("new", "changed", "unchanged")}
+    )
     skipped: dict[str, int] = field(
         default_factory=lambda: {
             k: 0
@@ -347,7 +349,7 @@ async def approve(
             raise PlanStaleError(_STALE)
         for it in items:
             outcome = it.verdict.outcome
-            if outcome in _WRITES:
+            if outcome in report.plan:
                 report.plan[outcome] += 1
             elif outcome in {ReconcileOutcome.CONFLICT, ReconcileOutcome.UNRESOLVED,
                              ReconcileOutcome.HELD}:  # fmt: skip

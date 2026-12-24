@@ -26,7 +26,7 @@ from tests.integration.ingestion.builders import (
 )
 
 
-async def test_an_approval_waits_for_no_running_sync(
+async def test_an_approval_and_a_sync_of_one_scope_exclude_each_other(
     session: AsyncSession, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     source_id = (await feed_source(session)).id
