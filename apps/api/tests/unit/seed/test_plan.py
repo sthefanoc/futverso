@@ -61,6 +61,9 @@ def test_editions_and_playoff() -> None:
     assert volta.penalties[0] != volta.penalties[1]
     assert first_leg.kickoff.on > demo.second.end
     assert demo.second.results[plan.AWARDED_2032].awarded
+    # 2033 is structure only: 20 clubs, 38 rounds, no fixtures (the feed brings them).
+    assert (demo.third.label, len(demo.third.clubs), demo.third.fixtures) == ("2033", 20, ())
+    assert demo.third.end > demo.third.start
 
 
 def test_ranking_orders_by_points_difference_goals_then_slug() -> None:

@@ -97,11 +97,18 @@ def test_a_second_run_writes_nothing(seeded: tuple[str, str, list[SeedReport]]) 
 def test_seeded_seasons_pass_the_structure_check(
     seeded: tuple[str, str, list[SeedReport]],
 ) -> None:
-    url, _, _ = seeded
-    for label in ("2031", "2032"):
+    url, conninfo, _ = seeded
+    for label in ("2031", "2032", "2033"):
         code, body = cli(url, "validate-rules", "--season", f"liga-ficticia-demo/{label}")
         assert code == 0, body
         assert body["result"]["season"]["issues"] == []
+    # 2033 is structure only: its fixtures arrive through the packaged feed (ADR-025).
+    with psycopg.connect(conninfo) as connection:
+        row = connection.execute(
+            "SELECT se.status, count(m.id) FROM season se LEFT JOIN match m ON m.season_id = se.id"
+            " WHERE se.label = '2033' GROUP BY se.status"
+        ).fetchone()
+    assert row == ("scheduled", 0)
 
 
 def test_every_country_is_zz_and_every_url_is_fictional(
