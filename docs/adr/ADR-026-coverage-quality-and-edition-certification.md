@@ -1,7 +1,6 @@
 # ADR-026: Coverage, quality checks and edition certification
 
-- Status: Proposed. The seven decisions below are implemented as defaults and are
-  **pending owner confirmation before merge**.
+- Status: Accepted. The seven decisions below were approved by the owner on 2026-12-24.
 - Date: 2026-12-24
 
 ## Context
@@ -19,25 +18,25 @@ ADR-024).
 
 1. **Split 03.5** into 03.5a (coverage computed on read, quality checks, the
    `coverage show` command, coverage in `ingest report` and `ingest approve`) and 03.5b
-   (certification, the public endpoints and the client). *(Pending owner confirmation.)*
+   (certification, the public endpoints and the client). *(Approved by the owner, 2026-12-24.)*
 2. **Computed on read.** A new `coverage` module computes the report from the catalog,
    matches, provenance and ingestion facades. It writes nothing. `source_coverage` is not
    created in 03.5a; it is written in 03.5b only as a snapshot at certification.
-   *(Pending owner confirmation.)*
+   *(Approved by the owner, 2026-12-24.)*
 3. **Manual certification that lapses** (03.5b): `coverage certify` records who certified
    which data version and report checksum; a later data version makes it lapse;
-   `coverage revoke` withdraws it. *(Pending owner confirmation.)*
+   `coverage revoke` withdraws it. *(Approved by the owner, 2026-12-24.)*
 4. **Three statuses.** `blocked` when any reason is blocking, otherwise `partial`;
    `complete` only for a certified edition (03.5b). `NOT_CERTIFIED` is always a reason
    until then, and `ready_for_certification` is true when it is the only one.
-   *(Pending owner confirmation.)*
+   *(Approved by the owner, 2026-12-24.)*
 5. **Strict criteria, no waivers.** Every reason other than `NOT_CERTIFIED` prevents
-   certification; there is no override flag. *(Pending owner confirmation.)*
+   certification; there is no override flag. *(Approved by the owner, 2026-12-24.)*
 6. **Multiplicity derived from E**, with no ruleset schema v2: a league or group stage is
    a round robin played `k = E / C(n, 2)` times (summed over groups); a knockout or
-   playoff stage has E matches in ties of `legs`. *(Pending owner confirmation.)*
+   playoff stage has E matches in ties of `legs`. *(Approved by the owner, 2026-12-24.)*
 7. **Public exposure** (03.5b): only display-approved sources, with minimal fields
-   (slug, counts, last publication). *(Pending owner confirmation.)*
+   (slug, counts, last publication). *(Approved by the owner, 2026-12-24.)*
 
 ### The checks
 

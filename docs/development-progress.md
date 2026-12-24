@@ -73,7 +73,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.3b | Admin CLI `ingest sync`/`reconcile`/`report`/`resolve-issue`, `map-*` mapping commands (including `map-match`) and `review-mapping`, `INGEST_FILES_DIR`, the CLI traceback debt, compose-smoke ingestion steps | 03.3a | Merged (2026-12-24, `74297cc`, [staging run 51570120524](https://github.com/sthefanoc/futverso/actions/runs/51570120524); production at `655cf3a` via [#44](https://github.com/sthefanoc/futverso/pull/44)) | [#43](https://github.com/sthefanoc/futverso/pull/43) |
 | 03.4a | Publication: `ingest approve` → one `publish_release(cause=ingestion)` per batch, verdicts re-derived (`PLAN_STALE` refuses the batch), `--expect-plan`, `--dry-run`; auto-confirmed match mappings; `published` state with `published_version`; recovery after an interrupted approval; `ing-` slots reserved; structure check report; ADR-024 | 03.3b | Merged (2026-12-24, `aaa8b45`, [staging run 51578158509](https://github.com/sthefanoc/futverso/actions/runs/51578158509)) | [#45](https://github.com/sthefanoc/futverso/pull/45) |
 | 03.4b | `source_refs` on the match API from published revisions, display-approved sources only (OpenAPI and client); the structure-only 2033 demo season and its packaged feed; the compose-smoke approval and source-refs steps; ADR-025 | 03.4a | Merged (2026-12-24, `bdaf8b4`, [staging run 51656072911](https://github.com/sthefanoc/futverso/actions/runs/51656072911); production at `0a9d8b7` via [#49](https://github.com/sthefanoc/futverso/pull/49)) | [#48](https://github.com/sthefanoc/futverso/pull/48) |
-| 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions pending owner confirmation) | 03.4 | In Review | [#50](https://github.com/sthefanoc/futverso/pull/50) |
+| 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | In Review | [#50](https://github.com/sthefanoc/futverso/pull/50) |
 | 03.5b | Certification (`coverage certify`/`revoke`, `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Planned | — |
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Planned | — |
 | 03.7 | HTTP provider harness against a fictional `.example` provider: timeouts, retries with jitter, `Retry-After`; `backfill` CLI | 03.4 | Planned | — |
@@ -1016,11 +1016,11 @@ cluster; CI runs PostgreSQL 17):
 
 ## Owner decisions in Stage 03
 
-### 03.5 decisions (pending owner confirmation before merge)
+### 03.5 decisions (approved by the owner on 2026-12-24)
 
-Implemented as defaults in 03.5a and recorded in
-[ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md); the orchestrator is
-confirming them with the owner:
+Implemented in 03.5a and recorded in
+[ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md). The owner also kept
+`ROUND_COUNT_MISMATCH` as blocking (strict criteria):
 
 1. **Split 03.5** into 03.5a (coverage on read, checks, CLI) and 03.5b (certification,
    public endpoints, client).

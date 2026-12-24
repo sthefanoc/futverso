@@ -677,7 +677,7 @@ schema. Each one is deliberate and recorded where it was decided.
 | `ingestion_run.counts`, `errors` (JSON) | counter columns, `error_code`, `ingestion_issue` rows | Counters are checked (`records_seen` adds up, never decrease); errors never hold source values | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
 | `ingestion_run.scope` (structured) | `scope` text `<kind>:<ref>` | One key for the run lock and the running-run index | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
 | `staging_record.payload_ref` | `source_record_id` plus `normalized_payload` | The raw payload already lives in `source_record` (ADR-018) | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
-| `source_coverage` | not in 03.5a: the report is computed on read; a snapshot table is planned for certification (03.5b) | Coverage changes with every release and licence review; only a certification needs a stored copy | [ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md) (pending owner confirmation) |
+| `source_coverage` | not in 03.5a: the report is computed on read; a snapshot table is planned for certification (03.5b) | Coverage changes with every release and licence review; only a certification needs a stored copy | [ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md) |
 | `created_at`/`updated_at` on every table | only `created_at` (or `published_at`) on immutable tables | An immutable row is never updated | [ADR-007](adr/ADR-007-versioned-immutable-rulesets.md), [ADR-008](adr/ADR-008-immutable-match-revisions-and-dataset-releases.md) |
 
 ## Demo seed
