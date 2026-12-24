@@ -228,6 +228,7 @@ only reads the process environment.
 | `make dev-migrate` | Build the API image and re-run the one-shot migration container against the Compose database. `make migrate` runs Alembic on the host. |
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make compose-smoke` | Full-stack smoke test, the same script CI runs, in a throwaway Compose project (`futverso-smoke`): build, start everything including the workers, probe it, then delete that project's containers and volumes. Uses the same ports as `make dev`, so stop that first. |
+| `make ingest-sync INGEST_ARGS="FILE --source SLUG --season-ref REF --actor HANDLE"` / `make ingest-report INGEST_ARGS="--source SLUG --season-ref REF"` | Stage and reconcile a fictional feed file, then print the scope's run, counts, issues and unmapped keys (see [Ingesting a fictional feed](#ingesting-a-fictional-feed)). |
 | `make seed-demo` | Load the fictional demo dataset (28 invented clubs, a 20-club and a 24-club edition, a two-legged playoff; 12 dataset releases) into `DATABASE_URL` through the admin CLI. Runs only with `APP_ENV=local` or `test`; idempotent; `SEED_ARGS=--dry-run` keeps nothing. For the Compose stack: `docker compose exec api python -m futverso.cli.admin seed-demo`. |
 
 Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
@@ -244,15 +245,45 @@ container) writes through the domain services; there is no write API
 |---|---|
 | `import-rules FILE --actor HANDLE` | Validate a ruleset file (envelope + config v1) and store it; the same file again is a no-op. |
 | `validate-rules [FILE] [--season COMPETITION/LABEL]` | Validate a file offline and/or run the structure check of a stored season (read-only). |
-| `map-club --source SLUG --external-id ID --club SLUG --actor HANDLE [--confirm]` | Propose (and confirm) a source's club id mapping. |
+| `map-club --source SLUG --external-id ID --club SLUG --actor HANDLE [--confirm]` | Propose (and confirm) a source's club id mapping; the same target again returns it (and `--confirm` confirms it). |
+| `map-season`, `map-stage`, `map-round`, `map-venue`, `map-match` | The same for a season (`--season COMPETITION/LABEL`), stage (`--stage SLUG`), round (`--round SEQUENCE`), venue (`--venue SLUG`) or an existing match (`--match-id ID`); `--external-id` is the key `ingest report` lists. |
+| `review-mapping ID --decision confirm\|reject --actor HANDLE` | Review a proposed mapping. |
+| `ingest sync FILE --source SLUG --season-ref REF --actor HANDLE [--resume-run-id ID] [--max-pages N]` | Stage a feed file of a synthetic source, then reconcile the scope ([ADR-022](docs/adr/ADR-022-ingestion-contract-runs-and-staging.md), [ADR-023](docs/adr/ADR-023-reconciliation-and-quarantine.md)). |
+| `ingest reconcile --source SLUG --season-ref REF --actor HANDLE` | Reconcile the scope again (after mapping keys). |
+| `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run, counts, open issues and unmapped keys (read-only). |
+| `ingest resolve-issue ID --resolution resolved\|ignored --note TEXT --actor HANDLE` | Record a decision on one issue. |
 | `add-adjustment ... --actor HANDLE` | Publish a point adjustment, `--amends ID` or `--revokes ID`, as one dataset release. |
 | `seed-demo [--actor HANDLE]` | Load the fictional demo dataset (local/test only). |
 
 Every write command takes `--dry-run` (everything runs, then rolls back after the deferred
 checks). Output: one JSON object on stdout and one JSON audit line on stderr. Exit codes:
-0 ok, 1 rejected, 2 bad usage, 3 environment (database unreachable, seed refused).
-Rule files are fictional examples in
-[`apps/api/src/futverso/seed/rulesets`](apps/api/src/futverso/seed/rulesets).
+0 ok, 1 rejected, 2 bad usage, 3 environment (database unreachable, invalid settings, seed
+refused, or an unexpected error: `INTERNAL_ERROR`, never a traceback). Rule files are
+fictional examples in [`apps/api/src/futverso/seed/rulesets`](apps/api/src/futverso/seed/rulesets).
+
+### Ingesting a fictional feed
+
+`ingest sync` reads `.csv` files only from `INGEST_FILES_DIR` (an absolute, existing
+directory), by default the packaged fictional feeds in
+[`apps/api/src/futverso/seed/ingestion`](apps/api/src/futverso/seed/ingestion); a path
+outside it is refused with `FILE_NOT_ALLOWED` and never printed. Only synthetic sources
+can be ingested until the Stage 03 licence gate. With the demo dataset loaded:
+
+```bash
+cd apps/api
+uv run python -m futverso.cli.admin ingest sync futverso-demo-feed-2032.csv \
+  --source futverso-demo --season-ref 2032 --actor cli:you
+uv run python -m futverso.cli.admin ingest report --source futverso-demo --season-ref 2032
+uv run python -m futverso.cli.admin map-season --source futverso-demo \
+  --external-id liga-ficticia-demo/2032 --season liga-ficticia-demo/2032 --confirm --actor cli:you
+uv run python -m futverso.cli.admin ingest reconcile --source futverso-demo \
+  --season-ref 2032 --actor cli:you
+```
+
+The six records stay quarantined until their season, stage and round keys are mapped
+(`ingest report` lists those keys and the records each one blocks). Once they are, a
+record that describes a seeded match that has no mapping is reported as
+`MATCH_NOT_MAPPED`: nothing is attached by name, and `map-match` links the two explicitly.
 
 ## Continuous integration
 
