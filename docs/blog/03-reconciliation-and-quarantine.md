@@ -84,8 +84,8 @@ its 10 matches in quarantine. A conflicts file changes an awarded 3-0 into a pla
 and one published score into another. Both become `STATUS_CONFLICT` and the run still
 succeeds.
 
-A generated 24-club season (552 records) reconciles in about 2 seconds locally, and in 0.3
-seconds when nothing changed. The migration's round trip runs with reconciled and
+A generated 24-club season (552 records) reconciles in 1 to 1.5 seconds locally, and in
+0.35 seconds when nothing changed. The migration's round trip runs with reconciled and
 quarantined records present.
 
 ## Trade-offs

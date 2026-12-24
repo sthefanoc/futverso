@@ -831,8 +831,8 @@ cluster; CI runs PostgreSQL 17):
   (`test_reconcile_migration.py`): the records return to `staged` and the verdicts go.
 - The ingestion and migration integration tests passed in 3 consecutive runs (40 each).
 - Timings (local), a generated 552-row season (24 clubs, 46 rounds): reconcile with no
-  mappings 2.4 s (552 issues), the same again 0.3 s (nothing written), all mapped 2.0 s
-  (552 `new`, 552 issues resolved), after publication 0.9 s (552 `unchanged`).
+  mappings 1.0 s (552 issues), the same again 0.35 s (nothing written), all mapped 1.4 s
+  (552 `new`, 552 issues resolved), after publication 0.8 s (552 `unchanged`).
 - `EXPLAIN`: the latest-in-scope page uses `ix_staging_record_latest`; held lookups use
   `ix_ingestion_issue_open_unlinked_ref`; linked issues use
   `ix_ingestion_issue_staging_record_id`.

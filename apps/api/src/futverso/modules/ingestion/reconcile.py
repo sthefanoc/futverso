@@ -147,6 +147,7 @@ async def _apply(
     ):
         _resolve(issue, actor, now, SUPERSEDED_NOTE)
         report.issues_resolved += 1
+    opened: list[IngestionIssue] = []
     for record in records:
         verdict = verdicts[record.id]
         row = _verdict_row(record, verdict, actor, now)
@@ -172,11 +173,14 @@ async def _apply(
                 report.issues_resolved += 1
             else:
                 known.add(key)
-        await session.flush()  # resolutions first: one open issue per record and code
-        for problem in verdict.problems:
-            if (problem.code, _canonical(problem.details)) not in known:
-                session.add(_issue(record, problem))
-                report.issues_opened += 1
+        opened.extend(
+            _issue(record, problem)
+            for problem in verdict.problems
+            if (problem.code, _canonical(problem.details)) not in known
+        )
+    await session.flush()  # resolutions first: one open issue per record and code
+    session.add_all(opened)
+    report.issues_opened += len(opened)
     await session.flush()
 
 

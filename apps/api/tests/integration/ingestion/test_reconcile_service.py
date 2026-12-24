@@ -80,6 +80,7 @@ async def test_without_mappings_every_record_is_quarantined_once(session: AsyncS
         f"liga-ficticia-ingestao/2033/pontos-corridos/r{n:02d}" for n in range(1, 11)
     }
 
+    assert report.as_dict()["outcomes"]["unresolved"] == 30  # what the 03.3b CLI prints
     again = await reconcile(session, source_id)  # nothing changed: nothing is written
     assert (again.issues_opened, again.issues_resolved, again.outcomes["unresolved"]) == (0, 0, 30)
     assert len(await open_issues(session)) == 30
