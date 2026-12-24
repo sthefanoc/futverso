@@ -264,6 +264,43 @@ again="$(jq -r '.result.releases | length' "$tmp/seed-again.json")"
 [[ "$again" == "0" ]] || fail "second run published ${again} releases"
 pass "second run: 0 releases in $(( ($(now_ms) - t0) / 1000 ))s"
 
+# Ingestion (ADR-023): the packaged fictional feed (6 rows of the seeded 2032 season),
+# staged and reconciled through the admin CLI. Its season, stage and round are not mapped,
+# so all 6 records stay quarantined with one issue each; a second sync stages nothing.
+ingest() { dc exec -T api python -m futverso.cli.admin ingest "$@"; }
+feed_scope=(--source futverso-demo --season-ref 2032)
+
+current="ingest sync"
+t0=$(now_ms)
+ingest sync futverso-demo-feed-2032.csv "${feed_scope[@]}" --actor smoke:ingest \
+  > "$tmp/ingest.json" || fail "ingest sync failed: $(head -c 300 "$tmp/ingest.json")"
+got="$(jq -r '[.result.run.status, .result.run.records_staged,
+  .result.reconciliation.outcomes.unresolved] | join("/")' "$tmp/ingest.json")"
+[[ "$got" == "succeeded/6/6" ]] || fail "expected succeeded/6/6 (status/staged/unresolved), got ${got}"
+pass "6 staged, 6 unresolved in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="ingest report"
+ingest report "${feed_scope[@]}" > "$tmp/ingest-report.json" || fail "ingest report failed"
+open="$(jq -r '.result.issues.open_by_code.UNRESOLVED_REFERENCES' "$tmp/ingest-report.json")"
+[[ "$open" == "6" ]] || fail "expected 6 open UNRESOLVED_REFERENCES issues, got ${open}"
+pass "6 open UNRESOLVED_REFERENCES issues"
+
+current="ingest sync idempotent"
+ingest sync futverso-demo-feed-2032.csv "${feed_scope[@]}" --actor smoke:ingest \
+  > "$tmp/ingest-again.json" || fail "second ingest sync failed"
+got="$(jq -r '[.result.run.records_staged, .result.run.records_unchanged] | join("/")' \
+  "$tmp/ingest-again.json")"
+[[ "$got" == "0/6" ]] || fail "expected 0 staged and 6 unchanged, got ${got}"
+pass "second sync: 0 staged, 6 unchanged"
+
+current="ingest file outside the feed directory"
+if ingest sync /etc/hostname "${feed_scope[@]}" --actor smoke:ingest > "$tmp/refused.json" 2>&1; then
+  fail "a file outside the feed directory was accepted"
+fi
+grep -q '"FILE_NOT_ALLOWED"' "$tmp/refused.json" || fail "expected FILE_NOT_ALLOWED"
+! grep -q hostname "$tmp/refused.json" || fail "the refused path was printed"
+pass "FILE_NOT_ALLOWED, path not printed"
+
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
 if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then
