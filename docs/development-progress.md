@@ -889,9 +889,9 @@ decision before 03.8; these are its agreed starting rules).
 4. **Async ingestion in Celery (03.6).** One `asyncio.run()` per task
    invocation, recorded as an ADR-005 amendment.
 
-### 03.3 decisions pending owner confirmation (before 03.3a merges)
+### 03.3 decisions (approved by the owner on 2026-12-24)
 
-Implemented as defaults in 03.3a and recorded in ADR-023:
+Implemented in 03.3a and recorded in ADR-023:
 
 1. **Split 03.3** into 03.3a (the engine) and 03.3b (CLI, `map-*`, traceback debt).
 2. **Scoped mapping keys** for seasons, stages and rounds

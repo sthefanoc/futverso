@@ -1,6 +1,6 @@
 # ADR-023: Reconciliation and quarantine
 
-- Status: Accepted (four decisions marked below are pending owner confirmation before merge)
+- Status: Accepted; the four decisions marked below were approved by the owner on 2026-12-24
 - Date: 2026-12-24
 
 ## Context
@@ -21,9 +21,9 @@ discrepancy blocks that record's publication instead of overwriting anything.
   stages and rounds are scoped, because `r01` exists in every season:
   `competition/season`, `competition/season/stage`, `competition/season/stage/round`, with
   `%` escaped as `%25` and `/` as `%2F`. A key longer than 200 characters is an
-  `invalid_key` problem. *(Pending owner confirmation.)*
+  `invalid_key` problem. *(Approved by the owner, 2026-12-24.)*
 - **A missing `stage_ref` quarantines the record** (`mapping: missing_ref`): a match
-  without a stage cannot be placed. *(Pending owner confirmation.)*
+  without a stage cannot be placed. *(Approved by the owner, 2026-12-24.)*
 - **A pure rules module.** `ingestion/reconciliation.py` has no database access. The
   service prefetches one page's mappings, stages, rounds, participations, members, match
   snapshots and per-stage match indexes into a `Context`; `evaluate` returns a verdict
@@ -64,8 +64,8 @@ discrepancy blocks that record's publication instead of overwriting anything.
   is still unchanged in `quarantined` or `reconciled`; only `blocked` restages it.
 - **Split of 03.3.** 03.3a (this ADR) is the engine. The admin CLI (`ingest sync`,
   `report`, `reconcile`, `resolve`), the `map-*` mapping commands including `map-match`,
-  and the CLI traceback debt move to 03.3b. *(The split and `map-match` in 03.3b are
-  pending owner confirmation.)*
+  and the CLI traceback debt move to 03.3b. *(The split and `map-match` in 03.3b were
+  approved by the owner, 2026-12-24.)*
 
 ## Alternatives considered
 

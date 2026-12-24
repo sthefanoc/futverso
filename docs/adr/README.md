@@ -39,4 +39,4 @@ change the decision recorded in §2.
 | [ADR-020](ADR-020-transactional-outbox.md) | Transactional outbox in `core` (relay deferred) | Accepted |
 | [ADR-021](ADR-021-admin-cli-and-demo-seed.md) | Admin CLI and the synthetic demo seed | Accepted |
 | [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md) | Ingestion contract, runs and staging | Accepted |
-| [ADR-023](ADR-023-reconciliation-and-quarantine.md) | Reconciliation and quarantine | Accepted (decisions pending owner confirmation) |
+| [ADR-023](ADR-023-reconciliation-and-quarantine.md) | Reconciliation and quarantine | Accepted |
