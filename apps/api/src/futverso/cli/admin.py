@@ -381,7 +381,13 @@ async def _dispatch(
                     "STRUCTURE_ISSUES", "The season's structure has issues.", result=result
                 )
         return result
-    settings = settings_factory()
+    try:
+        settings = settings_factory()
+    except ValidationError:
+        # The message may quote DATABASE_URL, so neither it nor the fields are printed.
+        raise CommandError(
+            "SETTINGS_INVALID", "The settings are invalid.", exit_code=EXIT_ENVIRONMENT
+        ) from None
     if args.command == "seed-demo" and settings.APP_ENV not in {"local", "test"}:
         raise SeedRefusedError("The demo seed runs only in the local and test environments.")
     if args.command == "ingest sync":  # before any connection: a refused path costs nothing
@@ -436,10 +442,6 @@ async def run(
         # The type only: driver messages may hold the database URL or input values.
         exit_code = EXIT_ENVIRONMENT
         output["error"] = _error("DATABASE_UNAVAILABLE", f"Database error ({type(exc).__name__}).")
-    except ValidationError as exc:
-        # Settings: the message may quote DATABASE_URL, so neither it nor the fields.
-        exit_code, error_type = EXIT_ENVIRONMENT, type(exc).__name__
-        output["error"] = _error("SETTINGS_INVALID", "The settings are invalid.")
     except Exception as exc:  # the last resort: no traceback, no message
         exit_code, error_type = EXIT_ENVIRONMENT, type(exc).__name__
         output["error"] = _error("INTERNAL_ERROR", "An unexpected error occurred.")

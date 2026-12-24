@@ -149,4 +149,19 @@ def test_invalid_settings_never_quote_the_url() -> None:
     assert json.loads(out)["error"]["code"] == "SETTINGS_INVALID"
     assert "db.invalid" not in out + err
     assert "Traceback" not in err
+    assert json.loads(err.splitlines()[-1])["error_type"] == "SETTINGS_INVALID"
+
+
+def test_a_validation_error_after_the_settings_is_internal() -> None:
+    def invalid(settings: Settings) -> AsyncEngine:
+        Settings(DATABASE_URL=SecretStr("mysql://db.invalid/futverso"))
+        raise AssertionError("unreachable")
+
+    code, out, err = _run(
+        ["ingest", "reconcile", *SOURCE],
+        settings_factory=lambda: _settings(Path("/")),
+        engine_factory=invalid,
+    )
+    assert (code, json.loads(out)["error"]["code"]) == (3, "INTERNAL_ERROR")
+    assert "db.invalid" not in out + err
     assert json.loads(err.splitlines()[-1])["error_type"] == "ValidationError"
