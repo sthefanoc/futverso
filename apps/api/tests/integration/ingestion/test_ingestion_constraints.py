@@ -247,7 +247,14 @@ async def test_the_reconciliation_lookups_use_indexes(session: AsyncSession) -> 
         IngestionIssue.staging_record_id.is_(None),
         IngestionIssue.record_ref.in_(["partida-1"]),
     )
-    assert "ix_ingestion_issue_open_unlinked_ref" in await _plan(session, _sql(unlinked))
+    # On an empty table the planner may pick either partial index that covers open
+    # error issues; both avoid a sequential scan, which is what this guards.
+    plan = await _plan(session, _sql(unlinked))
+    assert "Seq Scan" not in plan
+    assert any(
+        name in plan
+        for name in ("ix_ingestion_issue_open_unlinked_ref", "ix_ingestion_issue_open_errors")
+    )
     linked = select(IngestionIssue.id).where(
         IngestionIssue.staging_record_id.in_([uuid.UUID(int=2)])
     )
