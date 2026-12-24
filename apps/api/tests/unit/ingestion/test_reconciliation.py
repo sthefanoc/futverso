@@ -14,11 +14,13 @@ from futverso.modules.ingestion.models import ReconcileOutcome as Outcome
 from futverso.modules.ingestion.reconciliation import (
     MAX_KEY_LENGTH,
     Context,
+    _scoped,  # pyright: ignore[reportPrivateUsage]
     evaluate,
     mapping_keys,
     merge_state,
     planned_slot,
     to_state,
+    unscope_key,
 )
 from futverso.modules.matches.models import MatchStatus, TimePrecision
 from futverso.modules.matches.public import (
@@ -89,6 +91,13 @@ def _published(dto: ProviderMatchDTO, **changes: Any) -> tuple[Context, MatchSna
     snapshot = replace(snapshot, **changes)
     ctx.snapshots[MATCH] = snapshot
     return ctx, snapshot
+
+
+@pytest.mark.parametrize(
+    "components", [["liga/50%", "2033"], ["%2F", "%25/x"], ["a"], ["liga", "2033", "r01"]]
+)
+def test_unscope_key_inverts_the_scoping(components: list[str]) -> None:
+    assert unscope_key(_scoped(*components)) == components
 
 
 def test_scoped_keys_escape_their_separator_and_have_a_length_limit() -> None:

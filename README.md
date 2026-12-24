@@ -250,9 +250,10 @@ container) writes through the domain services; there is no write API
 | `review-mapping ID --decision confirm\|reject --actor HANDLE` | Review a proposed mapping. |
 | `ingest sync FILE --source SLUG --season-ref REF --actor HANDLE [--resume-run-id ID] [--max-pages N]` | Stage a feed file of a synthetic source, then reconcile the scope ([ADR-022](docs/adr/ADR-022-ingestion-contract-runs-and-staging.md), [ADR-023](docs/adr/ADR-023-reconciliation-and-quarantine.md)). |
 | `ingest reconcile --source SLUG --season-ref REF --actor HANDLE` | Reconcile the scope again (after mapping keys). |
-| `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run, counts, open issues and unmapped keys (read-only). |
+| `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run, counts, open issues, unmapped keys and the coverage of the mapped seasons (read-only). |
 | `ingest approve --source SLUG --season-ref REF --actor HANDLE [--expect-plan CHECKSUM] [--run-id ID] [--limit N]` | Publish the reconciled `new` and `changed` records as one `ingestion` release, or nothing if the plan is stale ([ADR-024](docs/adr/ADR-024-publication-of-ingested-records.md)). |
 | `ingest resolve-issue ID --resolution resolved\|ignored --note TEXT --actor HANDLE` | Record a decision on one issue. |
+| `coverage show --season COMPETITION/LABEL` | Print a season's coverage report: expected and observed fixtures and scores, reasons, status and readiness for certification (read-only, [ADR-026](docs/adr/ADR-026-coverage-quality-and-edition-certification.md)). |
 | `add-adjustment ... --actor HANDLE` | Publish a point adjustment, `--amends ID` or `--revokes ID`, as one dataset release. |
 | `seed-demo [--actor HANDLE]` | Load the fictional demo dataset (local/test only). |
 

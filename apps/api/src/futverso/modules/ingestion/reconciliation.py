@@ -7,6 +7,7 @@ resolves, and nothing is matched by name.
 """
 
 import hashlib
+import re
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -42,6 +43,17 @@ def _escape(component: str) -> str:
 
 def _scoped(*components: str) -> str:
     return "/".join(_escape(component) for component in components)
+
+
+_ESCAPED = re.compile(r"%(25|2F)")
+
+
+def unscope_key(key: str) -> list[str]:
+    """The components of a scoped mapping key: the inverse of ``_scoped``."""
+    return [
+        _ESCAPED.sub(lambda found: "%" if found[1] == "25" else "/", part)
+        for part in key.split("/")
+    ]
 
 
 def mapping_keys(dto: ProviderMatchDTO) -> tuple[dict[str, str], list[dict[str, str]]]:

@@ -6,7 +6,7 @@
   ``matches.models`` only for its enums and, in ``models.py``, foreign-key registration;
   only ``publish.py`` writes, through ``matches.service.publish_release`` (ADR-008, ADR-024);
 - ingestion reads the catalog only through ``public``;
-- no module imports ingestion.
+- no module imports ingestion but coverage, through ``ingestion.public`` (ADR-026).
 """
 
 from tests.unit.provenance.test_import_boundaries import MODULES_DIR, _offending  # pyright: ignore[reportPrivateUsage]
@@ -38,7 +38,9 @@ def test_ingestion_uses_the_matches_and_catalog_facades() -> None:
     assert _offending("ingestion", "catalog", {"*": {"futverso.modules.catalog.public"}}) == set()
 
 
-def test_no_module_imports_ingestion() -> None:
+def test_no_module_imports_ingestion_but_coverage_through_its_facade() -> None:
+    facade = {"*": {"futverso.modules.ingestion.public"}}
     for path in MODULES_DIR.iterdir():
         if path.is_dir() and path.name not in {"ingestion", "__pycache__"}:
-            assert _offending(path.name, "ingestion", {}) == set()
+            allowed = facade if path.name == "coverage" else {}
+            assert _offending(path.name, "ingestion", allowed) == set()

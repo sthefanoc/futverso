@@ -17,6 +17,7 @@ Usage::
     python -m futverso.cli.admin ingest report --source SLUG --season-ref REF [--limit N]
     python -m futverso.cli.admin ingest resolve-issue ID --resolution resolved|ignored \\
         --note TEXT --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin coverage show --season COMPETITION/LABEL
     python -m futverso.cli.admin add-adjustment --competition SLUG --season LABEL \\
         --stage SLUG --club SLUG --points N --reason TEXT --effective-on DATE \\
         --actor HANDLE [--round SEQUENCE] [--decision-uri URI] [--slot SLOT] [--dry-run]
@@ -58,7 +59,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from futverso.cli import ingest
+from futverso.cli import coverage, ingest
 from futverso.cli.common import (
     EXIT_ENVIRONMENT,
     EXIT_OK,
@@ -161,6 +162,7 @@ def _parser() -> argparse.ArgumentParser:
         actor_required=False,
     )  # fmt: skip
     ingest.add_commands(commands, writer)
+    coverage.add_commands(commands)
     return parser
 
 
@@ -169,6 +171,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.command == "ingest":
         args.command = f"ingest {args.ingest_command}"
+    if args.command == "coverage":
+        args.command = f"coverage {args.coverage_command}"
     if args.command == "validate-rules" and args.file is None and args.season is None:
         parser.error("validate-rules needs FILE, --season or both")
     if args.command == "add-adjustment":
@@ -351,6 +355,7 @@ HANDLERS: dict[str, Handler] = {
     "add-adjustment": _add_adjustment,
     "seed-demo": _seed_demo,
     **ingest.HANDLERS,
+    **coverage.HANDLERS,
 }
 
 
@@ -394,7 +399,7 @@ async def _dispatch(
         raise SeedRefusedError("The demo seed runs only in the local and test environments.")
     if args.command == "ingest sync":  # before any connection: a refused path costs nothing
         ingest.resolve_feed(args.file, ingest.feed_root(settings))
-    read_only = args.command in ingest.READ_ONLY
+    read_only = args.command in ingest.READ_ONLY | coverage.READ_ONLY
     engine = engine_factory(settings)
     try:
         async with admin_session(engine, dry_run=read_only or args.dry_run) as session:
