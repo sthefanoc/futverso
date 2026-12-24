@@ -106,12 +106,35 @@ def test_staging_keys_state_and_guard(connection: psycopg.Connection) -> None:
     other_record = _one(connection, RECORD, other_source, "partida-9", None)
     _fails(connection, FOREIGN_KEY, STAGED, run, source, "partida-3", other_record)
     update = "UPDATE staging_record SET {} WHERE id = %s"
-    _fails(connection, CHECK, update.format("validation_state = 'published'"), staged)
+    _fails(connection, CHECK, update.format("validation_state = 'archived'"), staged)
     for change in ("checksum = repeat('c', 64)", "normalized_payload = '{\"a\": 1}'"):
         _fails(connection, GUARD, update.format(change), staged)
+    _fails(connection, GUARD, update.format(PUBLISH), staged)  # only a reconciled record
     connection.execute(update.format("validation_state = 'blocked'"), (staged,))
     _fails(connection, GUARD, update.format("validation_state = 'staged'"), staged)
     _fails(connection, GUARD, "DELETE FROM staging_record WHERE id = %s", staged)
+
+
+PUBLISH = "validation_state = 'published', published_version = 1"
+
+
+def test_a_published_record_keeps_its_version(connection: psycopg.Connection) -> None:
+    """ADR-024: reconciled -> published once, with the release that carries it."""
+    source, record, run = _setup(connection)
+    connection.execute(
+        "INSERT INTO dataset_release (version, cause, created_by) VALUES (1, 'ingestion', 'a:b')"
+    )
+    staged = _one(connection, STAGED, run, source, "partida-1", record)
+    update = "UPDATE staging_record SET {} WHERE id = %s"
+    connection.execute(update.format("validation_state = 'reconciled'"), (staged,))
+    _fails(connection, CHECK, update.format("validation_state = 'published'"), staged)
+    _fails(connection, CHECK, update.format("published_version = 1"), staged)
+    missing = "validation_state = 'published', published_version = 999"
+    _fails(connection, FOREIGN_KEY, update.format(missing), staged)
+    connection.execute(update.format(PUBLISH), (staged,))
+    for change in ("validation_state = 'reconciled', published_version = NULL",
+                   "published_version = NULL", "validation_state = 'quarantined'"):  # fmt: skip
+        _fails(connection, GUARD, update.format(change), staged)
 
 
 def test_issues_link_within_their_run_and_resolve_once(connection: psycopg.Connection) -> None:
@@ -224,7 +247,14 @@ async def test_the_reconciliation_lookups_use_indexes(session: AsyncSession) -> 
         IngestionIssue.staging_record_id.is_(None),
         IngestionIssue.record_ref.in_(["partida-1"]),
     )
-    assert "ix_ingestion_issue_open_unlinked_ref" in await _plan(session, _sql(unlinked))
+    # On an empty table the planner may pick either partial index that covers open
+    # error issues; both avoid a sequential scan, which is what this guards.
+    plan = await _plan(session, _sql(unlinked))
+    assert "Seq Scan" not in plan
+    assert any(
+        name in plan
+        for name in ("ix_ingestion_issue_open_unlinked_ref", "ix_ingestion_issue_open_errors")
+    )
     linked = select(IngestionIssue.id).where(
         IngestionIssue.staging_record_id.in_([uuid.UUID(int=2)])
     )

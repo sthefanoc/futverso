@@ -20,7 +20,7 @@ from futverso.modules.matches.models import MatchStatus
 from futverso.modules.provenance.public import MappingEntity, MappingStatus, MappingView
 
 MAX_KEY_LENGTH = 200
-SLOT_PREFIX = "ing-"
+SLOT_PREFIX = matches.INGESTION_SLOT_PREFIX
 _RESULTS = frozenset({MatchStatus.FINISHED, MatchStatus.AWARDED})
 E = MappingEntity
 
@@ -130,6 +130,12 @@ class Verdict:
     stage_id: uuid.UUID | None = None
     expected_version: int | None = None
     state_checksum: str | None = None
+    # What publication writes (ADR-024); not stored: approval re-derives it.
+    state: matches.MatchState | None = None
+    home_participation_id: uuid.UUID | None = None
+    away_participation_id: uuid.UUID | None = None
+    round_id: uuid.UUID | None = None
+    leg: int | None = None
 
 
 type NaturalKey = tuple[uuid.UUID, uuid.UUID, uuid.UUID, int | None]  # stage, home, away, leg
@@ -283,13 +289,23 @@ def evaluate(dto: ProviderMatchDTO, ctx: Context) -> Verdict:
             stage_id=stage_id,
             expected_version=snapshot.version,
             state_checksum=checksum,
+            state=planned,
         )
     slot = planned_slot(ctx.source_id, dto.external_id)
     index = ctx.indexes[stage_id]
     natural: NaturalKey = (stage_id, home, away, dto.leg)
-    if slot in index.slots:
-        return _conflict(IssueCode.MATCH_NOT_MAPPED, {"reason": "slot_taken"})
-    if (home, away, dto.leg) in index.natural_keys or natural in ctx.planned_keys:
+    round_id = resolved.get("round")
+    checksum = matches.state_checksum(observed)
+    owner = index.slots.get(slot)
+    own: uuid.UUID | None = None  # a match an interrupted approval created (ADR-024)
+    if owner is not None:
+        mine = (owner.home_participation_id, owner.away_participation_id, owner.round_id)
+        if mine != (home, away, round_id) or owner.leg != dto.leg or owner.checksum != checksum:
+            details = {"reason": "slot_taken", "match_id": str(owner.match_id)}
+            return _conflict(IssueCode.MATCH_NOT_MAPPED, details)
+        own = owner.match_id
+    taken = [m for m in index.natural_keys.get((home, away, dto.leg), []) if m != own]
+    if taken or natural in ctx.planned_keys:
         return _conflict(IssueCode.MATCH_NOT_MAPPED, {"reason": "natural_key_taken"})
     problem = _check(stage, dto, None, observed, ctx)
     if problem is not None:
@@ -299,5 +315,10 @@ def evaluate(dto: ProviderMatchDTO, ctx: Context) -> Verdict:
         ReconcileOutcome.NEW,
         planned_slot=slot,
         stage_id=stage_id,
-        state_checksum=matches.state_checksum(observed),
+        state_checksum=checksum,
+        state=observed,
+        home_participation_id=home,
+        away_participation_id=away,
+        round_id=round_id,
+        leg=dto.leg,
     )

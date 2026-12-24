@@ -21,7 +21,12 @@ from futverso.modules.ingestion.reconciliation import (
     to_state,
 )
 from futverso.modules.matches.models import MatchStatus, TimePrecision
-from futverso.modules.matches.public import MatchSnapshot, StageMatchIndex, state_checksum
+from futverso.modules.matches.public import (
+    MatchSnapshot,
+    SlotOwner,
+    StageMatchIndex,
+    state_checksum,
+)
 from futverso.modules.provenance.public import MappingEntity, MappingStatus, MappingView
 from tests.unit.ingestion.test_contract import BASE
 
@@ -63,7 +68,7 @@ def _ctx(**changes: Any) -> Context:
         rounds={STAGE: {ROUND}},
         participations={SEASON: {HOME: HOME_P, AWAY: AWAY_P}},
         members={STAGE: {HOME_P, AWAY_P}},
-        indexes={STAGE: StageMatchIndex(frozenset(), {})},
+        indexes={STAGE: StageMatchIndex({}, {})},
     )
     for name, value in changes.items():
         setattr(ctx, name, value)
@@ -138,20 +143,40 @@ def test_a_resolved_unmapped_match_is_planned_once_per_natural_key() -> None:
     assert second.problems[0].details == {"reason": "natural_key_taken"}
 
 
+def _owned(**changes: Any) -> StageMatchIndex:
+    """The planned slot of ``ext-match-1`` taken by ``MATCH`` (as an approval writes it)."""
+    owner = SlotOwner(MATCH, HOME_P, AWAY_P, ROUND, None, state_checksum(to_state(_dto(), None)))
+    slot = planned_slot(SOURCE, "ext-match-1")
+    return StageMatchIndex({slot: replace(owner, **changes)}, {(HOME_P, AWAY_P, None): [MATCH]})
+
+
 @pytest.mark.parametrize(
-    ("index", "reason"),
+    ("index", "details"),
     [
-        (StageMatchIndex(frozenset({planned_slot(SOURCE, "ext-match-1")}), {}), "slot_taken"),
-        (StageMatchIndex(frozenset(), {(HOME_P, AWAY_P, None): [MATCH]}), "natural_key_taken"),
+        (_owned(round_id=OTHER_ROUND), {"reason": "slot_taken", "match_id": str(MATCH)}),
+        (_owned(checksum="0" * 64), {"reason": "slot_taken", "match_id": str(MATCH)}),
+        (StageMatchIndex({}, {(HOME_P, AWAY_P, None): [MATCH]}), {"reason": "natural_key_taken"}),
     ],
 )
-def test_an_existing_unmapped_match_is_never_attached(index: StageMatchIndex, reason: str) -> None:
+def test_an_existing_unmapped_match_is_never_attached(
+    index: StageMatchIndex, details: dict[str, str]
+) -> None:
     verdict = evaluate(_dto(), _ctx(indexes={STAGE: index}))
     assert (verdict.outcome, verdict.problems[0].code) == (
         Outcome.CONFLICT,
         IssueCode.MATCH_NOT_MAPPED,
     )
-    assert verdict.problems[0].details == {"reason": reason}
+    assert verdict.problems[0].details == details
+
+
+def test_the_match_an_interrupted_approval_created_is_still_new() -> None:
+    """ADR-024: the planned slot holds the very match this record describes."""
+    verdict = evaluate(_dto(), _ctx(indexes={STAGE: _owned()}))
+    assert (verdict.outcome, verdict.planned_slot) == (
+        Outcome.NEW,
+        planned_slot(SOURCE, "ext-match-1"),
+    )
+    assert (verdict.home_participation_id, verdict.round_id, verdict.leg) == (HOME_P, ROUND, None)
 
 
 def test_missing_and_proposed_references_are_unresolved() -> None:

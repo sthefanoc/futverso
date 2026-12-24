@@ -20,6 +20,7 @@ from futverso.modules.provenance import repository
 from futverso.modules.provenance.errors import (
     CONSTRAINT_ERRORS,
     InvalidMappingTransitionError,
+    MappingConflictError,
     ProvenanceValidationError,
     SourceUsageNotPermittedError,
     UnknownReferenceError,
@@ -368,6 +369,69 @@ async def propose_mapping(
         session.add(mapping)
         await session.flush()
         return mapping
+
+    return await _transaction(session, work)
+
+
+@dataclass(frozen=True, slots=True)
+class IngestedMatchMapping:
+    """A match that ingestion created from ``external_id`` (ADR-024)."""
+
+    external_id: str
+    match_id: uuid.UUID
+    source_record_id: uuid.UUID
+
+
+async def confirm_ingested_match_mappings(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    items: Sequence[IngestedMatchMapping],
+    actor: str,
+    note: str,
+    now: datetime | None = None,
+) -> int:
+    """Confirms ``external id -> match`` for matches an ingestion approval created, with
+    ``actor`` as proposer and reviewer (owner decision, Stage 03): identity creation, not
+    a match by name. Only ``match`` mappings; one transaction. Returns how many mappings
+    were created or confirmed; a confirmed mapping to the same match is left as it is.
+
+    Raises MappingConflictError when a key is mapped to another match.
+    """
+    reviewed_at = _now(now)
+
+    async def work() -> int:
+        source = await _source(session, source_id, share=True)
+        if source.licence_status == LicenceStatus.REJECTED:
+            raise SourceUsageNotPermittedError("The source's licence was rejected.")
+        wanted = {item.external_id: item for item in items}
+        known = await matches.existing_match_ids(session, [i.match_id for i in wanted.values()])
+        if len(known) != len({i.match_id for i in wanted.values()}):
+            raise UnknownReferenceError("The match does not exist.")
+        existing = await repository.lock_active_mappings(
+            session, source_id, MappingEntity.MATCH, sorted(wanted)
+        )
+        written = 0
+        for key, item in sorted(wanted.items()):
+            mapping = existing.get(key)
+            if mapping is not None and mapping.canonical_id != item.match_id:
+                raise MappingConflictError("The reference is already mapped elsewhere.")
+            if mapping is None:
+                session.add(
+                    ExternalMapping(
+                        source_id=source_id, entity_type=MappingEntity.MATCH, external_id=key,
+                        canonical_id=item.match_id, status=MappingStatus.CONFIRMED,
+                        proposed_by=actor, reviewed_by=actor, reviewed_at=reviewed_at,
+                        source_record_id=item.source_record_id, note=note,
+                    )
+                )  # fmt: skip
+                written += 1
+            elif mapping.status == MappingStatus.PROPOSED:
+                mapping.status, mapping.reviewed_by = MappingStatus.CONFIRMED, actor
+                mapping.reviewed_at = reviewed_at
+                written += 1
+        await session.flush()
+        return written
 
     return await _transaction(session, work)
 

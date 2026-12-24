@@ -1,7 +1,9 @@
 """Admin CLI commands for ingestion and external mappings (ADR-021, ADR-023).
 
 ``ingest sync`` stages a fictional CSV feed and reconciles it; ``ingest reconcile``
-re-runs the reconciliation (after a mapping was confirmed, say); ``ingest report`` prints
+re-runs the reconciliation (after a mapping was confirmed, say); ``ingest approve``
+publishes the reconciled records as one dataset release (ADR-024; preview it with
+``--dry-run``, pin it with ``--expect-plan``); ``ingest report`` prints
 the scope's latest run, counts, open issues and the keys still to map; ``ingest
 resolve-issue`` records an operator's decision on one issue. ``map-*`` propose (and with
 ``--confirm`` confirm) a mapping of a source's reference to a canonical entity, and
@@ -33,7 +35,7 @@ from futverso.cli.common import (
 )
 from futverso.core.config import Settings
 from futverso.modules.catalog import public as catalog
-from futverso.modules.ingestion import queries
+from futverso.modules.ingestion import publish, queries
 from futverso.modules.ingestion import reconcile as reconciliation
 from futverso.modules.ingestion import service as ingestion
 from futverso.modules.ingestion.errors import IngestionSourceError
@@ -47,6 +49,7 @@ DEFAULT_FEED_DIR = Path(__file__).resolve().parents[1] / "seed" / "ingestion"
 MAX_REPORT_ISSUES = 500
 _FILE_NOT_ALLOWED = "The file is not an allowed ingestion feed."
 _CODE = pattern(re.compile(r"^[A-Z][A-Z0-9_]{0,39}$"), "issue code")
+_PLAN = pattern(re.compile(r"^[0-9a-f]{64}$"), "plan checksum")
 _SEASON_REF = pattern(re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$"), "season reference")
 
 
@@ -91,6 +94,10 @@ def add_commands(commands: Any, writer: Any) -> None:
     sub.add_argument("--resume-run-id", type=parse_uuid, metavar="ID", help="failed run")
     sub.add_argument("--max-pages", type=positive_int, metavar="N")
     scoped("reconcile", "Reconcile the scope's staged records again.")
+    sub = scoped("approve", "Publish the scope's reconciled records as one dataset release.")
+    sub.add_argument("--run-id", type=parse_uuid, metavar="ID", help="only this run's records")
+    sub.add_argument("--expect-plan", type=_PLAN, metavar="CHECKSUM", help="a dry run's checksum")
+    sub.add_argument("--limit", type=positive_int, default=50, help="planned records to list")
     sub = scoped(
         "report", "Print the scope's run, counts, open issues and unmapped keys.", write=False
     )
@@ -300,6 +307,17 @@ async def _ingest_reconcile(
     return {"reconciliation": report.as_dict()}
 
 
+async def _ingest_approve(
+    args: argparse.Namespace, session: AsyncSession, settings: Settings
+) -> dict[str, Any]:
+    del settings
+    report = await publish.approve(
+        session, source_id=await _source_id(session, args.source), season_ref=args.season_ref,
+        actor=args.actor, run_id=args.run_id, expect_plan=args.expect_plan,
+    )  # fmt: skip
+    return report.as_dict(limit=min(args.limit, MAX_REPORT_ISSUES))
+
+
 def _run(run: Any) -> dict[str, Any] | None:
     if run is None:
         return None
@@ -374,6 +392,7 @@ async def _resolve_issue(
 HANDLERS: dict[str, Handler] = {
     "ingest sync": _ingest_sync,
     "ingest reconcile": _ingest_reconcile,
+    "ingest approve": _ingest_approve,
     "ingest report": _ingest_report,
     "ingest resolve-issue": _resolve_issue,
     "review-mapping": _review_mapping,

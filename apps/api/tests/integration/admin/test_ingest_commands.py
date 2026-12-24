@@ -1,16 +1,19 @@
 """Ingestion and mapping commands of the admin CLI against PostgreSQL (fictional data only).
 
-The demo flow uses only CLI entry points: sync, report, ``map-*``, reconcile, report.
+The demo flow uses only CLI entry points: sync, report, ``map-*``, reconcile, report,
+approve (dry run, then pinned to the previewed plan).
 """
 
 import csv
 import io
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.cli import admin
@@ -24,6 +27,8 @@ from tests.integration.ingestion.builders import (
     counts,
     feed_source,
     make_world,
+    map_refs,
+    reconcile,
 )
 
 SEASON = f"{COMPETITION_REF}/2033"
@@ -97,6 +102,63 @@ async def test_the_demo_flow_uses_only_the_cli(cli: Any, session: AsyncSession) 
     code, resynced = await cli("ingest", "sync", LEAGUE.name, *SCOPE, *ACTOR)
     assert resynced["result"]["run"]["records_unchanged"] == 30
     assert resynced["result"]["reconciliation"]["outcomes"]["new"] == 30
+
+    code, preview = await cli("ingest", "approve", *SCOPE, *ACTOR, "--dry-run", "--limit", "2")
+    plan = preview["result"]["plan"]
+    assert (code, preview["dry_run"], plan["new"], len(plan["records"])) == (0, True, 30, 2)
+    assert re.fullmatch(r"[0-9a-f]{64}", plan["checksum"])
+    pinned = ["--expect-plan", plan["checksum"]]
+    code, approved = await cli("ingest", "approve", *SCOPE, *ACTOR, *pinned)
+    result = approved["result"]
+    assert (code, result["plan"]["checksum"], result["no_op"]) == (0, plan["checksum"], False)
+    assert result["release"] == {
+        "dataset_version": 1,
+        "revisions_written": 30,
+        "matches_created": 30,
+    }
+    assert (result["mappings_confirmed"], result["records_published"]) == (30, 30)
+    assert [s["structure_issues"] for s in result["seasons"]] == [[]]
+    code, final = await cli("ingest", "report", *SCOPE)
+    assert final["result"]["staging"] == {"published": 30}
+    code, stale = await cli("ingest", "approve", *SCOPE, *ACTOR, *pinned)  # already published
+    assert (code, stale["error"]["code"]) == (1, "PLAN_STALE")
+
+
+ROW_COUNTS = text(
+    "SELECT tablename, (xpath('/row/c/text()', query_to_xml("
+    "format('SELECT count(*) AS c FROM %I', tablename), false, true, '')))[1]::text::int"
+    " FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+)
+
+
+async def _row_counts(session: AsyncSession) -> dict[str, int]:
+    """Every application table's row count (the dry-run contract)."""
+    await session.rollback()
+    return {name: count for name, count in await session.execute(ROW_COUNTS)}
+
+
+async def test_a_dry_run_approval_keeps_nothing(cli: Any, session: AsyncSession) -> None:
+    await feed_source(session)
+    world = await make_world(session)
+    code, _ = await cli("ingest", "sync", LEAGUE.name, *SCOPE, *ACTOR)
+    source = await session.scalar(text("SELECT id FROM source"))
+    await map_refs(session, source, world.keys())
+    await reconcile(session, source)
+    before = await _row_counts(session)
+    assert (len(before) > 20, before["staging_record"]) == (True, 30)
+    code, body = await cli("ingest", "approve", *SCOPE, *ACTOR, "--dry-run")
+    assert (code, body["dry_run"], body["result"]["records_published"]) == (0, True, 30)
+    assert body["result"]["release"]["dataset_version"] == 1
+    assert await _row_counts(session) == before  # no table changed, no outbox event
+
+    code, body = await cli("ingest", "approve", *SCOPE, *ACTOR, "--run-id", str(source))
+    assert (code, body["error"]["code"]) == (1, "RUN_NOT_IN_SCOPE")
+    code, body = await cli("ingest", "approve", "--source", "fonte-nenhuma", "--season-ref",
+                           "2033", *ACTOR)  # fmt: skip
+    assert (code, body["error"]["code"]) == (1, "UNKNOWN_SOURCE")
+    with pytest.raises(SystemExit) as usage:
+        admin.parse_args(["ingest", "approve", *SCOPE, *ACTOR, "--expect-plan", "abc"])
+    assert usage.value.code == 2
 
 
 async def test_a_dry_run_sync_keeps_nothing(cli: Any, session: AsyncSession) -> None:

@@ -292,3 +292,13 @@ async def test_release_metadata_is_validated(session: AsyncSession) -> None:
             note="x" * 501,
         )  # fmt: skip
     assert await _count(session, DatasetRelease) == 1
+
+
+async def test_ingestion_slots_are_reserved_for_ingestion(session: AsyncSession) -> None:
+    """ADR-024: an ``ing-`` slot is created only by an ingestion release."""
+    league = await make_league(session)
+    with pytest.raises(MatchValidationError, match="reserved"):
+        await create_match(
+            session, league.stage_id, league.members[0], league.members[1], slot="ing-manual"
+        )
+    assert await _count(session, DatasetRelease) == 0
