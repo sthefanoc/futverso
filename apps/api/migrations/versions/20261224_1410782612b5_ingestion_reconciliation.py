@@ -24,7 +24,6 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-
 # revision identifiers, used by Alembic.
 revision: str = "1410782612b5"
 down_revision: str | Sequence[str] | None = "5c0e3d7a91b4"
@@ -211,7 +210,8 @@ def upgrade() -> None:
         ["staging_record_id", "code"],
         unique=True,
         postgresql_where=sa.text(
-            "resolution = 'open' AND staging_record_id IS NOT NULL AND code <> 'CONFLICTING_DUPLICATE'"
+            "resolution = 'open' AND staging_record_id IS NOT NULL"
+            " AND code <> 'CONFLICTING_DUPLICATE'"
         ),
     )
     op.execute(VERDICT_GUARD)
@@ -230,7 +230,8 @@ def downgrade() -> None:
         "uq_ingestion_issue_open_record_code",
         table_name="ingestion_issue",
         postgresql_where=sa.text(
-            "resolution = 'open' AND staging_record_id IS NOT NULL AND code <> 'CONFLICTING_DUPLICATE'"
+            "resolution = 'open' AND staging_record_id IS NOT NULL"
+            " AND code <> 'CONFLICTING_DUPLICATE'"
         ),
     )
     op.drop_index(
