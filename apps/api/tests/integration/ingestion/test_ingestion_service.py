@@ -204,7 +204,8 @@ async def test_a_stale_running_run_is_interrupted_then_resumable(session: AsyncS
 
 
 async def test_refusals_write_nothing(session: AsyncSession) -> None:
-    pending = (await feed_source(session, uses=None)).id
+    feed = await feed_source(session, uses=None)
+    pending = feed.id
     cases: list[tuple[uuid.UUID, SyntheticCsvProvider, type[Exception]]] = [
         (uuid.uuid4(), csv_provider(), UnknownReferenceError),
         (pending, csv_provider(), SourceUsageNotPermittedError),
@@ -219,6 +220,9 @@ async def test_refusals_write_nothing(session: AsyncSession) -> None:
             await sync(session, source_id, provider)
     with pytest.raises(IngestionValidationError):
         await sync(session, pending, season_ref="bad season")
+    with pytest.raises(IngestionValidationError):
+        await sync(session, pending, max_pages=0)
+    assert feed.slug == "futverso-synthetic-feed"  # a refusal leaves the caller's objects
     assert await counts(session) == {"runs": 0, "staged": 0, "issues": 0, "records": 0}
 
 

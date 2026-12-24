@@ -142,7 +142,7 @@ async def _check_source(
     session: AsyncSession, provider: FootballProvider, source_id: uuid.UUID
 ) -> None:
     source = await provenance.source_by_id(session, source_id)
-    await session.rollback()
+    await session.commit()  # ends the read; unlike a rollback, keeps the caller's objects
     if source is None:
         raise UnknownReferenceError("The source does not exist.")
     if provider.source_slug != source.slug:
@@ -381,6 +381,8 @@ async def sync(
     scope = f"season:{season_ref}"
     if _SCOPE.fullmatch(scope) is None:
         raise IngestionValidationError("The season reference is not a valid scope.")
+    if max_pages is not None and max_pages < 1:
+        raise IngestionValidationError("A run fetches at least one page.")
     await _check_source(session, provider, source_id)
     async with _scope_lock(session, f"futverso.ingestion:{source_id}:{scope}"):
         run = await _open_run(

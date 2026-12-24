@@ -28,12 +28,14 @@ async def test_a_second_run_of_the_same_scope_is_refused(
     gated = GatedProvider(csv_provider())
     async with sessions() as first, sessions() as second, sessions() as third:
         running = asyncio.create_task(sync(first, source_id, gated))
-        await gated.entered.wait()  # the first run holds the lock and has a running row
-        with pytest.raises(RunInProgressError):
-            await sync(second, source_id)
-        other_scope = await sync(third, source_id, season_ref="2034")  # runs in parallel
-        assert (other_scope.status, other_scope.records_seen) == (RunStatus.SUCCEEDED, 0)
-        gated.release.set()
-        report = await running
+        try:
+            await gated.entered.wait()  # the first run holds the lock and has a running row
+            with pytest.raises(RunInProgressError):
+                await sync(second, source_id)
+            other_scope = await sync(third, source_id, season_ref="2034")  # in parallel
+            assert (other_scope.status, other_scope.records_seen) == (RunStatus.SUCCEEDED, 0)
+        finally:
+            gated.release.set()  # never leave the first run paused, even on a failure
+            report = await running
     assert (report.status, report.records_staged) == (RunStatus.SUCCEEDED, 30)
     assert await counts(session) == {"runs": 2, "staged": 30, "issues": 0, "records": 30}
