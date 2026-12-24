@@ -301,6 +301,89 @@ grep -q '"FILE_NOT_ALLOWED"' "$tmp/refused.json" || fail "expected FILE_NOT_ALLO
 ! grep -q hostname "$tmp/refused.json" || fail "the refused path was printed"
 pass "FILE_NOT_ALLOWED, path not printed"
 
+# Approval and source refs (ADR-024, ADR-025): the packaged 2033 feed fills the seeded,
+# structure-only 2033 season. Map its season, stage and round (the clubs come from the
+# seed), reconcile, preview, approve pinned to the preview, then read the matches with
+# source_refs through the web proxy. A second approval is a no-op.
+scope_2033=(--source futverso-demo --season-ref 2033)
+key_2033=liga-ficticia-demo/2033
+
+current="2033 feed sync"
+t0=$(now_ms)
+ingest sync futverso-demo-feed-2033.csv "${scope_2033[@]}" --actor smoke:ingest \
+  > "$tmp/sync-2033.json" || fail "2033 sync failed: $(head -c 300 "$tmp/sync-2033.json")"
+got="$(jq -r '[.result.run.status, .result.run.records_staged,
+  .result.reconciliation.outcomes.unresolved] | join("/")' "$tmp/sync-2033.json")"
+[[ "$got" == "succeeded/10/10" ]] || fail "expected succeeded/10/10, got ${got}"
+pass "10 staged, 10 unresolved in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="2033 mappings"
+t0=$(now_ms)
+map() { dc exec -T api python -m futverso.cli.admin "$@" --source futverso-demo --confirm \
+  --actor smoke:ingest; }
+map map-season --external-id "$key_2033" --season "$key_2033" > "$tmp/map.json" \
+  || fail "map-season failed: $(head -c 300 "$tmp/map.json")"
+map map-stage --external-id "$key_2033/pontos-corridos" --season "$key_2033" \
+  --stage pontos-corridos > "$tmp/map.json" || fail "map-stage failed: $(head -c 300 "$tmp/map.json")"
+map map-round --external-id "$key_2033/pontos-corridos/r01" --season "$key_2033" \
+  --stage pontos-corridos --round 1 > "$tmp/map.json" \
+  || fail "map-round failed: $(head -c 300 "$tmp/map.json")"
+pass "season, stage and round confirmed in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="2033 reconcile"
+ingest reconcile "${scope_2033[@]}" --actor smoke:ingest > "$tmp/reconcile-2033.json" \
+  || fail "reconcile failed: $(head -c 300 "$tmp/reconcile-2033.json")"
+new="$(jq -r '.result.reconciliation.outcomes.new' "$tmp/reconcile-2033.json")"
+[[ "$new" == "10" ]] || fail "expected 10 new, got ${new}"
+pass "10 new"
+
+current="2033 approve dry run"
+ingest approve "${scope_2033[@]}" --actor smoke:ingest --dry-run > "$tmp/preview.json" \
+  || fail "dry-run approve failed: $(head -c 300 "$tmp/preview.json")"
+new="$(jq -r '.result.plan.new' "$tmp/preview.json")"
+[[ "$new" == "10" ]] || fail "expected plan.new 10, got ${new}"
+checksum="$(jq -r '.result.plan.checksum' "$tmp/preview.json")"
+code="$(http_status "${WEB}/api/v1/matches?limit=1" "$tmp/before.json")"
+[[ "$code" == "200" ]] || fail "GET /api/v1/matches returned ${code}"
+version="$(jq -r '.meta.dataset_version' "$tmp/before.json")"
+[[ "$version" == "12" ]] || fail "the dry run moved dataset_version to ${version}"
+pass "plan.new 10, dataset_version still 12"
+
+current="2033 approve"
+t0=$(now_ms)
+ingest approve "${scope_2033[@]}" --actor smoke:ingest --expect-plan "$checksum" \
+  > "$tmp/approve.json" || fail "approve failed: $(head -c 300 "$tmp/approve.json")"
+got="$(jq -r '.result | [.release.dataset_version, .release.revisions_written,
+  .mappings_confirmed, .records_published, ([.seasons[].structure_issues[]] | length)]
+  | join("/")' "$tmp/approve.json")"
+[[ "$got" == "13/10/10/10/0" ]] || fail "expected 13/10/10/10/0, got ${got}"
+season_2033="$(jq -r '.result.seasons[0].season_id' "$tmp/approve.json")"
+pass "release 13: 10 revisions, 10 mappings, 10 published in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="2033 matches with source refs"
+code="$(http_status "${WEB}/api/v1/matches?season_id=${season_2033}&limit=100" "$tmp/m2033.json")"
+[[ "$code" == "200" ]] || fail "GET 2033 matches returned ${code}"
+got="$(jq -r '[(.items | length), .meta.dataset_version,
+  ([.items[] | select(.revision.version == 1 and (.source_refs | length) == 1
+    and .source_refs[0].source == "futverso-demo" and .source_refs[0].version == 1
+    and (.source_refs[0].external_id | startswith("demo-feed-2033-")))] | length)]
+  | join("/")' "$tmp/m2033.json")"
+[[ "$got" == "10/13/10" ]] || fail "expected 10/13/10 (items/version/with refs), got ${got}"
+pass "10 matches, dataset_version 13, each with one futverso-demo ref"
+
+current="2033 approve again"
+ingest approve "${scope_2033[@]}" --actor smoke:ingest > "$tmp/approve-again.json" \
+  || fail "second approve failed: $(head -c 300 "$tmp/approve-again.json")"
+[[ "$(jq -r '.result.no_op' "$tmp/approve-again.json")" == "true" ]] || fail "expected no_op"
+pass "no_op"
+
+current="seeded match without refs"
+seeded="$(jq -r '.items[0].id' "$tmp/matches.json")"
+code="$(http_status "${WEB}/api/v1/matches/${seeded}" "$tmp/seeded.json")"
+[[ "$code" == "200" ]] || fail "GET a seeded match returned ${code}"
+[[ "$(jq -c '.source_refs' "$tmp/seeded.json")" == "[]" ]] || fail "a seeded match has refs"
+pass "source_refs []"
+
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
 if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then

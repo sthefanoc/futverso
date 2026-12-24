@@ -2,7 +2,8 @@
 
 - ``provenance.models`` is a leaf: it imports nothing from Futverso but ``core.db``;
 - provenance reads the catalog and matches only through their ``public`` facades;
-- matches reads provenance only through ``provenance.public`` (``matches.models`` imports
+- matches reads provenance only through ``provenance.public`` (the licence gate and the
+  ``source_refs`` of the match API; ``matches.models`` imports
   ``provenance.models`` to register the referenced table);
 - the catalog imports provenance only in ``catalog.models``, for the same reason.
 """
@@ -57,6 +58,7 @@ def test_matches_reads_provenance_through_its_facade() -> None:
     allowed = {
         "models.py": {"futverso.modules.provenance.models"},
         "service.py": {"futverso.modules.provenance.public"},
+        "queries.py": {"futverso.modules.provenance.public"},  # source_refs (ADR-025)
     }
     assert _offending("matches", "provenance", allowed) == set()
 

@@ -5,7 +5,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import Row, Select, exists, func, or_, select, text, tuple_
+from sqlalchemy import (
+    Integer,
+    Row,
+    Select,
+    Uuid,
+    and_,
+    column,
+    exists,
+    func,
+    or_,
+    select,
+    text,
+    tuple_,
+    values,
+)
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -212,3 +226,35 @@ async def list_matches(
 async def get_current_match(session: AsyncSession, match_id: uuid.UUID) -> MatchRow | None:
     rows = await session.execute(_current().where(Match.id == match_id))
     return rows.first()
+
+
+async def revision_record_links(
+    session: AsyncSession, bounds: Sequence[tuple[uuid.UUID, int]]
+) -> Sequence[tuple[uuid.UUID, uuid.UUID, int]]:
+    """``(match_id, source_record_id, latest version)`` for the revisions of each match up
+    to its bound (``(match_id, max version)``) that link a source record. One query.
+
+    The bound keeps the references of a match no newer than the revision shown with it.
+    """
+    if not bounds:
+        return []
+    bound = values(column("match_id", Uuid()), column("max_version", Integer()), name="bound").data(
+        list(bounds)
+    )
+    rows = await session.execute(
+        select(
+            MatchRevision.match_id,
+            MatchRevision.source_record_id,
+            func.max(MatchRevision.version),
+        )
+        .join(
+            bound,
+            and_(
+                bound.c.match_id == MatchRevision.match_id,
+                MatchRevision.version <= bound.c.max_version,
+            ),
+        )
+        .where(MatchRevision.source_record_id.is_not(None))
+        .group_by(MatchRevision.match_id, MatchRevision.source_record_id)
+    )
+    return [(match_id, record_id, version) for match_id, record_id, version in rows if record_id]

@@ -41,3 +41,4 @@ change the decision recorded in §2.
 | [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md) | Ingestion contract, runs and staging | Accepted |
 | [ADR-023](ADR-023-reconciliation-and-quarantine.md) | Reconciliation and quarantine | Accepted (amended by 03.4a) |
 | [ADR-024](ADR-024-publication-of-ingested-records.md) | Publication of ingested records | Accepted |
+| [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted |

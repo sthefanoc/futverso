@@ -1,5 +1,8 @@
 """Loads the demo plan through the domain services (task 02.5a, ADR-021).
 
+The 2033 edition is created as a structure only (clubs, stage, rounds, no fixtures) for
+the ingestion demo (task 03.4b): it adds no release.
+
 Deterministic and idempotent: catalog rows are found by their natural keys before they
 are created, and each dataset release carries its step name in its note (the ledger), so
 a second run publishes nothing. A session-level advisory lock serializes concurrent
@@ -215,6 +218,7 @@ class _Seeder:
             ruleset_ids,
             playoff_ruleset=ruleset_ids[PLAYOFF_RULESET],
         )
+        await self._season(competition_id, self.plan.third, ruleset_ids)
         self.done = await matches.release_versions_by_note(
             self.session, [STEP_PREFIX + step for step in STEPS]
         )
@@ -349,19 +353,21 @@ class _Seeder:
         session = self.session
         season_id = await catalog.season_id_by_label(session, competition_id, edition.label)
         # The season ends with its last match: the playoff (2032) or a match rescheduled
-        # after the last round (2031).
-        end = (
-            edition.end + timedelta(days=14)
-            if playoff_ruleset
-            else max(edition.end, RESCHEDULED_2031_ON)
-        )
+        # after the last round (2031). A season without fixtures (2033) ends with its last
+        # round and has not started.
+        if playoff_ruleset:
+            end = edition.end + timedelta(days=14)
+        elif edition.fixtures:
+            end = max(edition.end, RESCHEDULED_2031_ON)
+        else:
+            end = edition.end
         if season_id is None:
             season = await catalog_service.create_season(
                 session,
                 competition_id=competition_id,
                 label=edition.label,
                 ruleset_id=ruleset_ids[edition.ruleset_version],
-                status=SeasonStatus.COMPLETED,
+                status=SeasonStatus.COMPLETED if edition.fixtures else SeasonStatus.SCHEDULED,
                 start_date=edition.start,
                 end_date=end,
             )
