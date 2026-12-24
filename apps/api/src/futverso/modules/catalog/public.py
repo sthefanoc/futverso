@@ -18,6 +18,7 @@ from futverso.modules.catalog.models import (
     ClubAlias,
     Competition,
     Participation,
+    ParticipationStatus,
     Round,
     Ruleset,
     Season,
@@ -284,7 +285,9 @@ async def season_facts(session: AsyncSession, season_id: uuid.UUID) -> SeasonFac
         .order_by(StageMembership.participation_id)
     ):  # fmt: skip
         members.setdefault(stage_id, []).append(
-            MemberFact(participation_id, group_code, participation_status == "active")
+            MemberFact(
+                participation_id, group_code, participation_status == ParticipationStatus.ACTIVE
+            )
         )
     rounds: dict[uuid.UUID, int] = {
         stage_id: count

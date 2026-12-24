@@ -366,7 +366,7 @@ async def season_data_version(
     )
     adjustments = (
         select(func.max(PointAdjustment.dataset_version))
-        .where(PointAdjustment.stage_id.in_(set(stage_ids) or {uuid.UUID(int=0)}))
+        .where(PointAdjustment.stage_id.in_(set(stage_ids)))
         .scalar_subquery()
     )
     version = await session.scalar(select(func.coalesce(func.greatest(revisions, adjustments), 0)))
