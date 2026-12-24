@@ -583,6 +583,14 @@
             "title": "Season Id",
             "type": "string"
           },
+          "source_refs": {
+            "description": "Sources whose published records back this match, by source and id; empty when none is approved for display.",
+            "items": {
+              "$ref": "#/components/schemas/SourceRef"
+            },
+            "title": "Source Refs",
+            "type": "array"
+          },
           "stage_id": {
             "format": "uuid",
             "title": "Stage Id",
@@ -620,7 +628,8 @@
           "extra_time",
           "penalties",
           "counted",
-          "revision"
+          "revision",
+          "source_refs"
         ],
         "title": "Match",
         "type": "object"
@@ -1400,6 +1409,58 @@
         ],
         "title": "SeasonStatus",
         "type": "string"
+      },
+      "SourceRef": {
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Attribution the source requires, if any.",
+            "title": "Attribution"
+          },
+          "external_id": {
+            "description": "The source's identifier of the match.",
+            "title": "External Id",
+            "type": "string"
+          },
+          "reference_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the source published it, if given.",
+            "title": "Reference Uri"
+          },
+          "source": {
+            "description": "Slug of a source approved for display.",
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "description": "Latest match revision this source backs (≤ revision).",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "external_id",
+          "reference_uri",
+          "attribution",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
       },
       "Stage": {
         "properties": {
