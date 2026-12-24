@@ -60,7 +60,7 @@ Source: [00-architecture.md §8](00-architecture.md).
 
 ## Stage 03 tasks
 
-The split below is the default from the 03.1 plan, **pending owner confirmation**: 03.1
+The split below was approved by the owner on 2026-12-24: 03.1
 stops at staging; `source_refs` and the "zero duplicate revisions on reimport" criterion
 move to 03.4, the first task that publishes ingested records. Until gate G1 only
 synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code by 03.1).
@@ -454,8 +454,9 @@ development agents schedule. Resolved items are listed separately below.
 | `awarded → finished` outside corrections | Still allowed by `TRANSITIONS[awarded]`; owner-approved debt (2026-12-23): a short Stage 03/04 task makes it correction-only. | Orchestrator | 03.2 |
 | `source_refs` on the match resource | Required by the 02-domain "API/CLI" section; deferred to Stage 03 (owner decision, 2026-12-23), where 03's acceptance asks every visible match for a reference and version. | Orchestrator | 03.4 (first task that publishes ingested records) |
 | Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. | Owner | G1 (before 03.8) |
-| Async ingestion in Celery | The run service is async; ADR-005 notes sync SQLAlchemy in workers. Default: one `asyncio.run()` per task invocation, as an ADR-005 amendment. | Owner | 03.6 |
+| Async ingestion in Celery | The run service is async; ADR-005 notes sync SQLAlchemy in workers. Approved 2026-12-24: one `asyncio.run()` per task invocation, as an ADR-005 amendment. | Orchestrator | 03.6 |
 | Ingestion run lock | A run holds a session-level advisory lock on a dedicated pooled connection for its whole duration (one extra connection per running run). | Orchestrator | Revisit with 03.6 concurrency |
+| Demo seed advisory lock | `seed_demo` takes its session-level advisory lock on a pooled session connection; it works only because the seed uses a single connection for the whole run. Hold the lock on a dedicated connection if the seed ever uses more than one. | Orchestrator | When the seed changes |
 | Demo seed scope | Fictional only, `local`/`test` only (ADR-021); about 15 s fresh, 1.5 s again. A mapping left `proposed` by an interrupted run is not confirmed later. | Orchestrator | Accepted (demo only) |
 | Seed playoff ordering | The seed ranks clubs with its own approximation (points, goal difference, goals, slug) to pick relegation and the playoff pair, not the ruleset tie-breakers. Replace it with the standings engine. | Orchestrator | Stage 04 |
 | Venue scope | No capacity, no history, no club home venue (ADR-017). | Orchestrator | When a feature needs them |
@@ -821,19 +822,22 @@ cluster; CI runs PostgreSQL 17):
 - `EXPLAIN` of the latest-staged lookup: `Index Scan using ix_staging_record_latest`.
 - `openapi.json` and the TypeScript client are unchanged (no API change).
 
-## Owner decisions open in Stage 03
+## Owner decisions in Stage 03
+
+All approved by the owner on 2026-12-24 (the G1 licence gate itself stays an owner
+decision before 03.8; these are its agreed starting rules).
 
 1. **Stage 03 split** (above): 03.1 ends at staging; `source_refs` and revision-level
-   idempotency in 03.4. Default: approve.
-2. **Match mappings created by ingestion (03.4).** Default: a match that ingestion creates
+   idempotency in 03.4. Also accepted: the 03.1 diff of about 2,890 hand-written lines.
+2. **Match mappings created by ingestion (03.4).** A match that ingestion creates
    gets its external mapping confirmed with the ingestion actor as proposer and reviewer
    (identity creation, not a fuzzy match); club, season, stage, round and venue mappings
    always need a reviewed `map-*` step.
-3. **Licence gate G1 defaults (before 03.8).** Evaluate free datasets with an explicit
+3. **Licence gate G1 starting rules (before 03.8).** Evaluate free datasets with an explicit
    licence first and contract no paid API without an approved budget; takedown purges
    payloads (raw and staged) and hides affected revisions from public reads, never
    deleting revisions; without rights the product stays private or synthetic.
-4. **Async ingestion in Celery (03.6).** Default: one `asyncio.run()` per task
+4. **Async ingestion in Celery (03.6).** One `asyncio.run()` per task
    invocation, recorded as an ADR-005 amendment.
 
 ## Next recommended task
