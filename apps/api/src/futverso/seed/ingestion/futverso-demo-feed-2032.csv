@@ -1,0 +1,7 @@
+external_id,competition_ref,season_ref,stage_ref,round_ref,leg,home_ref,away_ref,status,kickoff_at,local_date,venue_ref,home_goals,away_goals,home_et_goals,away_et_goals,home_pens,away_pens,updated_at
+demo-feed-2032-r01-m1,liga-ficticia-demo,2032,pontos-corridos,r01,,club-001,club-002,FT,2032-04-03T16:00:00-03:00,,,2,1,,,,,2032-04-03T21:00:00Z
+demo-feed-2032-r01-m2,liga-ficticia-demo,2032,pontos-corridos,r01,,club-003,club-004,FT,2032-04-03T18:30:00-03:00,,,0,0,,,,,2032-04-03T23:00:00Z
+demo-feed-2032-r01-m3,liga-ficticia-demo,2032,pontos-corridos,r01,,club-005,club-006,FT,2032-04-04T11:00:00-03:00,,,1,3,,,,,2032-04-04T16:00:00Z
+demo-feed-2032-r01-m4,liga-ficticia-demo,2032,pontos-corridos,r01,,club-007,club-008,NS,2032-04-04T16:00:00-03:00,,,,,,,,,2032-04-01T12:00:00Z
+demo-feed-2032-r01-m5,liga-ficticia-demo,2032,pontos-corridos,r01,,club-009,club-010,NS,,2032-04-04,,,,,,,,2032-04-01T12:00:00Z
+demo-feed-2032-r01-m6,liga-ficticia-demo,2032,pontos-corridos,r01,,club-011,club-012,PST,,,,,,,,,,2032-04-01T12:00:00Z

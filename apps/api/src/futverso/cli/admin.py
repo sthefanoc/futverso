@@ -6,6 +6,15 @@ Usage::
     python -m futverso.cli.admin validate-rules [FILE] [--season COMPETITION/LABEL]
     python -m futverso.cli.admin map-club --source SLUG --external-id ID --club SLUG \\
         --actor HANDLE [--confirm] [--note TEXT] [--dry-run]
+    python -m futverso.cli.admin map-season|map-stage|map-round|map-venue|map-match \\
+        --source SLUG --external-id KEY TARGET... --actor HANDLE [--confirm] [--dry-run]
+    python -m futverso.cli.admin review-mapping ID --decision confirm|reject --actor HANDLE
+    python -m futverso.cli.admin ingest sync FILE --source SLUG --season-ref REF \\
+        --actor HANDLE [--resume-run-id ID] [--max-pages N] [--dry-run]
+    python -m futverso.cli.admin ingest reconcile --source SLUG --season-ref REF --actor HANDLE
+    python -m futverso.cli.admin ingest report --source SLUG --season-ref REF [--limit N]
+    python -m futverso.cli.admin ingest resolve-issue ID --resolution resolved|ignored \\
+        --note TEXT --actor HANDLE [--dry-run]
     python -m futverso.cli.admin add-adjustment --competition SLUG --season LABEL \\
         --stage SLUG --club SLUG --points N --reason TEXT --effective-on DATE \\
         --actor HANDLE [--round SEQUENCE] [--decision-uri URI] [--slot SLOT] [--dry-run]
@@ -17,9 +26,11 @@ Usage::
 
 Every parsed run prints one JSON object on stdout (``ok``, ``command``, ``dry_run`` and
 ``result`` or ``error``) and one JSON audit line on stderr (command, actor, outcome, exit
-code, duration). Exit codes: 0 success, 1 rejected (a domain rule, an unknown reference,
-a structure issue), 2 bad usage (argparse's message on stderr, no JSON), 3 environment
-(database unreachable, seed refused).
+code, duration, and the error type of a failure). Exit codes: 0 success, 1 rejected (a
+domain rule, an unknown reference, a structure issue, a file outside the allowed feed
+directory), 2 bad usage (argparse's message on stderr, no JSON), 3 environment (database
+unreachable, invalid settings, seed refused, or an unexpected error: ``INTERNAL_ERROR``,
+never a traceback or an exception message).
 
 Writes go through the domain services, so a run is audited where the data model records
 it (``dataset_release.created_by``, ``external_mapping.proposed_by``). ``--dry-run`` runs
@@ -31,20 +42,36 @@ import argparse
 import asyncio
 import json
 import logging
-import re
 import sys
 import time
 import uuid
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any, TextIO
 
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from futverso.cli import ingest
+from futverso.cli.common import (
+    EXIT_ENVIRONMENT,
+    EXIT_OK,
+    EXIT_REJECTED,
+    EXIT_USAGE,
+    SEASON,
+    SLUG,
+    CommandError,
+    Handler,
+    actor,
+    parse_uuid,
+    pattern,
+    season,
+    slug,
+)
 from futverso.cli.rules_file import RulesFile, RulesFileError, load_rules_file
 from futverso.core.config import Settings, get_settings
 from futverso.core.db import create_engine_from_settings
@@ -62,51 +89,12 @@ from futverso.modules.matches.service import (
     NewAdjustment,
     publish_release,
 )
-from futverso.modules.provenance import public as provenance
-from futverso.modules.provenance import service as provenance_service
-from futverso.modules.provenance.models import MappingEntity
 from futverso.seed.demo import DEFAULT_ACTOR, SeedRefusedError, seed_demo
 
 PROG = "python -m futverso.cli.admin"
-EXIT_OK, EXIT_REJECTED, EXIT_USAGE, EXIT_ENVIRONMENT = 0, 1, 2, 3
-_ACTOR = re.compile(r"^[a-z][a-z0-9._:-]{0,79}$")  # dataset_release.created_by
-_SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-_SEASON = re.compile(
-    r"^(?P<competition>[a-z0-9]+(?:-[a-z0-9]+)*)/(?P<label>[0-9A-Za-z][0-9A-Za-z.-]*)$"
-)
+__all__ = ["EXIT_ENVIRONMENT", "EXIT_OK", "EXIT_REJECTED", "EXIT_USAGE", "CommandError"]
 
 audit_logger = logging.getLogger("futverso.cli.admin")
-
-
-class CommandError(Exception):
-    """A rejection found by the CLI itself (an unknown slug, structure issues)."""
-
-    def __init__(
-        self, code: str, detail: str, exit_code: int = EXIT_REJECTED, **extra: object
-    ) -> None:
-        super().__init__(detail)
-        self.code = code
-        self.detail = detail
-        self.exit_code = exit_code
-        self.extra = extra
-
-
-def _pattern(regex: re.Pattern[str], what: str) -> Callable[[str], str]:
-    def parse(raw: str) -> str:
-        if not regex.fullmatch(raw):
-            msg = f"not a valid {what}"
-            raise argparse.ArgumentTypeError(msg)
-        return raw
-
-    return parse
-
-
-def _uuid(raw: str) -> uuid.UUID:
-    try:
-        return uuid.UUID(raw)
-    except ValueError:
-        msg = "not a valid UUID"
-        raise argparse.ArgumentTypeError(msg) from None
 
 
 def _date(raw: str) -> date:
@@ -128,12 +116,11 @@ def _points(raw: str) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=PROG, description="Futverso admin commands.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-    actor = _pattern(_ACTOR, "actor handle (lowercase, e.g. cli:alice)")
 
     def writer(
-        name: str, help_text: str, *, actor_required: bool = True
+        group: Any, name: str, help_text: str, *, actor_required: bool = True
     ) -> argparse.ArgumentParser:
-        sub = commands.add_parser(name, help=help_text, description=help_text)
+        sub: argparse.ArgumentParser = group.add_parser(name, help=help_text, description=help_text)
         sub.add_argument("--dry-run", action="store_true", help="validate and roll back")
         if actor_required:
             sub.add_argument("--actor", type=actor, required=True, help="who runs the command")
@@ -141,7 +128,7 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--actor", type=actor, default=DEFAULT_ACTOR, help="who runs it")
         return sub
 
-    sub = writer("import-rules", "Validate a ruleset file and store it (idempotent).")
+    sub = writer(commands, "import-rules", "Validate a ruleset file and store it (idempotent).")
     sub.add_argument("file", type=Path)
 
     sub = commands.add_parser(
@@ -149,41 +136,37 @@ def _parser() -> argparse.ArgumentParser:
         help="Validate a ruleset file and/or a stored season's structure (read-only).",
     )
     sub.add_argument("file", type=Path, nargs="?")
-    sub.add_argument(
-        "--season", type=_pattern(_SEASON, "COMPETITION/LABEL"), help="COMPETITION/LABEL"
-    )
+    sub.add_argument("--season", type=season, help="COMPETITION/LABEL")
 
-    sub = writer("map-club", "Propose (and optionally confirm) a source's club id mapping.")
-    sub.add_argument("--source", type=_pattern(_SLUG, "slug"), required=True)
-    sub.add_argument("--external-id", required=True)
-    sub.add_argument("--club", type=_pattern(_SLUG, "slug"), required=True)
-    sub.add_argument("--confirm", action="store_true", help="also confirm, reviewed by --actor")
-    sub.add_argument("--note")
-
-    sub = writer("add-adjustment", "Publish a point adjustment, amendment or revocation.")
+    ingest.add_club_command(commands, writer)
+    sub = writer(commands, "add-adjustment", "Publish a point adjustment, amendment or revocation.")
     target = sub.add_mutually_exclusive_group()
-    target.add_argument("--amends", type=_uuid, metavar="ID", help="adjustment to replace")
-    target.add_argument("--revokes", type=_uuid, metavar="ID", help="adjustment to withdraw")
-    sub.add_argument("--competition", type=_pattern(_SLUG, "slug"))
+    target.add_argument("--amends", type=parse_uuid, metavar="ID", help="adjustment to replace")
+    target.add_argument("--revokes", type=parse_uuid, metavar="ID", help="adjustment to withdraw")
+    sub.add_argument("--competition", type=slug)
     sub.add_argument("--season", help="season label")
-    sub.add_argument("--stage", type=_pattern(_SLUG, "slug"))
-    sub.add_argument("--club", type=_pattern(_SLUG, "slug"))
+    sub.add_argument("--stage", type=slug)
+    sub.add_argument("--club", type=slug)
     sub.add_argument("--round", type=int, metavar="SEQUENCE", help="effective round")
     sub.add_argument("--points", type=_points)
     sub.add_argument("--reason", required=True)
     sub.add_argument("--effective-on", type=_date, required=True)
     sub.add_argument("--decision-uri")
-    sub.add_argument("--slot", type=_pattern(_SLUG, "slot"))
+    sub.add_argument("--slot", type=pattern(SLUG, "slot"))
 
     writer(
-        "seed-demo", "Load the fictional demo dataset (local and test only).", actor_required=False
-    )
+        commands, "seed-demo", "Load the fictional demo dataset (local and test only).",
+        actor_required=False,
+    )  # fmt: skip
+    ingest.add_commands(commands, writer)
     return parser
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.command == "ingest":
+        args.command = f"ingest {args.ingest_command}"
     if args.command == "validate-rules" and args.file is None and args.season is None:
         parser.error("validate-rules needs FILE, --season or both")
     if args.command == "add-adjustment":
@@ -232,8 +215,6 @@ async def admin_session(engine: AsyncEngine, *, dry_run: bool) -> AsyncGenerator
 
 # Commands. Each returns the ``result`` object of the JSON output.
 
-type Handler = Callable[[argparse.Namespace, AsyncSession, Settings], Awaitable[dict[str, Any]]]
-
 
 def _rules(path: Path) -> RulesFile:
     return load_rules_file(path)
@@ -271,7 +252,7 @@ async def _import_rules(
 
 
 async def _validate_season(session: AsyncSession, season: str) -> dict[str, Any]:
-    match = _SEASON.fullmatch(season)
+    match = SEASON.fullmatch(season)
     if match is None:  # pragma: no cover - checked by argparse
         raise CommandError("INVALID_SEASON", "The season must be COMPETITION/LABEL.")
     competition_id = await _competition_id(session, match["competition"])
@@ -294,36 +275,6 @@ def _validate_file(path: Path) -> dict[str, Any]:
         "competition": rules.competition,
         "version": rules.version,
         "checksum": ruleset_checksum(rules.config),
-    }
-
-
-async def _map_club(
-    args: argparse.Namespace, session: AsyncSession, settings: Settings
-) -> dict[str, Any]:
-    del settings
-    source = await provenance.source_by_slug(session, args.source)
-    if source is None:
-        raise CommandError("UNKNOWN_SOURCE", "The source does not exist.")
-    clubs = await catalog.club_ids_by_slug(session, [args.club])
-    if args.club not in clubs:
-        raise CommandError("UNKNOWN_CLUB", "The club does not exist.")
-    mapping = await provenance_service.propose_mapping(
-        session,
-        source_id=source.id,
-        entity_type=MappingEntity.CLUB,
-        external_id=args.external_id,
-        canonical_id=clubs[args.club],
-        proposed_by=args.actor,
-        note=args.note,
-    )
-    if args.confirm:
-        mapping = await provenance_service.confirm_mapping(
-            session, mapping_id=mapping.id, reviewed_by=args.actor
-        )
-    return {
-        "mapping_id": str(mapping.id),
-        "status": mapping.status,
-        "club_id": str(clubs[args.club]),
     }
 
 
@@ -395,9 +346,9 @@ async def _seed_demo(
 
 HANDLERS: dict[str, Handler] = {
     "import-rules": _import_rules,
-    "map-club": _map_club,
     "add-adjustment": _add_adjustment,
     "seed-demo": _seed_demo,
+    **ingest.HANDLERS,
 }
 
 
@@ -433,9 +384,12 @@ async def _dispatch(
     settings = settings_factory()
     if args.command == "seed-demo" and settings.APP_ENV not in {"local", "test"}:
         raise SeedRefusedError("The demo seed runs only in the local and test environments.")
+    if args.command == "ingest sync":  # before any connection: a refused path costs nothing
+        ingest.resolve_feed(args.file, ingest.feed_root(settings))
+    read_only = args.command in ingest.READ_ONLY
     engine = engine_factory(settings)
     try:
-        async with admin_session(engine, dry_run=args.dry_run) as session:
+        async with admin_session(engine, dry_run=read_only or args.dry_run) as session:
             return await HANDLERS[args.command](args, session, settings)
     finally:
         await engine.dispose()
@@ -454,7 +408,7 @@ async def run(
         "command": args.command,
         "dry_run": bool(getattr(args, "dry_run", False)),
     }
-    exit_code = EXIT_OK
+    exit_code, error_type = EXIT_OK, None
     try:
         output["result"] = await _dispatch(args, settings_factory, engine_factory)
     except CommandError as exc:
@@ -482,8 +436,16 @@ async def run(
         # The type only: driver messages may hold the database URL or input values.
         exit_code = EXIT_ENVIRONMENT
         output["error"] = _error("DATABASE_UNAVAILABLE", f"Database error ({type(exc).__name__}).")
+    except ValidationError as exc:
+        # Settings: the message may quote DATABASE_URL, so neither it nor the fields.
+        exit_code, error_type = EXIT_ENVIRONMENT, type(exc).__name__
+        output["error"] = _error("SETTINGS_INVALID", "The settings are invalid.")
+    except Exception as exc:  # the last resort: no traceback, no message
+        exit_code, error_type = EXIT_ENVIRONMENT, type(exc).__name__
+        output["error"] = _error("INTERNAL_ERROR", "An unexpected error occurred.")
     if exit_code != EXIT_OK:
         output["ok"] = False
+        args.error_type = error_type or output["error"]["code"]
     print(json.dumps(output, ensure_ascii=False, sort_keys=True), file=stdout)
     return exit_code
 
@@ -503,6 +465,7 @@ def _audit(stderr: TextIO, args: argparse.Namespace | None, exit_code: int, star
                 "dry_run": None if args is None else bool(getattr(args, "dry_run", False)),
                 "outcome": "ok" if exit_code == EXIT_OK else "failed",
                 "exit_code": exit_code,
+                "error_type": None if args is None else getattr(args, "error_type", None),
                 "duration_ms": round((time.perf_counter() - started) * 1000, 2),
             },
         )
