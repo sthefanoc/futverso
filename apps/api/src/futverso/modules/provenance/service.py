@@ -5,7 +5,7 @@ function commits (or rolls back) its own transaction.
 """
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, fields
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -244,6 +244,58 @@ async def record_observation(
         if record is None:  # pragma: no cover - inserted now, or by an identical observation
             raise RuntimeError("the observation vanished inside its transaction")
         return record
+
+    return await _transaction(session, work)
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    record_type: str
+    external_id: str
+    payload: dict[str, Any]
+    reference_uri: str | None = None
+
+
+async def record_observations(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    acquired_at: datetime,
+    observations: Sequence[Observation],
+    now: datetime | None = None,
+) -> list[SourceRecord]:
+    """``record_observation`` for a batch, in one transaction; results in input order.
+
+    Same rules: the source is share-locked once; a rejected source, or one not approved
+    for storage, accepts nothing; identical observations are stored once.
+    """
+    if acquired_at.utcoffset() is None or acquired_at > _now(now) + _MAX_CLOCK_SKEW:
+        raise ProvenanceValidationError("The acquisition time is invalid.")
+    keys = [
+        (item.record_type, item.external_id, payload_checksum(item.payload))
+        for item in observations
+    ]
+
+    async def work() -> list[SourceRecord]:
+        source = await _source(session, source_id, share=True)
+        if not (source.licence_status == LicenceStatus.APPROVED and source.allows_storage):
+            raise SourceUsageNotPermittedError("The source's licence does not allow storage.")
+        unique = dict(zip(keys, observations, strict=True))
+        for (record_type, external_id, checksum), item in unique.items():
+            await repository.insert_record(
+                session,
+                {
+                    "source_id": source_id,
+                    "record_type": record_type,
+                    "external_id": external_id,
+                    "checksum": checksum,
+                    "acquired_at": acquired_at,
+                    "reference_uri": item.reference_uri,
+                    "payload": item.payload,
+                },
+            )
+        found = await repository.find_records(session, source_id, list(unique))
+        return [found[key] for key in keys]
 
     return await _transaction(session, work)
 

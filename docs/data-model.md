@@ -451,6 +451,77 @@ only delivered events can be deleted. Every release writes one `data.changed` ev
 (`aggregate_type` `dataset_release`, `aggregate_id` the version) whose payload is
 `{schema_version, dataset_version, cause, stage_ids, match_revisions, point_adjustments}`.
 
+## Ingestion (task 03.1, revision `5c0e3d7a91b4`)
+
+Runs, staged records and issues of the ingestion pipeline
+([ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md)). Nothing here is
+published: reconciliation and publication arrive in 03.3 and 03.4. The migration also adds
+the unique key `uq_source_record_id_source_id` that the staging composite key references.
+
+```mermaid
+erDiagram
+    source ||--o{ ingestion_run : "is ingested by"
+    ingestion_run ||--o{ staging_record : "stages"
+    source_record ||--o{ staging_record : "is normalised as"
+    ingestion_run ||--o{ ingestion_issue : "finds"
+    staging_record |o--o{ ingestion_issue : "concerns"
+```
+
+### ingestion_run
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `source_id` | uuid | no | FK `source` |
+| `scope` | varchar(120) | no | `<kind>:<ref>`, e.g. `season:2033` |
+| `status` | varchar(16) | no | `running` (default), `succeeded`, `failed` |
+| `cursor` | varchar(500) | yes | the provider cursor after the last committed page; no whitespace, `@` or `://` |
+| `pages_done`, `records_seen`, `records_staged`, `records_unchanged`, `records_rejected` | integer | no | default 0, `>= 0`, only grow; `records_seen` is the sum of the other three |
+| `error_code` | varchar(40) | yes | `^[A-Z][A-Z0-9_]{0,39}$`; set exactly when `failed` |
+| `created_by` | varchar(80) | no | handle pattern |
+| `started_at`, `ended_at` | timestamptz | `ended_at` yes | `ended_at` set exactly when not `running`, never before `started_at` |
+
+Unique `(id, source_id)` (target of the staging composite key); partial unique index
+`uq_ingestion_run_source_id_scope_running (source_id, scope) WHERE status = 'running'`;
+index `(source_id, started_at)`. Trigger `trg_ingestion_run_guard`: no DELETE; `source_id`,
+`scope`, `created_by` and `started_at` never change; counters never decrease; status
+`running → succeeded | failed`, `failed → running`; a finished run is otherwise immutable.
+
+### staging_record
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `staged_seq` | bigint | no | `GENERATED ALWAYS AS IDENTITY`; orders "latest" |
+| `run_id`, `source_id` | uuid | no | FK `ingestion_run (id, source_id)` |
+| `record_type` | varchar(32) | no | `match` |
+| `external_id` | varchar(200) | no | trimmed, no control characters; unique per `(run_id, record_type)` |
+| `source_record_id` | uuid | no | FK `source_record (id, source_id)`: the raw observation of the same source |
+| `checksum` | char(64) | no | SHA-256 of the canonical JSON of the normalised DTO |
+| `normalized_payload` | jsonb | yes | an object; at most 131,072 bytes of jsonb text |
+| `validation_state` | varchar(16) | no | `staged` (default), `blocked` |
+| `created_at` | timestamptz | no | |
+
+Unique `(id, run_id)` (target of the issue composite key); index
+`ix_staging_record_latest (source_id, record_type, external_id, staged_seq DESC)`.
+Trigger `trg_staging_record_guard`: no DELETE; only `validation_state` changes, `staged →
+blocked`.
+
+### ingestion_issue
+
+| Column | Type | Null | Rules |
+|---|---|---|---|
+| `run_id` | uuid | no | FK `ingestion_run` |
+| `staging_record_id` | uuid | yes | FK `staging_record (id, run_id)`: a record of the same run |
+| `code` | varchar(40) | no | `INVALID_RECORD`, `CONFLICTING_DUPLICATE` (pattern `^[A-Z][A-Z0-9_]{0,39}$`) |
+| `severity` | varchar(16) | no | `error`, `warning` |
+| `record_ref` | varchar(200) | no | an external id or `line:<n>` |
+| `details` | jsonb | yes | an object (`{"fields": [{"loc", "type"}]}`), never input values; at most 8,192 bytes |
+| `resolution` | varchar(16) | no | `open` (default), `resolved`, `ignored` |
+| `resolved_by`, `resolved_at`, `resolution_note` | varchar(80), timestamptz, varchar(500) | yes | reviewer and time set exactly when not `open` |
+
+Indexes `(run_id, severity)` and `ix_ingestion_issue_open_errors (run_id) WHERE resolution
+= 'open' AND severity = 'error'`. Trigger `trg_ingestion_issue_guard`: no DELETE; identity
+fixed; resolved once, `open → resolved | ignored`.
+
 ### API mapping (task 02.1b)
 
 Read-only endpoints under `/api/v1` (pagination contract:
@@ -521,6 +592,10 @@ schema. Each one is deliberate and recorded where it was decided.
 | `external_mapping` unique `source + type + external_id` | partial unique index on active rows (`proposed`, `confirmed`) | Rejected and retired rows stay as history | [ADR-018](adr/ADR-018-source-provenance-and-licence-gate.md) |
 | `outbox_event` | adds `aggregate_type`, `last_error`, `created_at` | Delivery bookkeeping without messages | [ADR-020](adr/ADR-020-transactional-outbox.md) |
 | Match resource `source_refs` | not exposed | No real source records exist before Stage 03 | Owner decision 2026-12-23 (deferred to Stage 03); [ADR-021](adr/ADR-021-admin-cli-and-demo-seed.md) |
+| `ingestion_run.counts`, `errors` (JSON) | counter columns, `error_code`, `ingestion_issue` rows | Counters are checked (`records_seen` adds up, never decrease); errors never hold source values | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
+| `ingestion_run.scope` (structured) | `scope` text `<kind>:<ref>` | One key for the run lock and the running-run index | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
+| `staging_record.payload_ref` | `source_record_id` plus `normalized_payload` | The raw payload already lives in `source_record` (ADR-018) | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
+| `source_coverage` | not yet | Coverage arrives with 03.5 | Stage 03 split (03.1 plan) |
 | `created_at`/`updated_at` on every table | only `created_at` (or `published_at`) on immutable tables | An immutable row is never updated | [ADR-007](adr/ADR-007-versioned-immutable-rulesets.md), [ADR-008](adr/ADR-008-immutable-match-revisions-and-dataset-releases.md) |
 
 ## Demo seed

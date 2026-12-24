@@ -38,3 +38,4 @@ change the decision recorded in §2.
 | [ADR-019](ADR-019-point-adjustments.md) | Point adjustments as an immutable lineage in dataset releases | Accepted |
 | [ADR-020](ADR-020-transactional-outbox.md) | Transactional outbox in `core` (relay deferred) | Accepted |
 | [ADR-021](ADR-021-admin-cli-and-demo-seed.md) | Admin CLI and the synthetic demo seed | Accepted |
+| [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md) | Ingestion contract, runs and staging | Accepted |

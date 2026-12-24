@@ -168,6 +168,7 @@ class SourceRecord(Base):
     __tablename__ = "source_record"
     __table_args__ = (
         UniqueConstraint("source_id", "record_type", "external_id", "checksum"),
+        UniqueConstraint("id", "source_id"),  # target of staging_record's composite key
         Index("ix_source_record_source_id_acquired_at", "source_id", "acquired_at"),
         CheckConstraint(r"record_type ~ '^[a-z][a-z0-9_]{0,31}$'", name="record_type_format"),
         CheckConstraint(_EXTERNAL_ID_CHECK, name="external_id_format"),

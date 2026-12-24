@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 # ``alembic check``). Add every new domain module here.
 import futverso.core.events  # pyright: ignore[reportUnusedImport]
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
+import futverso.modules.ingestion.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.matches.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.config import normalize_database_url

@@ -1,0 +1,70 @@
+"""Ingestion domain errors. Every detail is a fixed string (nothing is echoed)."""
+
+from typing import ClassVar
+
+from futverso.core.errors import AppError
+
+
+class IngestionValidationError(AppError):
+    status: ClassVar[int] = 422
+    code: ClassVar[str] = "INGESTION_VALIDATION_ERROR"
+
+
+class UnknownReferenceError(IngestionValidationError):
+    code: ClassVar[str] = "UNKNOWN_REFERENCE"
+
+
+class ProviderSourceMismatchError(IngestionValidationError):
+    code: ClassVar[str] = "PROVIDER_SOURCE_MISMATCH"
+
+
+class IngestionConflictError(AppError):
+    status: ClassVar[int] = 409
+    code: ClassVar[str] = "INGESTION_CONFLICT"
+
+
+class SourceNotEnabledError(IngestionConflictError):
+    """Only synthetic sources until the Stage 03 licence gate (owner, 2026-12-23)."""
+
+    code: ClassVar[str] = "SOURCE_NOT_ENABLED"
+
+
+class RunInProgressError(IngestionConflictError):
+    code: ClassVar[str] = "RUN_IN_PROGRESS"
+
+
+class RunNotResumableError(IngestionConflictError):
+    code: ClassVar[str] = "RUN_NOT_RESUMABLE"
+
+
+class IngestionSourceError(IngestionConflictError):
+    """The provider failed; ``provider_code`` is its fixed code (the run is ``failed``)."""
+
+    code: ClassVar[str] = "SOURCE_ERROR"
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.provider_code = code
+
+
+# Constraint (or unique index) name -> domain error; a unit test checks every unique and
+# foreign-key constraint is listed. ``ck_*`` violations become IngestionValidationError.
+CONSTRAINT_ERRORS: dict[str, AppError] = {
+    "uq_ingestion_run_source_id_scope_running": RunInProgressError(
+        "A run of this source and scope is already in progress."
+    ),
+    "fk_ingestion_run_source_id_source": UnknownReferenceError("The source does not exist."),
+    "uq_staging_record_run_id_record_type_external_id": IngestionConflictError(
+        "This record is already staged in this run."
+    ),
+    "fk_staging_record_run_source_ingestion_run": UnknownReferenceError(
+        "The run does not exist for this source."
+    ),
+    "fk_staging_record_record_source_source_record": UnknownReferenceError(
+        "The source record does not exist for this source."
+    ),
+    "fk_ingestion_issue_run_id_ingestion_run": UnknownReferenceError("The run does not exist."),
+    "fk_ingestion_issue_record_run_staging_record": UnknownReferenceError(
+        "The staged record does not exist in this run."
+    ),
+}

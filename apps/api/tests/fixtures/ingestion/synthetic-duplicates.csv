@@ -1,0 +1,5 @@
+external_id,competition_ref,season_ref,stage_ref,round_ref,leg,home_ref,away_ref,status,kickoff_at,local_date,venue_ref,home_goals,away_goals,home_et_goals,away_et_goals,home_pens,away_pens,updated_at
+ext-match-2033-r01-m1,liga-ficticia-ingestao,2033,pontos-corridos,r01,,ext-club-01,ext-club-06,FT,2033-04-02T16:00:00-03:00,,estadio-ext-club-01,2,1,,,,,2033-03-01T12:00:00Z
+ext-match-2033-r01-m1,liga-ficticia-ingestao,2033,pontos-corridos,r01,,ext-club-01,ext-club-06,FT,2033-04-02T16:00:00-03:00,,estadio-ext-club-01,2,1,,,,,2033-03-01T12:00:00Z
+ext-match-2033-r01-m2,liga-ficticia-ingestao,2033,pontos-corridos,r01,,ext-club-02,ext-club-05,FT,2033-04-02T17:00:00-03:00,,estadio-ext-club-02,3,2,,,,,2033-03-01T12:00:00Z
+ext-match-2033-r01-m2,liga-ficticia-ingestao,2033,pontos-corridos,r01,,ext-club-02,ext-club-05,FT,2033-04-02T17:00:00-03:00,,estadio-ext-club-02,9,2,,,,,2033-03-01T12:00:00Z
