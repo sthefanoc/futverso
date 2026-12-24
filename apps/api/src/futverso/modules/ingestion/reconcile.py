@@ -4,7 +4,8 @@
 committed transaction per page, under the scope lock a sync takes. Each record gets a
 verdict (``new``, ``changed``, ``unchanged``, ``conflict``, ``unresolved`` or ``held``)
 and a state (``reconciled`` or ``quarantined``); problems become issues, and issues that
-no longer apply are resolved automatically. Nothing is published here (03.4).
+no longer apply are resolved automatically. Nothing is published here: ``ingest approve``
+does (ADR-024), and published records are skipped.
 
 ``resolve_issue`` records an operator's decision on one issue; it changes no data, and
 the next reconciliation re-evaluates the record.
@@ -60,6 +61,7 @@ class ReconcileReport:
     records: int = 0
     outcomes: dict[str, int] = field(default_factory=lambda: {o.value: 0 for o in ReconcileOutcome})
     skipped_blocked: int = 0
+    skipped_published: int = 0
     pending_run: int = 0
     issues_opened: int = 0
     issues_resolved: int = 0
@@ -104,6 +106,32 @@ async def _context(
     for season_id in confirmed(MappingEntity.SEASON) - ctx.participations.keys():
         ctx.participations[season_id] = await catalog.participation_ids_by_club(session, season_id)
     ctx.snapshots = await matches.match_snapshots(session, sorted(confirmed(MappingEntity.MATCH)))
+
+
+async def derive(
+    session: AsyncSession, source_id: uuid.UUID, records: Sequence[StagingRecord], ctx: Context
+) -> dict[uuid.UUID, Verdict]:
+    """The verdict of each record (reconciliation and approval share it, ADR-024)."""
+    held = await repository.held_external_ids(
+        session, source_id, [r.id for r in records], [r.external_id for r in records]
+    )
+    dtos: dict[uuid.UUID, ProviderMatchDTO] = {}
+    verdicts: dict[uuid.UUID, Verdict] = {}
+    for record in records:
+        if record.external_id in held:
+            verdicts[record.id] = Verdict(ReconcileOutcome.HELD)
+            continue
+        try:
+            dtos[record.id] = ProviderMatchDTO.model_validate(record.normalized_payload)
+        except ValidationError:
+            verdicts[record.id] = Verdict(
+                ReconcileOutcome.CONFLICT, (Problem(IssueCode.STAGED_PAYLOAD_INVALID, {}),)
+            )
+    await _context(session, source_id, list(dtos.values()), ctx)
+    for record in records:  # in external-id order, as planned natural keys accumulate
+        if record.id in dtos:
+            verdicts[record.id] = evaluate(dtos[record.id], ctx)
+    return verdicts
 
 
 def _verdict_row(
@@ -220,30 +248,15 @@ async def _page(
             report.records += 1
             if record.validation_state == ValidationState.BLOCKED:
                 report.skipped_blocked += 1
+            elif record.validation_state == ValidationState.PUBLISHED:
+                report.skipped_published += 1
             elif run_status != RunStatus.SUCCEEDED:
                 report.pending_run += 1
             else:
                 live.append(record)
         if live:
-            held = await repository.held_external_ids(
-                session, source_id, [r.id for r in live], [r.external_id for r in live]
-            )
-            dtos: dict[uuid.UUID, ProviderMatchDTO] = {}
-            verdicts: dict[uuid.UUID, Verdict] = {}
+            verdicts = await derive(session, source_id, live, ctx)
             for record in live:
-                if record.external_id in held:
-                    verdicts[record.id] = Verdict(ReconcileOutcome.HELD)
-                    continue
-                try:
-                    dtos[record.id] = ProviderMatchDTO.model_validate(record.normalized_payload)
-                except ValidationError:
-                    verdicts[record.id] = Verdict(
-                        ReconcileOutcome.CONFLICT, (Problem(IssueCode.STAGED_PAYLOAD_INVALID, {}),)
-                    )
-            await _context(session, source_id, list(dtos.values()), ctx)
-            for record in live:
-                if record.id in dtos:
-                    verdicts[record.id] = evaluate(dtos[record.id], ctx)
                 report.outcomes[verdicts[record.id].outcome] += 1
             await _apply(session, live, verdicts, actor, ctx.now, report)
         return rows[-1][0].external_id
@@ -269,15 +282,26 @@ async def reconcile(
     if page_size < 1:
         raise IngestionValidationError("A page holds at least one record.")
     scope = season_scope(season_ref)
+    async with scope_lock(session, lock_name(source_id, scope)):
+        return await reconcile_scope(session, source_id, scope, actor, now, page_size)
+
+
+async def reconcile_scope(
+    session: AsyncSession,
+    source_id: uuid.UUID,
+    scope: str,
+    actor: str,
+    now: datetime | None = None,
+    page_size: int = 500,
+) -> ReconcileReport:
+    """``reconcile`` for a caller that already holds the scope lock (``ingest approve``)."""
     ctx = Context(source_id=source_id, now=now or datetime.now(UTC))
     report = ReconcileReport()
-    async with scope_lock(session, lock_name(source_id, scope)):
-        after: str | None = None
-        while True:
-            after = await _page(session, source_id, scope, after, page_size, ctx, actor, report)
-            if after is None:
-                break
-    return report
+    after: str | None = None
+    while True:
+        after = await _page(session, source_id, scope, after, page_size, ctx, actor, report)
+        if after is None:
+            return report
 
 
 async def resolve_issue(

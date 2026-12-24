@@ -49,6 +49,8 @@ from futverso.modules.matches.rules import (
 from futverso.modules.provenance import public as provenance
 
 _INVALID = "The match data does not satisfy the match rules."
+# Slots of matches created by ingestion (ADR-024): only an ``ingestion`` release uses them.
+INGESTION_SLOT_PREFIX = "ing-"
 _INVALID_ADJUSTMENT = "The adjustment does not satisfy the adjustment rules."
 MAX_ADJUSTMENT_POINTS = 99
 
@@ -335,6 +337,13 @@ async def publish_release(
         item.source_record_id is None for item in (*changes, *adjustments)
     ):
         raise MatchValidationError("An ingested change needs its source record.")
+    if cause != ReleaseCause.INGESTION and any(
+        isinstance(change, NewMatch)
+        and change.slot is not None
+        and change.slot.startswith(INGESTION_SLOT_PREFIX)
+        for change in changes
+    ):
+        raise MatchValidationError("Ingestion slots are reserved for ingestion releases.")
     try:
         return await _publish(session, cause, created_by, note, changes, updates, adjustments)
     except IntegrityError as exc:

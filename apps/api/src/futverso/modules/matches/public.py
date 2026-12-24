@@ -2,7 +2,8 @@
 
 Ingestion reconciles source observations against current matches through
 ``match_snapshots``, ``stage_match_index`` and ``check_observation`` (ADR-023), and the
-re-exported state types; it never imports the rules or the repository.
+re-exported state types; it never imports the rules or the repository. Publication
+(ADR-024) finds the revisions its records produced with ``revision_versions_by_record``.
 """
 
 import uuid
@@ -10,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.modules.catalog.public import StageContext
@@ -32,9 +33,10 @@ from futverso.modules.matches.rules import (
     check_transition,
     state_checksum,
 )
-from futverso.modules.matches.service import revision_state
+from futverso.modules.matches.service import INGESTION_SLOT_PREFIX, revision_state
 
 __all__ = [
+    "INGESTION_SLOT_PREFIX",
     "AdjustmentFact",
     "InvalidStatusTransitionError",
     "MatchHead",
@@ -42,6 +44,7 @@ __all__ = [
     "MatchState",
     "MatchValidationError",
     "Score",
+    "SlotOwner",
     "StageMatchIndex",
     "adjustment_id_by_slot",
     "check_observation",
@@ -49,6 +52,7 @@ __all__ = [
     "match_heads_by_slot",
     "match_snapshots",
     "release_versions_by_note",
+    "revision_versions_by_record",
     "stage_adjustments_as_of",
     "stage_match_index",
     "state_checksum",
@@ -197,26 +201,63 @@ type NaturalKey = tuple[uuid.UUID, uuid.UUID, int | None]
 
 
 @dataclass(frozen=True, slots=True)
+class SlotOwner:
+    """The match in a slot: its identity and its current state's checksum."""
+
+    match_id: uuid.UUID
+    home_participation_id: uuid.UUID
+    away_participation_id: uuid.UUID
+    round_id: uuid.UUID | None
+    leg: int | None
+    checksum: str
+
+
+@dataclass(frozen=True, slots=True)
 class StageMatchIndex:
-    slots: frozenset[str]
+    slots: dict[str, SlotOwner]
     natural_keys: dict[NaturalKey, list[uuid.UUID]]  # (home, away, leg) -> match ids
 
 
 async def stage_match_index(session: AsyncSession, stage_id: uuid.UUID) -> StageMatchIndex:
-    """The stage's taken slots and its matches by (home, away, leg) participation."""
+    """The stage's taken slots (with their match) and its matches by (home, away, leg)."""
     rows = await session.execute(
         select(
             Match.id, Match.slot, Match.home_participation_id, Match.away_participation_id,
-            Match.leg,
-        ).where(Match.stage_id == stage_id)
+            Match.leg, Match.round_id, MatchRevision.checksum,
+        )
+        .join(MatchRevision, MatchRevision.id == Match.current_revision_id)
+        .where(Match.stage_id == stage_id)
     )  # fmt: skip
-    slots: set[str] = set()
+    slots: dict[str, SlotOwner] = {}
     keys: dict[NaturalKey, list[uuid.UUID]] = {}
-    for match_id, slot, home, away, leg in rows:
+    for match_id, slot, home, away, leg, round_id, checksum in rows:
         if slot is not None:
-            slots.add(slot)
+            slots[slot] = SlotOwner(match_id, home, away, round_id, leg, checksum)
         keys.setdefault((home, away, leg), []).append(match_id)
-    return StageMatchIndex(slots=frozenset(slots), natural_keys=keys)
+    return StageMatchIndex(slots=slots, natural_keys=keys)
+
+
+async def revision_versions_by_record(
+    session: AsyncSession, pairs: Sequence[tuple[uuid.UUID, uuid.UUID]]
+) -> dict[tuple[uuid.UUID, uuid.UUID], int]:
+    """``(match id, source record id) -> dataset version`` of the first revision of the
+    match observed in that record, for the pairs that have one (ADR-024)."""
+    if not pairs:
+        return {}
+    rows = await session.execute(
+        select(
+            MatchRevision.match_id,
+            MatchRevision.source_record_id,
+            func.min(MatchRevision.dataset_version),
+        )
+        .where(tuple_(MatchRevision.match_id, MatchRevision.source_record_id).in_(set(pairs)))
+        .group_by(MatchRevision.match_id, MatchRevision.source_record_id)
+    )
+    return {
+        (match_id, record_id): version
+        for match_id, record_id, version in rows
+        if record_id is not None
+    }
 
 
 def check_observation(
