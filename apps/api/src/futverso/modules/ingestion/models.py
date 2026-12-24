@@ -2,7 +2,9 @@
 
 ``ingestion_run`` is mutable within a guarded lifecycle (counters never decrease);
 ``staging_record`` is immutable except for its validation state; ``ingestion_issue`` is
-immutable except for its one-time resolution. Database triggers enforce all three.
+immutable except for its one-time resolution; ``staging_reconciliation`` holds the latest
+reconciliation verdict of a staged record (ADR-023) and is never deleted. Database
+triggers enforce all four.
 Imports ``provenance.models`` only to register the tables its foreign keys reference.
 """
 
@@ -29,9 +31,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+# Importing matches.models (which imports catalog.models) and provenance.models registers
+# the tables the foreign keys reference.
+import futverso.modules.matches.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.db import Base, TimestampMixin
-
-# Importing provenance.models registers the source tables the foreign keys reference.
 from futverso.modules.provenance.models import HANDLE_PATTERN
 
 
@@ -44,6 +47,17 @@ class RunStatus(StrEnum):
 class ValidationState(StrEnum):
     STAGED = "staged"
     BLOCKED = "blocked"
+    QUARANTINED = "quarantined"  # reconciled with a problem (ADR-023)
+    RECONCILED = "reconciled"  # ready for publication (03.4)
+
+
+class ReconcileOutcome(StrEnum):
+    NEW = "new"
+    CHANGED = "changed"
+    UNCHANGED = "unchanged"
+    CONFLICT = "conflict"
+    UNRESOLVED = "unresolved"
+    HELD = "held"
 
 
 class RecordType(StrEnum):
@@ -193,6 +207,30 @@ class IngestionIssue(TimestampMixin, Base):
         ),
         Index("ix_ingestion_issue_run_id_severity", "run_id", "severity"),
         Index(
+            "ix_ingestion_issue_staging_record_id",
+            "staging_record_id",
+            postgresql_where=text("staging_record_id IS NOT NULL"),
+        ),
+        # Unlinked duplicate issues block reconciliation of their external id (ADR-023).
+        Index(
+            "ix_ingestion_issue_open_unlinked_ref",
+            "record_ref",
+            postgresql_where=text(
+                "resolution = 'open' AND severity = 'error' AND staging_record_id IS NULL"
+            ),
+        ),
+        # One open reconciliation issue per record and code (duplicates come from sync).
+        Index(
+            "uq_ingestion_issue_open_record_code",
+            "staging_record_id",
+            "code",
+            unique=True,
+            postgresql_where=text(
+                "resolution = 'open' AND staging_record_id IS NOT NULL"
+                " AND code <> 'CONFLICTING_DUPLICATE'"
+            ),
+        ),
+        Index(
             "ix_ingestion_issue_open_errors",
             "run_id",
             postgresql_where=text("resolution = 'open' AND severity = 'error'"),
@@ -224,3 +262,52 @@ class IngestionIssue(TimestampMixin, Base):
     resolved_by: Mapped[str | None] = mapped_column(String(80))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolution_note: Mapped[str | None] = mapped_column(String(500))
+
+
+_RESOLVED_STATE = "outcome IN ('new', 'changed', 'unchanged')"
+
+
+class StagingReconciliation(TimestampMixin, Base):
+    """The latest reconciliation verdict of a staged record (ADR-023).
+
+    Identity and checksums only, never a copy of the plan: publication (03.4) re-derives
+    the plan and checks ``state_checksum`` and ``expected_version`` before writing.
+    """
+
+    __tablename__ = "staging_reconciliation"
+    __table_args__ = (
+        CheckConstraint(_in_list("outcome", ReconcileOutcome), name="outcome_valid"),
+        CheckConstraint(r"planned_slot ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="planned_slot_format"),
+        CheckConstraint("(outcome = 'new') = (planned_slot IS NOT NULL)", name="slot_iff_new"),
+        CheckConstraint(
+            "outcome NOT IN ('changed', 'unchanged') OR match_id IS NOT NULL",
+            name="match_for_existing",
+        ),
+        CheckConstraint(
+            "outcome IN ('changed', 'unchanged', 'conflict') OR match_id IS NULL",
+            name="match_only_when_known",
+        ),
+        CheckConstraint(
+            f"({_RESOLVED_STATE}) = (state_checksum IS NOT NULL)", name="checksum_iff_planned"
+        ),
+        CheckConstraint(f"({_RESOLVED_STATE}) = (stage_id IS NOT NULL)", name="stage_iff_planned"),
+        CheckConstraint(
+            "(match_id IS NOT NULL AND outcome <> 'conflict') = (expected_version IS NOT NULL)",
+            name="version_iff_existing",
+        ),
+        CheckConstraint("expected_version >= 1", name="expected_version_positive"),
+        CheckConstraint("state_checksum ~ '^[0-9a-f]{64}$'", name="state_checksum_format"),
+        CheckConstraint(f"reconciled_by ~ '{HANDLE_PATTERN}'", name="reconciled_by_format"),
+    )
+
+    staging_record_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("staging_record.id", ondelete="RESTRICT"), primary_key=True
+    )
+    outcome: Mapped[str] = mapped_column(String(16))
+    match_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("match.id", ondelete="RESTRICT"))
+    planned_slot: Mapped[str | None] = mapped_column(String(40))
+    stage_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stage.id", ondelete="RESTRICT"))
+    expected_version: Mapped[int | None] = mapped_column(Integer)
+    state_checksum: Mapped[str | None] = mapped_column(CHAR(64))
+    reconciled_by: Mapped[str] = mapped_column(String(80))
+    reconciled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -1,15 +1,58 @@
-"""Read facade of the matches module for other modules (architecture §3)."""
+"""Read facade of the matches module for other modules (architecture §3).
+
+Ingestion reconciles source observations against current matches through
+``match_snapshots``, ``stage_match_index`` and ``check_observation`` (ADR-023), and the
+re-exported state types; it never imports the rules or the repository.
+"""
 
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from futverso.modules.catalog.public import StageContext
 from futverso.modules.matches import repository
-from futverso.modules.matches.models import DatasetRelease, Match, MatchStatus, PointAdjustment
+from futverso.modules.matches.errors import InvalidStatusTransitionError, MatchValidationError
+from futverso.modules.matches.models import (
+    DatasetRelease,
+    Match,
+    MatchRevision,
+    MatchStatus,
+    PointAdjustment,
+)
+from futverso.modules.matches.rules import (
+    MatchState,
+    Score,
+    check_kickoff,
+    check_leg,
+    check_score,
+    check_transition,
+    state_checksum,
+)
+from futverso.modules.matches.service import revision_state
+
+__all__ = [
+    "AdjustmentFact",
+    "InvalidStatusTransitionError",
+    "MatchHead",
+    "MatchSnapshot",
+    "MatchState",
+    "MatchValidationError",
+    "Score",
+    "StageMatchIndex",
+    "adjustment_id_by_slot",
+    "check_observation",
+    "existing_match_ids",
+    "match_heads_by_slot",
+    "match_snapshots",
+    "release_versions_by_note",
+    "stage_adjustments_as_of",
+    "stage_match_index",
+    "state_checksum",
+]
 
 
 async def existing_match_ids(session: AsyncSession, ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
@@ -106,3 +149,89 @@ async def adjustment_id_by_slot(
             PointAdjustment.stage_id == stage_id, PointAdjustment.slot == slot
         )
     )
+
+
+@dataclass(frozen=True, slots=True)
+class MatchSnapshot:
+    """A match's immutable identity and its current state."""
+
+    id: uuid.UUID
+    stage_id: uuid.UUID
+    round_id: uuid.UUID | None
+    home_participation_id: uuid.UUID
+    away_participation_id: uuid.UUID
+    leg: int | None
+    slot: str | None
+    version: int
+    state: MatchState
+
+
+async def match_snapshots(
+    session: AsyncSession, ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, MatchSnapshot]:
+    """The known matches among ``ids`` with their current revision's state."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Match, MatchRevision)
+        .join(MatchRevision, MatchRevision.id == Match.current_revision_id)
+        .where(Match.id.in_(set(ids)))
+    )
+    return {
+        match.id: MatchSnapshot(
+            id=match.id,
+            stage_id=match.stage_id,
+            round_id=match.round_id,
+            home_participation_id=match.home_participation_id,
+            away_participation_id=match.away_participation_id,
+            leg=match.leg,
+            slot=match.slot,
+            version=match.current_version,
+            state=revision_state(revision),
+        )
+        for match, revision in rows
+    }
+
+
+type NaturalKey = tuple[uuid.UUID, uuid.UUID, int | None]
+
+
+@dataclass(frozen=True, slots=True)
+class StageMatchIndex:
+    slots: frozenset[str]
+    natural_keys: dict[NaturalKey, list[uuid.UUID]]  # (home, away, leg) -> match ids
+
+
+async def stage_match_index(session: AsyncSession, stage_id: uuid.UUID) -> StageMatchIndex:
+    """The stage's taken slots and its matches by (home, away, leg) participation."""
+    rows = await session.execute(
+        select(
+            Match.id, Match.slot, Match.home_participation_id, Match.away_participation_id,
+            Match.leg,
+        ).where(Match.stage_id == stage_id)
+    )  # fmt: skip
+    slots: set[str] = set()
+    keys: dict[NaturalKey, list[uuid.UUID]] = {}
+    for match_id, slot, home, away, leg in rows:
+        if slot is not None:
+            slots.add(slot)
+        keys.setdefault((home, away, leg), []).append(match_id)
+    return StageMatchIndex(slots=frozenset(slots), natural_keys=keys)
+
+
+def check_observation(
+    stage: StageContext,
+    leg: int | None,
+    previous: MatchState | None,
+    new: MatchState,
+    observed_at: datetime,
+) -> None:
+    """The rules ``publish_release`` applies to a non-correction change (ADR-008).
+
+    Raises ``InvalidStatusTransitionError`` for a status or published-result conflict and
+    another ``MatchValidationError`` for any other broken rule.
+    """
+    check_kickoff(new, observed_at)
+    check_leg(stage, leg)
+    check_score(new, stage, leg)
+    check_transition(previous, new, correction=False)
