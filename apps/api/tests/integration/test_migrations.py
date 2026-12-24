@@ -77,6 +77,7 @@ ADJUSTMENT_TRIGGERS = {
     "trg_outbox_event_guard",
 }
 ADJUSTMENT_FUNCTIONS = {"matches_check_supersedes", "core_outbox_guard"}
+INGESTION = "5c0e3d7a91b4"
 INGESTION_TABLES = {"ingestion_run", "staging_record", "ingestion_issue"}
 INGESTION_TRIGGERS = {
     "trg_ingestion_run_guard",
@@ -88,6 +89,11 @@ INGESTION_FUNCTIONS = {
     "ingestion_staging_record_guard",
     "ingestion_issue_guard",
 }
+RECONCILIATION_TABLES = {"staging_reconciliation"}
+RECONCILIATION_ROUTINES = (
+    {"trg_staging_reconciliation_guard"},
+    {"ingestion_reconciliation_guard"},
+)
 
 
 def _columns(url: str, table: str) -> set[str]:
@@ -169,6 +175,7 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         *PROVENANCE_TABLES,
         *ADJUSTMENT_TABLES,
         *INGESTION_TABLES,
+        *RECONCILIATION_TABLES,
     }
     assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
     adjustment_routines = (
@@ -180,15 +187,23 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
             *ADJUSTMENT_FUNCTIONS,
         },
     )
-    assert _routines(fresh_database_url) == (
+    ingestion_routines = (
         adjustment_routines[0] | INGESTION_TRIGGERS,
         adjustment_routines[1] | INGESTION_FUNCTIONS,
+    )
+    assert _routines(fresh_database_url) == (
+        ingestion_routines[0] | RECONCILIATION_ROUTINES[0],
+        ingestion_routines[1] | RECONCILIATION_ROUTINES[1],
     )
     assert "source_id" in _columns(fresh_database_url, "club_alias")
     assert "source_record_id" in _columns(fresh_database_url, "match_revision")
     assert "uq_source_record_id_source_id" in _unique_constraints(fresh_database_url)
 
     command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, INGESTION)
+    assert not _tables(fresh_database_url) & RECONCILIATION_TABLES
+    assert _routines(fresh_database_url) == ingestion_routines
 
     command.downgrade(config, ADJUSTMENTS)
     assert _version_rows(fresh_database_url) == [ADJUSTMENTS]

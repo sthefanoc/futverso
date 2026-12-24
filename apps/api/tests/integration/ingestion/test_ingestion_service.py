@@ -143,7 +143,7 @@ async def test_a_failed_run_resumes_to_the_same_staged_set(session: AsyncSession
     source_id = (await feed_source(session)).id
     one_shot = await sync(session, source_id, csv_provider(page_size=6))
     expected = await _staged(session)
-    await session.execute(text("TRUNCATE ingestion_issue, staging_record, ingestion_run"))
+    await session.execute(text("TRUNCATE ingestion_issue, staging_reconciliation, staging_record, ingestion_run"))
     await session.commit()
 
     failing = FailingProvider(csv_provider(page_size=6), 2, ProviderUnavailableError("down"))
