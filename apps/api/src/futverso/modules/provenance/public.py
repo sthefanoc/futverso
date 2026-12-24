@@ -13,14 +13,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.modules.provenance import repository
 from futverso.modules.provenance.errors import SourceUsageNotPermittedError
-from futverso.modules.provenance.models import LicenceStatus, Source
+from futverso.modules.provenance.models import (
+    ExternalMapping,
+    LicenceStatus,
+    MappingEntity,
+    MappingStatus,
+    Source,
+)
 from futverso.modules.provenance.rules import payload_checksum
 
 __all__ = [
     "LicenceStatus",
+    "MappingEntity",
+    "MappingStatus",
+    "MappingView",
     "PublishableRecord",
     "SourceSummary",
     "SourceUsageNotPermittedError",
+    "active_mappings",
     "lock_publishable_records",
     "payload_checksum",
     "source_by_id",
@@ -78,3 +88,35 @@ async def source_by_slug(session: AsyncSession, slug: str) -> SourceSummary | No
 
 async def source_by_id(session: AsyncSession, source_id: uuid.UUID) -> SourceSummary | None:
     return _summary(await session.scalar(select(Source).where(Source.id == source_id)))
+
+
+@dataclass(frozen=True, slots=True)
+class MappingView:
+    canonical_id: uuid.UUID
+    status: MappingStatus  # proposed or confirmed: only confirmed ones resolve
+
+
+async def active_mappings(
+    session: AsyncSession,
+    source_id: uuid.UUID,
+    entity_type: MappingEntity,
+    external_ids: Sequence[str],
+) -> dict[str, MappingView]:
+    """``external id -> mapping`` for the proposed or confirmed mappings of ``external_ids``
+    (at most one per key: a partial unique index). Rejected and retired ones are absent."""
+    if not external_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            ExternalMapping.external_id, ExternalMapping.canonical_id, ExternalMapping.status
+        ).where(
+            ExternalMapping.source_id == source_id,
+            ExternalMapping.entity_type == entity_type,
+            ExternalMapping.external_id.in_(set(external_ids)),
+            ExternalMapping.status.in_((MappingStatus.PROPOSED, MappingStatus.CONFIRMED)),
+        )
+    )
+    return {
+        key: MappingView(canonical_id=canonical_id, status=MappingStatus(status))
+        for key, canonical_id, status in rows
+    }
