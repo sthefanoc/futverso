@@ -617,6 +617,25 @@ when absent; `revision {version, dataset_version, observed_at, published_at}`. N
 exposed: `match.slot`, `checksum`, `note`, `sort_on`/`sort_at`, `current_revision_id`,
 `current_version` and the row timestamps.
 
+### API mapping (task 03.4b)
+
+`source_refs` on `GET /matches` and `GET /matches/{match_id}`
+([ADR-025](adr/ADR-025-source-references-on-the-match-resource.md)):
+
+| Field | Source |
+|---|---|
+| `source` | `source.slug` |
+| `external_id` | `source_record.external_id` |
+| `reference_uri` | `source_record.reference_uri` of the latest record for that `(source, external_id)` |
+| `attribution` | `source.attribution` |
+| `version` | `max(match_revision.version)` citing that `(source, external_id)`, ≤ the displayed revision's version |
+
+Only `source_record` rows with `record_type = 'match'` linked by a revision of the match
+(`match_revision.source_record_id`), from a source with `licence_status = 'approved'` and
+`allows_display = true`. Sorted by `source`, then `external_id`; `[]` when nothing
+qualifies. Two batched statements per page, in the page's snapshot. Never exposed:
+payloads, checksums, record ids, licence notes and terms URLs.
+
 ## Specification deviations
 
 Differences between the table sketch in [02-domain.md](02-domain.md) and the implemented
@@ -637,7 +656,7 @@ schema. Each one is deliberate and recorded where it was decided.
 | `source_record.payload_ref` | `payload` (jsonb, ≤ 256 KiB) or checksum only; purge-only | Storage is a licence use; a purge keeps the checksum | [ADR-018](adr/ADR-018-source-provenance-and-licence-gate.md) |
 | `external_mapping` unique `source + type + external_id` | partial unique index on active rows (`proposed`, `confirmed`) | Rejected and retired rows stay as history | [ADR-018](adr/ADR-018-source-provenance-and-licence-gate.md) |
 | `outbox_event` | adds `aggregate_type`, `last_error`, `created_at` | Delivery bookkeeping without messages | [ADR-020](adr/ADR-020-transactional-outbox.md) |
-| Match resource `source_refs` | not exposed | No real source records exist before Stage 03 | Owner decision 2026-12-23 (deferred to Stage 03); [ADR-021](adr/ADR-021-admin-cli-and-demo-seed.md) |
+| Match resource `source_refs` | derived from published revisions; display-approved sources only | Licence gate (ADR-018); a source that loses display disappears without a new release | Owner decisions 2026-12-23 (deferred) and 2026-12-24; [ADR-025](adr/ADR-025-source-references-on-the-match-resource.md) |
 | `ingestion_run.counts`, `errors` (JSON) | counter columns, `error_code`, `ingestion_issue` rows | Counters are checked (`records_seen` adds up, never decrease); errors never hold source values | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
 | `ingestion_run.scope` (structured) | `scope` text `<kind>:<ref>` | One key for the run lock and the running-run index | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
 | `staging_record.payload_ref` | `source_record_id` plus `normalized_payload` | The raw payload already lives in `source_record` (ADR-018) | [ADR-022](adr/ADR-022-ingestion-contract-runs-and-staging.md) |
@@ -653,14 +672,20 @@ non-synthetic source. A fresh run on PostgreSQL 16 (2026-12-24, task 02.5b) crea
 
 | Entity | Rows |
 |---|---|
-| `competition` / `season` / `stage` | 1 / 2 / 3 (`pontos-corridos` 2031 and 2032, `playoff` 2032) |
+| `competition` / `season` / `stage` | 1 / 3 / 4 (`pontos-corridos` 2031, 2032 and 2033, `playoff` 2032) |
 | `club` / `club_alias` / `venue` | 28 / 4 / 28 (two homonymous `Esporte Clube Lumiara` clubs) |
-| `participation` / `stage_membership` / `round` | 44 / 46 / 86 (38 + 46 + 2) |
+| `participation` / `stage_membership` / `round` | 64 / 66 / 124 (38 + 46 + 2 + 38; 2033 adds 20 / 20 / 38) |
 | `ruleset` | 3 |
 | `match` / `match_revision` | 934 / 1,871 (380 + 552 + 2 matches; 16 date-only) |
 | `dataset_release` / `outbox_event` | 12 / 12 (11 `seed`, 1 `correction`) |
 | `point_adjustment` | 4 (−3 amended to −6 in 2031; −4 revoked in 2032) |
 | `source` / `external_mapping` | 1 synthetic / 28 confirmed |
+
+Task 03.4b adds the structure-only 2033 edition: one season (`scheduled`, 20 clubs,
+38 rounds, the 2031 ruleset) with no matches and no release, so the club, match,
+revision, release, ruleset and mapping counts above are unchanged. Its fixtures come from the packaged feed
+`futverso-demo-feed-2033.csv` (10 round-1 matches) through `ingest approve`
+([ADR-025](adr/ADR-025-source-references-on-the-match-resource.md)).
 
 A second run publishes nothing (12 steps skipped, 1.5 s). The playoff pairing is declared
 by the seed's own ranking, not by the ruleset tie-breakers (standings are Stage 04).
