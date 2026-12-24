@@ -10,14 +10,15 @@ Futverso is a modular football analytics, simulation, gaming and fantasy platfor
 built as a modular monolith in a monorepo: a FastAPI backend backed by PostgreSQL and a
 Next.js frontend, with Celery workers (Redis broker) for background jobs.
 
-> Status: Stage 01 (project foundation) is complete once task 01.5b is merged. The backend
-> API (`apps/api`), its CI, a Docker Compose local stack, the web app (`apps/web`, which
-> shows the API status) and an optional Celery worker and beat exist; `make dev` starts the
-> API and the web app together, `make dev-workers` adds the worker and beat, and
-> `make compose-smoke` checks the whole stack end to end. Stage 02 (domain modeling) adds
-> the catalog, matches, provenance and point adjustments, a read-only API and an admin CLI;
-> `make seed-demo` loads a fictional demo dataset. No real football data is stored until
-> the Stage 03 licence gate. See [development progress](docs/development-progress.md).
+> Status: Stage 01 (project foundation) is complete, and Stage 02 (domain modeling) is
+> complete once task 02.5b is merged. The backend API (`apps/api`), its CI, a Docker
+> Compose local stack, the web app (`apps/web`, which shows the API status) and an optional
+> Celery worker and beat exist; `make dev` starts the API and the web app together,
+> `make dev-workers` adds the worker and beat, and `make compose-smoke` checks the whole
+> stack end to end. Stage 02 added the catalog, matches, provenance and point adjustments,
+> a read-only API and an admin CLI; `make seed-demo` loads a fictional demo dataset
+> ([data model](docs/data-model.md)). No real football data is stored until the Stage 03
+> licence gate. See [development progress](docs/development-progress.md).
 
 ## Prerequisites
 
