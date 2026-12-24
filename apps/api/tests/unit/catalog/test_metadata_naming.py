@@ -2,6 +2,7 @@ from sqlalchemy import DateTime
 
 import futverso.core.events  # pyright: ignore[reportUnusedImport]
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
+import futverso.modules.ingestion.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.matches.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
 from futverso.core.db import Base
@@ -22,10 +23,12 @@ CATALOG_TABLES = {
 MATCH_TABLES = {"dataset_release", "match", "match_revision", "point_adjustment"}
 PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
 CORE_TABLES = {"outbox_event"}
+INGESTION_TABLES = {"ingestion_run", "staging_record", "ingestion_issue"}
 # Append-only tables: no ``updated_at``. A release has ``published_at`` instead of
 # ``created_at``.
 # ``source_record`` only allows purging its payload: it has no ``updated_at`` either, nor
-# has ``outbox_event``, whose delivery columns say when it changed.
+# has ``outbox_event``, whose delivery columns say when it changed. A staged record only
+# changes its validation state.
 NO_UPDATED_AT_TABLES = {
     "ruleset",
     "dataset_release",
@@ -33,13 +36,14 @@ NO_UPDATED_AT_TABLES = {
     "point_adjustment",
     "source_record",
     "outbox_event",
+    "staging_record",
 }
 POSTGRES_MAX_IDENTIFIER = 63
 
 
-def test_models_register_the_catalog_match_provenance_and_core_tables() -> None:
+def test_models_register_every_module_table() -> None:
     assert set(Base.metadata.tables) == (
-        CATALOG_TABLES | MATCH_TABLES | PROVENANCE_TABLES | CORE_TABLES
+        CATALOG_TABLES | MATCH_TABLES | PROVENANCE_TABLES | CORE_TABLES | INGESTION_TABLES
     )
 
 
@@ -78,10 +82,16 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
     from futverso.modules.catalog.service import (
         _CONSTRAINT_ERRORS,  # pyright: ignore[reportPrivateUsage]
     )
+    from futverso.modules.ingestion.errors import CONSTRAINT_ERRORS as INGESTION_ERRORS
     from futverso.modules.matches.errors import CONSTRAINT_ERRORS as MATCH_CONSTRAINT_ERRORS
     from futverso.modules.provenance.errors import CONSTRAINT_ERRORS as PROVENANCE_ERRORS
 
-    mapped = {**_CONSTRAINT_ERRORS, **MATCH_CONSTRAINT_ERRORS, **PROVENANCE_ERRORS}
+    mapped = {
+        **_CONSTRAINT_ERRORS,
+        **MATCH_CONSTRAINT_ERRORS,
+        **PROVENANCE_ERRORS,
+        **INGESTION_ERRORS,
+    }
 
     unmapped: list[str] = []
     for table in Base.metadata.tables.values():
