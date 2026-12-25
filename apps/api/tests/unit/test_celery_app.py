@@ -12,7 +12,7 @@ from futverso.workers.celery_app import (
     VISIBILITY_TIMEOUT,
     create_celery_app,
 )
-from futverso.workers.scheduler import HEARTBEAT_TASK, build_beat_schedule
+from futverso.workers.scheduler import HEARTBEAT_TASK, SYNC_TASK, build_beat_schedule
 from tests.conftest import SettingsFactory
 
 REDIS_PASSWORD = "r3dis-s3cret"  # noqa: S105 - fake credential used to prove redaction
@@ -60,7 +60,7 @@ def test_settings_repr_hides_redis_password(make_settings: SettingsFactory) -> N
 def test_factory_registers_system_tasks(make_settings: SettingsFactory) -> None:
     app = create_celery_app(make_settings())
     app.loader.import_default_modules()
-    assert {"futverso.system.ping", "futverso.system.heartbeat"} <= set(app.tasks.keys())
+    assert {"futverso.system.ping", "futverso.system.heartbeat", SYNC_TASK} <= set(app.tasks.keys())
 
 
 def test_beat_schedule_uses_heartbeat_interval(make_settings: SettingsFactory) -> None:
@@ -73,6 +73,35 @@ def test_beat_schedule_uses_heartbeat_interval(make_settings: SettingsFactory) -
         }
     }
     assert create_celery_app(settings).conf.beat_schedule == build_beat_schedule(settings)
+
+
+SCOPES = [
+    {"source": "futverso-demo", "season_ref": "2032", "file": "futverso-demo-feed-2032.csv"},
+    {"source": "futverso-demo", "season_ref": "2033", "file": "futverso-demo-feed-2033.csv"},
+]
+
+
+def test_ingestion_scopes_are_not_scheduled_unless_enabled(make_settings: SettingsFactory) -> None:
+    settings = make_settings(INGEST_SYNC_SCOPES=SCOPES)
+    assert set(build_beat_schedule(settings)) == {"system-heartbeat"}
+
+
+def test_each_enabled_scope_gets_one_entry(make_settings: SettingsFactory) -> None:
+    settings = make_settings(
+        INGEST_SCHEDULE_ENABLED=True, INGEST_SYNC_SCOPES=SCOPES, INGEST_SYNC_INTERVAL_SECONDS=600
+    )
+    schedule = build_beat_schedule(settings)
+    assert set(schedule) == {
+        "system-heartbeat",
+        "ingest-sync:futverso-demo:2032",
+        "ingest-sync:futverso-demo:2033",
+    }
+    assert schedule["ingest-sync:futverso-demo:2033"] == {
+        "task": SYNC_TASK,
+        "schedule": 600,
+        "kwargs": SCOPES[1],
+        "options": {"expires": 600},
+    }
 
 
 def test_heartbeat_interval_defaults_and_bounds(make_settings: SettingsFactory) -> None:
