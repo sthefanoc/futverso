@@ -9,11 +9,14 @@ pinned and the row recorded, so the certified data version is the one checked).
 only when the report's checksum is the one the actor read (``REPORT_STALE``) and the
 season is ready (``COVERAGE_NOT_CERTIFIABLE``). Certifying a certified season records
 nothing (``already_certified``). ``revoke`` records a ``revoke`` row over the latest
-certification, lapsed or not (``NOT_CERTIFIED`` when there is none).
+certification, lapsed or not (``NOT_CERTIFIED`` when there is none). Every outcome ends
+the transaction (a commit, or a rollback when nothing is written), so the locks are never
+held past the command.
 """
 
 import uuid
 from dataclasses import dataclass, replace
+from typing import NoReturn
 
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -46,7 +49,17 @@ class CertificationOutcome:
 async def _locked_report(session: AsyncSession, season_id: uuid.UUID) -> CoverageReport:
     await session.execute(text(_SEASON_LOCK), {"name": f"coverage:season:{season_id}"})
     await matches.lock_publication(session)
-    return await season_coverage(session, season_id)
+    try:
+        return await season_coverage(session, season_id)
+    except BaseException:
+        await session.rollback()  # releases the locks
+        raise
+
+
+async def _refuse(session: AsyncSession, error: Exception) -> NoReturn:
+    """Ends the transaction (writes nothing, releases the locks), then raises ``error``."""
+    await session.rollback()
+    raise error
 
 
 async def _record(
@@ -99,17 +112,17 @@ async def certify(
     """
     report = await _locked_report(session, season_id)
     if report.checksum() != expected_checksum:
-        raise ReportStaleError
+        await _refuse(session, ReportStaleError())
     if report.certification == CertificationState.CERTIFIED:
+        await session.rollback()  # nothing to record; releases the locks
         return CertificationOutcome(report, recorded=False)
     if not report.assessment.ready_for_certification:
-        raise NotCertifiableError(
-            tuple(
-                reason.code.value
-                for reason in report.assessment.reasons
-                if reason.code != ReasonCode.NOT_CERTIFIED
-            )
+        reasons = tuple(
+            reason.code.value
+            for reason in report.assessment.reasons
+            if reason.code != ReasonCode.NOT_CERTIFIED
         )
+        await _refuse(session, NotCertifiableError(reasons))
     row = SeasonCertification(
         season_id=season_id,
         action=CertificationAction.CERTIFY,
@@ -132,7 +145,7 @@ async def revoke(
     """
     report = await _locked_report(session, season_id)
     if report.certification in {CertificationState.NONE, CertificationState.REVOKED}:
-        raise NotCertifiedError
+        await _refuse(session, NotCertifiedError())
     row = SeasonCertification(
         season_id=season_id,
         action=CertificationAction.REVOKE,

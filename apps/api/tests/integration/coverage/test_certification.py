@@ -23,6 +23,7 @@ from futverso.modules.coverage.errors import (
 )
 from futverso.modules.coverage.models import SeasonCertification, SourceCoverage
 from futverso.modules.coverage.service import season_coverage
+from futverso.modules.matches.repository import PUBLICATION_LOCK_KEY
 from futverso.modules.provenance import service as provenance
 from futverso.modules.provenance.models import LicenceStatus, Source
 from tests.integration.coverage.test_coverage_service import _seasons  # pyright: ignore[reportPrivateUsage]
@@ -40,7 +41,7 @@ async def _count(session: AsyncSession, model: type[object]) -> int:
 
 
 async def test_certify_is_pinned_idempotent_and_snapshots_the_sources(
-    session: AsyncSession,
+    session: AsyncSession, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     seasons = await _seasons(session)
     season_id = seasons["2031"]
@@ -50,12 +51,10 @@ async def test_certify_is_pinned_idempotent_and_snapshots_the_sources(
         await certification.certify(
             session, season_id, expected_checksum="0" * 64, note="Checked", actor=ACTOR
         )
-    await session.rollback()
     with pytest.raises(NotFoundError):
         await certification.certify(
             session, uuid.uuid4(), expected_checksum=pinned, note="Checked", actor=ACTOR
         )
-    await session.rollback()
 
     outcome = await certification.certify(
         session, season_id, expected_checksum=pinned, note="Checked by hand", actor=ACTOR
@@ -80,10 +79,22 @@ async def test_certify_is_pinned_idempotent_and_snapshots_the_sources(
         session, season_id, expected_checksum=pinned, note="Again", actor=ACTOR
     )
     assert not repeat.recorded
+    assert await _publication_lock_free(sessions)
     assert await _count(session, SeasonCertification) == 1
 
 
-async def test_a_season_that_is_not_ready_is_not_certified(session: AsyncSession) -> None:
+async def _publication_lock_free(sessions: async_sessionmaker[AsyncSession]) -> bool:
+    async with sessions() as other:
+        free = await other.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": PUBLICATION_LOCK_KEY}
+        )
+        await other.rollback()
+        return bool(free)
+
+
+async def test_a_season_that_is_not_ready_is_not_certified(
+    session: AsyncSession, sessions: async_sessionmaker[AsyncSession]
+) -> None:
     seasons = await _seasons(session)
     pinned = await _checksum(session, seasons["2033"])
     with pytest.raises(NotCertifiableError) as exc:
@@ -91,7 +102,7 @@ async def test_a_season_that_is_not_ready_is_not_certified(session: AsyncSession
             session, seasons["2033"], expected_checksum=pinned, note="Too early", actor=ACTOR
         )
     assert exc.value.reasons == ("SEASON_NOT_COMPLETED", "FIXTURES_INCOMPLETE", "SCORES_INCOMPLETE")
-    await session.rollback()
+    assert await _publication_lock_free(sessions)  # the refusal ended the transaction
     assert await _count(session, SeasonCertification) == 0
 
 
@@ -100,7 +111,6 @@ async def test_a_licence_change_lapses_and_revoke_withdraws(session: AsyncSessio
     season_id = seasons["2031"]
     with pytest.raises(NotCertifiedError):
         await certification.revoke(session, season_id, note="Nothing yet", actor=ACTOR)
-    await session.rollback()
 
     pinned = await _checksum(session, season_id)
     await certification.certify(
@@ -125,7 +135,6 @@ async def test_a_licence_change_lapses_and_revoke_withdraws(session: AsyncSessio
     )
     with pytest.raises(NotCertifiedError):
         await certification.revoke(session, season_id, note="Again", actor=ACTOR)
-    await session.rollback()
     assert await _count(session, SeasonCertification) == 2
     assert await _count(session, SourceCoverage) == 1  # a revocation snapshots nothing
 
