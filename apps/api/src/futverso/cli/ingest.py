@@ -18,7 +18,6 @@ mapping keys, codes), never source values.
 import argparse
 import re
 import uuid
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,43 +40,19 @@ from futverso.modules.ingestion import publish, queries
 from futverso.modules.ingestion import reconcile as reconciliation
 from futverso.modules.ingestion import service as ingestion
 from futverso.modules.ingestion.errors import IngestionSourceError
+from futverso.modules.ingestion.feeds import DEFAULT_FEED_DIR as DEFAULT_FEED_DIR
+from futverso.modules.ingestion.feeds import feed_root as feed_root
+from futverso.modules.ingestion.feeds import resolve_feed as resolve_feed
 from futverso.modules.ingestion.models import IssueResolution, RunStatus
 from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.models import MappingEntity, MappingStatus
 
-DEFAULT_FEED_DIR = Path(__file__).resolve().parents[1] / "seed" / "ingestion"
 MAX_REPORT_ISSUES = 500
-_FILE_NOT_ALLOWED = "The file is not an allowed ingestion feed."
 _CODE = pattern(re.compile(r"^[A-Z][A-Z0-9_]{0,39}$"), "issue code")
 _PLAN = pattern(re.compile(r"^[0-9a-f]{64}$"), "plan checksum")
 _SEASON_REF = pattern(re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$"), "season reference")
-
-
-def feed_root(settings: Settings) -> Path:
-    return settings.INGEST_FILES_DIR or DEFAULT_FEED_DIR
-
-
-def resolve_feed(raw: str, root: Path) -> Path:
-    """The feed file ``raw`` names, if it is a ``.csv`` file inside ``root``.
-
-    Relative paths are relative to ``root``, never to the working directory. Symlinks and
-    ``..`` are resolved first, so neither can leave ``root``. Any failure is the same
-    fixed error: which check failed, and the path, are never reported.
-    """
-    resolved: Path | None = None
-    try:
-        base = root.resolve(strict=True)
-        candidate = Path(raw)
-        found = (candidate if candidate.is_absolute() else base / candidate).resolve(strict=True)
-        if found.is_relative_to(base) and found.is_file() and found.suffix == ".csv":
-            resolved = found
-    except (OSError, RuntimeError, ValueError):
-        resolved = None
-    if resolved is None:
-        raise CommandError("FILE_NOT_ALLOWED", _FILE_NOT_ALLOWED)
-    return resolved
 
 
 def add_commands(commands: Any, writer: Any) -> None:
