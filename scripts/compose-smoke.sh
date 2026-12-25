@@ -143,6 +143,24 @@ t0=$(now_ms)
 retry 3 dc build || fail "docker compose build failed"
 pass "api + web in $(( ($(now_ms) - t0) / 1000 ))s"
 
+# The api service's HTTP harness defaults are blank (task 03.8c, ADR-015), so its settings
+# load outside local. Regression: the former fictional-feed defaults (plain http) made the
+# API refuse to start with APP_ENV=staging. Compose also resolves without any .env file.
+current="api settings outside local"
+t0=$(now_ms)
+docker compose -p "$PROJECT" -f compose.yaml --env-file /dev/null config --quiet \
+  || fail "docker compose config failed without .env"
+docker compose -p "$PROJECT" -f compose.yaml --env-file /dev/null config --format json \
+  > "$tmp/config-no-env.json" || fail "docker compose config failed without .env"
+got="$(jq -r '.services.api.environment | [.INGEST_HTTP_BASE_URL, .INGEST_HTTP_ALLOWED_HOSTS,
+  .INGEST_HTTP_API_KEY] | map(length) | join("/")' "$tmp/config-no-env.json")"
+[[ "$got" == "0/0/0" ]] || fail "the api service has INGEST_HTTP_* defaults (lengths ${got})"
+dc run --rm --no-deps -T -e APP_ENV=staging api python -c 'from futverso.core.config import Settings
+s = Settings()
+assert (s.APP_ENV, s.INGEST_HTTP_BASE_URL, s.INGEST_HTTP_API_KEY) == ("staging", None, None)' \
+  > "$tmp/settings-staging.log" 2>&1 || fail "settings refused: $(tail -c 300 "$tmp/settings-staging.log")"
+pass "blank defaults with and without .env; APP_ENV=staging settings load in $(( ($(now_ms) - t0) / 1000 ))s"
+
 current="stack up --wait"
 t0=$(now_ms)
 dc up --detach --wait --wait-timeout 180 || fail "services did not become healthy"
@@ -319,8 +337,9 @@ season_2031="$(jq -r .result.season_id "$tmp/certify-2031.json")"
 code="$(http_status "${WEB}/api/v1/seasons/${season_2031}/coverage" "$tmp/api-coverage-2031.json")"
 [[ "$code" == "200" ]] || fail "GET 2031 coverage returned ${code}"
 got="$(jq -r '[.data.status, .data.certification.state, (.data.reasons | length),
-  .meta.dataset_version] | map(tostring) | join("/")' "$tmp/api-coverage-2031.json")"
-[[ "$got" == "complete/certified/0/12" ]] || fail "unexpected API coverage ${got}"
+  .meta.dataset_version, (.data.sources[0].attribution != null)] | map(tostring) | join("/")' \
+  "$tmp/api-coverage-2031.json")"
+[[ "$got" == "complete/certified/0/12/true" ]] || fail "unexpected API coverage ${got}"
 if grep -q '"report_checksum"\|"actor"\|"ingestion"' "$tmp/api-coverage-2031.json"; then
   fail "the public coverage exposes a private field"
 fi
@@ -532,9 +551,16 @@ pass "exit 1, ${got} in $(( ($(now_ms) - t0) / 1000 ))s, logged"
 # service (feed.futverso.example, on the Compose network only). Both scopes were staged
 # above (2033 also published), and the HTTP rows are checksum-identical to the CSV ones, so
 # nothing is staged. After the job steps: their report reads the scope's latest run.
+# The api service has no INGEST_HTTP_* defaults: each command gets the fictional feed's
+# values (the key through the environment, never on the command line).
 backfill_args=(ingest backfill --source futverso-demo --http --competition-ref liga-ficticia-demo
   --actor smoke:backfill)
-backfill() { dc exec -T api python -m futverso.cli.admin "${backfill_args[@]}" "$@"; }
+feed_env=(-e INGEST_HTTP_BASE_URL=http://feed.futverso.example:8080/v1
+  -e INGEST_HTTP_ALLOWED_HOSTS=feed.futverso.example -e INGEST_HTTP_MIN_INTERVAL_SECONDS=0)
+backfill() {
+  INGEST_HTTP_API_KEY="$FEED_KEY" dc exec -T "${feed_env[@]}" -e INGEST_HTTP_API_KEY api \
+    python -m futverso.cli.admin "${backfill_args[@]}" "$@"
+}
 seasons='([.result.seasons[] | [.season_ref, .action, (.run.records_staged // "-"),
   (.run.records_unchanged // "-")] | map(tostring) | join("/")] | join(","))'
 
@@ -566,7 +592,7 @@ pass "${got} in $(( ($(now_ms) - t0) / 1000 ))s"
 
 current="backfill unauthorized"
 t0=$(now_ms)
-if dc exec -T -e INGEST_HTTP_API_KEY=wrong-key api python -m futverso.cli.admin \
+if dc exec -T "${feed_env[@]}" -e INGEST_HTTP_API_KEY=wrong-key api python -m futverso.cli.admin \
   "${backfill_args[@]}" > "$tmp/backfill-401.json" 2> "$tmp/backfill-401.err"; then
   fail "a wrong key was accepted"
 fi
@@ -576,6 +602,14 @@ got="$(jq -r '[.error.code, .provider_code, .retryable, .requests] | map(tostrin
 ! grep -qF -e wrong-key -e feed.futverso.example "$tmp/backfill-401.json" "$tmp/backfill-401.err" \
   || fail "the key or the feed host was printed"
 pass "exit 1, ${got} in $(( ($(now_ms) - t0) / 1000 ))s; no key or host printed"
+
+current="backfill without the feed settings"
+if dc exec -T api python -m futverso.cli.admin "${backfill_args[@]}" > "$tmp/backfill-off.json"; then
+  fail "a backfill ran without INGEST_HTTP_* settings"
+fi
+got="$(jq -r .error.code "$tmp/backfill-off.json")"
+[[ "$got" == "HTTP_NOT_CONFIGURED" ]] || fail "expected HTTP_NOT_CONFIGURED, got ${got}"
+pass "exit 1, ${got}"
 
 current="backfill never publishes"
 code="$(http_status "${WEB}/api/v1/matches?limit=1" "$tmp/after-backfill.json")"
@@ -652,6 +686,42 @@ http_status "${WEB}/api/v1/matches?limit=1" "$tmp/after-takedown.json" > /dev/nu
 [[ "$(jq -r .meta.dataset_version "$tmp/after-takedown.json")" == "13" ]] \
   || fail "a takedown moved dataset_version"
 pass "${got}; dataset_version still 13"
+
+# The real source (ADR-031) is refused before any connection while it is unregistered, then
+# while it is registered but pending. Throwaway smoke database only: it is never approved,
+# nothing is fetched, and the host never appears in the output or the logs.
+real_args=(ingest backfill --source openfootball-football-json --http
+  --pin 0000000000000000000000000000000000000000 --season-ref 2025/br.1 --actor smoke:of)
+real_backfill() {
+  dc exec -T api python -m futverso.cli.admin "${real_args[@]}" > "$tmp/$1.json" 2>> "$tmp/real.err"
+}
+
+current="real source unregistered"
+t0=$(now_ms)
+if real_backfill real-unknown; then fail "an unregistered real source was fetched"; fi
+got="$(jq -r '[.error.code, (.requests // "none")] | map(tostring) | join("/")' "$tmp/real-unknown.json")"
+[[ "$got" == "UNKNOWN_SOURCE/none" ]] || fail "expected UNKNOWN_SOURCE/none, got ${got}"
+pass "exit 1, ${got} (code/requests) in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="real source pending"
+t0=$(now_ms)
+source_cmd register --slug openfootball-football-json --name "openfootball (smoke, pending)" \
+  --kind dataset --actor smoke:of > "$tmp/register-of.json" \
+  || fail "register failed: $(head -c 300 "$tmp/register-of.json")"
+if real_backfill real-pending; then fail "a pending real source was fetched"; fi
+# `requests` is null ("none") when the source gate refuses before the fetcher is used.
+got="$(jq -r '[.error.code, (.requests // "none")] | map(tostring) | join("/")' "$tmp/real-pending.json")"
+[[ "$got" == "SOURCE_USAGE_NOT_PERMITTED/none" || "$got" == "SOURCE_USAGE_NOT_PERMITTED/0" ]] \
+  || fail "expected SOURCE_USAGE_NOT_PERMITTED with no request, got ${got}"
+pass "exit 1, ${got} (code/requests) in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="real source host never reached"
+dc logs --no-color > "$tmp/real.log" 2>&1
+if grep -qF -e raw.githubusercontent.com -e openfootball/football.json "$tmp/real.log" \
+  "$tmp/real.err" "$tmp/real-unknown.json" "$tmp/real-pending.json"; then
+  fail "the real host or path appears in the output or the logs"
+fi
+pass "no real host or path in the command output or any service log"
 
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
