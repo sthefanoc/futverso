@@ -1,7 +1,25 @@
 # ADR-005: Redis as broker, Celery for background jobs, a single beat
 
-- Status: Accepted
+- Status: Accepted (amended by 03.6)
 - Date: 2026-12-23
+
+## Amended by 03.6
+
+[ADR-027](ADR-027-scheduled-ingestion-jobs.md) (scheduled ingestion, 2026-12-25; its
+decisions are pending owner confirmation before merge; the `asyncio.run()` rule itself was
+approved by the owner on 2026-12-24) changes three points below:
+
+- **Databases in workers** is replaced by: a task that needs PostgreSQL runs its async work
+  in **one `asyncio.run()` per task invocation**; inside it, `workers/db.py` creates an
+  async engine from the settings, yields **one session per task** and always disposes the
+  engine. The domain services stay async and are shared with the API and the admin CLI.
+- **Poison messages** (Consequences) are resolved for database tasks: the `attempts`
+  counter of the `job_run` row ends a message that keeps killing its worker as `dead`
+  (`ATTEMPTS_EXHAUSTED`) after `max_attempts + 1` deliveries; transient failures retry a
+  bounded number of times, everything else is dead-lettered at once.
+- **`job_id`** is now in use: it is the `job_run` id, logged by the ingestion task. Durable
+  job state is `job_run`; results still expire after one hour. In Compose the worker and
+  beat wait for `migrate`.
 
 ## Context
 
@@ -50,9 +68,9 @@ retries and the logical dead-letter belong to Stage 03
   worker_time}` with no I/O; `python -m futverso.cli.worker_smoke` sends it and waits.
 - **Pool:** prefork with `--concurrency=1` locally (hard time limits are only enforced by
   the prefork pool).
-- **Databases in workers:** when a task needs PostgreSQL (Stage 02/03) it uses its own
-  synchronous SQLAlchemy engine (psycopg 3), one session per task with commit/rollback in
-  the task, and no `asyncio.run`.
+- **Databases in workers:** *(superseded by the 03.6 amendment above)* when a task needs
+  PostgreSQL (Stage 02/03) it uses its own synchronous SQLAlchemy engine (psycopg 3), one
+  session per task with commit/rollback in the task, and no `asyncio.run`.
 - **Logging:** worker and beat use the API's JSON formatter (`setup_logging` receiver).
   Lines emitted inside a task carry `task_id` and `task_name`; a `task finished` line
   records state and duration. Task arguments and results are never logged: the
@@ -68,7 +86,8 @@ retries and the logical dead-letter belong to Stage 03
 ## Consequences
 
 - **Poison messages:** a task that kills its worker process every time is requeued
-  forever (`reject_on_worker_lost`). Stage 03 adds finite retries and a dead-letter table.
+  forever (`reject_on_worker_lost`). Stage 03 adds finite retries and a dead-letter table
+  (resolved by 03.6 for database tasks: see the amendment).
 - **Remote control:** Celery's broadcast commands (used by `inspect ping`) let any client
   of the broker control workers. Acceptable while Redis is password-less on loopback only;
   deployed environments need Redis AUTH and TLS (`rediss://`).

@@ -460,10 +460,8 @@ development agents schedule. Resolved items are listed separately below.
 | Python and Node patch drift | CI resolves Python 3.13.14 and Node 26.13.1; the images use 3.13.18 and 26.15.1. `.python-version` pins `3.13`, `.nvmrc` pins `26`. | Owner | Now (decision) |
 | Least-privilege database roles | The Compose PostgreSQL user is the image superuser (local only). Deployed environments need separate application and migration roles (`MIGRATION_DATABASE_URL`); the application role must also lose `UPDATE`/`DELETE`/`TRUNCATE` on `ruleset` (the trigger already blocks row changes, ADR-007). | Orchestrator | First deployed environment |
 | Redis AUTH and TLS | Compose Redis has no password and binds to loopback; deployed environments need AUTH and `rediss://`. Celery remote-control broadcasts (`inspect`/`control`) reach any broker client. | Orchestrator | First deployed environment |
-| Celery poison messages | `acks_late` + `reject_on_worker_lost` requeue a task that kills its worker forever. Finite retries and a dead-letter table arrive with the jobs model. | Orchestrator | 03.6 |
-| Worker and the database | The worker does not wait for `migrate` and opens no DB session yet; add `depends_on: migrate` and a database session with the first DB task. | Orchestrator | 03.6 |
 | Worker and beat healthchecks | `celery inspect ping` costs about 1 s of CPU per probe (interval 60 s); the beat check only proves the schedule store exists; a Redis outage of more than about 3 minutes marks the worker unhealthy (intended). | Orchestrator | Revisit with metrics (deploy) |
-| Beat schedule state | `/tmp/celerybeat-schedule` is lost when the container is recreated (only the countdown restarts). | Orchestrator | Stage 03, if schedules become long-period |
+| Beat schedule state | `/tmp/celerybeat-schedule` is lost when the container is recreated (only the countdown restarts). The 03.6 ingestion entries use a fixed interval of at most one day, so the loss only delays the next tick. | Orchestrator | Stage 03, if schedules become long-period |
 | Celery banner | Worker and beat print a plain-text startup banner (passwords masked) before JSON logs. | Orchestrator | Deploy (log pipeline) |
 | PostgreSQL error text | `hide_parameters=True` hides bound values, but some server messages quote input and reach logged tracebacks. Partly resolved in 02.1a: catalog services map constraint and data errors to fixed-text domain errors raised `from None`; an unmapped `IntegrityError` still propagates as is (a 500 with a generic body). | Orchestrator | Each new write path |
 | Ruleset config v1 is provisional | `RulesetConfigV1` may still be amended in place while no ruleset rows exist in a shared database; after that any change is `schema_version: 2`. Stage 04 is its first consumer. | Orchestrator | Stage 04 |
@@ -482,10 +480,13 @@ development agents schedule. Resolved items are listed separately below.
 | Coverage of withdrawn clubs | An inactive participation among a stage's members is `INACTIVE_PARTICIPANT` (incomplete): whether its matches count is a regulation rule (see "Withdrawn and excluded clubs"). | Orchestrator | Stage 04 |
 | `source_refs` on the match resource | Closed by 03.4b: derived from published revisions, display-approved sources only ([ADR-025](adr/ADR-025-source-references-on-the-match-resource.md)). | Orchestrator | Closed (03.4b) |
 | Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. | Owner | G1 (before 03.8) |
-| Async ingestion in Celery | The run service is async; ADR-005 notes sync SQLAlchemy in workers. Approved 2026-12-24: one `asyncio.run()` per task invocation, as an ADR-005 amendment. | Orchestrator | 03.6 |
 | Unlinked duplicate issues block until resolved | An open unlinked `CONFLICTING_DUPLICATE` issue holds every record of that external id in the source (verdict `held`) until a reviewer resolves it; there is no automatic release. | Orchestrator | 03.9 (review the volume at backfill scale) |
 | Reconcile issue volume at backfill scale | One issue per quarantined record: a season without mappings opens one `UNRESOLVED_REFERENCES` per match (552 for a 24-club season). Reports group them by code and unmapped key; grouping storage may be needed for a full backfill. | Orchestrator | 03.9 |
-| Ingestion run lock | A run holds a session-level advisory lock on a dedicated pooled connection for its whole duration (one extra connection per running run). | Orchestrator | Revisit with 03.6 concurrency |
+| Ingestion run lock | A run holds a session-level advisory lock on a dedicated pooled connection for its whole duration (one extra connection per running run). Since 03.6 the scheduled task reuses it (a busy scope is `skipped`), the Compose worker runs `--concurrency=1`, and each task opens its own engine, so a task costs two connections while it runs. | Orchestrator | Revisit with more workers or scopes |
+| Job and run row retention | Each scheduled tick adds one `ingestion_run` (0 staged when nothing changed) and one `job_run` row; neither is pruned, and coverage `scope_health` reads runs ([ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md)). | Orchestrator | Before a schedule runs for weeks (03.8) |
+| Match-day windows | The schedule is one fixed interval for every scope; "15 min during match windows, daily outside" and crontab entries wait for a real source's calendar. | Orchestrator | 03.8 |
+| Dead-letter handling | A dead job is only re-run by a new trigger (`ingest_job` or the next tick); there is no requeue command, no `GET /jobs/{id}` and no RBAC on jobs. | Orchestrator | Stage 08 (RBAC), or earlier if operators need it |
+| Job alerting | The alert for a dead job is one ERROR log line (`ingestion job dead-lettered`); nothing pages or counts them. | Orchestrator | Deploy (log pipeline and metrics) |
 | Demo seed advisory lock | `seed_demo` takes its session-level advisory lock on a pooled session connection; it works only because the seed uses a single connection for the whole run. Hold the lock on a dedicated connection if the seed ever uses more than one. | Orchestrator | When the seed changes |
 | Demo seed scope | Fictional only, `local`/`test` only (ADR-021); about 15 s fresh, 1.5 s again. A mapping left `proposed` by an interrupted run is not confirmed later. | Orchestrator | Accepted (demo only) |
 | Seed playoff ordering | The seed ranks clubs with its own approximation (points, goal difference, goals, slug) to pick relegation and the playoff pair, not the ruleset tie-breakers. Replace it with the standings engine. | Orchestrator | Stage 04 |
@@ -543,6 +544,9 @@ development agents schedule. Resolved items are listed separately below.
 | Admin CLI unexpected errors | 03.3b: an unexpected exception exits 3 with `INTERNAL_ERROR` and fixed text, invalid settings exit 3 with `SETTINGS_INVALID`; no traceback or message, the audit line carries the exception type only (ADR-021 amendment). |
 | A proposed club mapping could not be confirmed later | 03.3b: `review-mapping ID --decision confirm|reject`, and `map-*` again with `--confirm` confirms the same proposed mapping. |
 | Ingestion runs could not use the CLI's sessions | 03.3b: the scope lock accepts a session bound to a connection (it takes the lock from that connection's engine). |
+| Celery poison messages | 03.6: the `job_run.attempts` counter ends a message that keeps killing its worker as `dead` (`ATTEMPTS_EXHAUSTED`) after `max_attempts + 1` deliveries; transient failures retry at most `INGEST_SYNC_MAX_RETRIES` times ([ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md)). |
+| Worker and the database | 03.6: the worker and beat wait for `postgres` and `migrate` in Compose; a task opens one session on an engine created and disposed inside its `asyncio.run()` (`workers/db.py`). |
+| Async ingestion in Celery | 03.6: one `asyncio.run()` per task invocation, recorded as the ADR-005 amendment; the services stay async and shared with the CLI. |
 
 ## Owner decisions open at the Stage 01 closure
 
@@ -1065,6 +1069,29 @@ cluster; CI runs PostgreSQL 17):
 
 ## Owner decisions in Stage 03
 
+### 03.6 decisions (pending owner confirmation before merge)
+
+Implemented in 03.6 with the plan's recommended defaults and recorded in
+[ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md). The owner has not confirmed them yet:
+
+1. **Dead letter** in a generic `job_run` table in `core` (no foreign keys), not only in
+   `ingestion_run` and the logs.
+2. **Retry policy:** `INGEST_SYNC_MAX_RETRIES=3` (4 attempts), backoff
+   `min(600, 30·2^(n-1))` s, no jitter.
+3. **Only transient failures retry** (retryable provider errors, database or network
+   unavailable, the soft time limit); every other error is `dead` at once, an unexpected
+   one as `INTERNAL_ERROR`.
+4. **A busy scope lock is `skipped`** (`RUN_IN_PROGRESS`), not retried.
+5. **One fixed interval** (`INGEST_SYNC_INTERVAL_SECONDS`, 900 s, 60 to 86400) and the
+   schedule off by default everywhere; enabling it needs scopes.
+6. **The smoke test triggers the job** through the broker and checks that beat has no
+   ingestion entry by default.
+7. **Reconcile after every successful sync.** The optional `INGEST_SYNC_RECONCILE` switch
+   was left out (size budget).
+8. **ADR-027 plus an ADR-005 amendment.**
+9. **A separate trigger,** `python -m futverso.cli.ingest_job`, outside the admin CLI.
+10. **Scheduler actor `worker:ingest-schedule`,** overridable with `ingest_job --actor`.
+
 ### 03.5 decisions (approved by the owner on 2026-12-24)
 
 Implemented in 03.5a and recorded in
@@ -1124,6 +1151,12 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.7 HTTP provider harness**: an HTTP `FootballProvider` against a fictional `.example`
+provider with timeouts, retries with jitter and `Retry-After`, its retryable errors fed to
+the 03.6 job classification, and a `backfill` CLI with `--dry-run` and `--resume`.
+
+### Previous recommendation (task 03.5b)
 
 **03.6 scheduled ingestion**: a Celery sync task for the synthetic provider with one
 `asyncio.run()` per invocation (ADR-005 amendment), finite retries and a dead letter, a

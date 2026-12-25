@@ -22,7 +22,7 @@ change the decision recorded in §2.
 | [ADR-002](ADR-002-modular-monolith-monorepo-postgresql.md) | Monorepo, modular monolith and a single PostgreSQL database | Accepted |
 | [ADR-003](ADR-003-sqlalchemy-async-psycopg-alembic-pydantic.md) | SQLAlchemy 2 async, psycopg 3, Alembic and Pydantic 2 | Accepted |
 | [ADR-004](ADR-004-nextjs-react-typescript-frontend.md) | Next.js App Router, React and TypeScript for the web app | Accepted |
-| [ADR-005](ADR-005-redis-celery-jobs-single-beat.md) | Redis as broker, Celery for background jobs, a single beat | Accepted |
+| [ADR-005](ADR-005-redis-celery-jobs-single-beat.md) | Redis as broker, Celery for background jobs, a single beat | Accepted (amended by 03.6) |
 | [ADR-006](ADR-006-own-ids-and-source-adapters.md) | Own identifiers, curated slugs and source adapters | Accepted |
 | [ADR-007](ADR-007-versioned-immutable-rulesets.md) | Versioned, immutable rulesets validated against a schema | Accepted |
 | [ADR-008](ADR-008-immutable-match-revisions-and-dataset-releases.md) | Immutable match revisions and dataset releases | Accepted |
@@ -43,3 +43,4 @@ change the decision recorded in §2.
 | [ADR-024](ADR-024-publication-of-ingested-records.md) | Publication of ingested records | Accepted |
 | [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted |
 | [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted |
+| [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted (decisions pending owner confirmation) |
