@@ -228,7 +228,7 @@ async def test_refusals_write_nothing(session: AsyncSession) -> None:
     assert await counts(session) == {"runs": 0, "staged": 0, "issues": 0, "records": 0}
 
 
-async def test_only_synthetic_sources_are_ingested(session: AsyncSession) -> None:
+async def test_a_real_source_outside_the_registry_is_not_ingested(session: AsyncSession) -> None:
     fictional_real = await provenance_service.register_source(
         session, slug="futverso-synthetic-feed", name="Feed", kind=SourceKind.DATASET,
         homepage_url="https://feed.futverso.example/", terms_url="https://feed.futverso.example/t",

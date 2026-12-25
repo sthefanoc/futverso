@@ -1,7 +1,18 @@
 # ADR-022: Ingestion contract, runs and staging
 
-- Status: Accepted (amended by 03.7a and 03.7b)
+- Status: Accepted (amended by 03.7a, 03.7b and 03.8b)
 - Date: 2026-12-24
+
+## Amended by 03.8b
+
+[ADR-031](ADR-031-openfootball-adapter.md) (03.8 decisions approved by the owner on
+2026-12-25) lifts the synthetic-only guard for approved real sources. Every provider
+declares `synthetic`, and `ensure_ingestible(session, source_id, *, provider)` refuses a
+provider of another source or of the other kind (`PROVIDER_SOURCE_MISMATCH`) and a real
+source with no `REAL_SOURCES` entry (`SOURCE_NOT_ENABLED`), then checks the licence as
+before. The CSV and fictional providers keep refusing real sources. `publish._check_source`
+keeps the registry rule only. A real source's scope is fetched at most once a day
+(`FETCH_TOO_SOON`).
 
 ## Amended by 03.7a and 03.7b
 

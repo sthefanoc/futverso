@@ -113,6 +113,10 @@ class FictionalHttpProvider:
         return self._slug
 
     @property
+    def synthetic(self) -> bool:
+        return True
+
+    @property
     def requests_sent(self) -> int:
         return self._fetcher.requests_sent
 

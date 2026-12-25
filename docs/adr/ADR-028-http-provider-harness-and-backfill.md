@@ -1,10 +1,20 @@
 # ADR-028: HTTP provider harness and the backfill command
 
-- Status: Accepted. Decisions D1–D14 below use the recommended defaults of the 03.7 plan and
-  were **approved by the owner on 2026-12-25**.
+- Status: Accepted (D3 amended by 03.8b). Decisions D1–D14 below use the recommended
+  defaults of the 03.7 plan and were **approved by the owner on 2026-12-25**.
 - Date: 2026-12-25
 - Scope: 03.7a (the HTTP harness) and 03.7b (the backfill command, the Compose feed service
   and the smoke steps).
+
+## Amended by 03.8b
+
+[ADR-031](ADR-031-openfootball-adapter.md): `INGEST_HTTP_*` keeps the D3 `.example`-only
+rule. A real host is a code constant in `ingestion/providers.REAL_SOURCES`, used for one
+approved real source only (`raw.githubusercontent.com` under
+`/openfootball/football.json/<pin>/` for `openfootball-football-json`); the harness checks
+the path prefix before any send. `HttpPolicy` gains `allowed_path_prefix`,
+`accepted_media_types` and `user_agent`. D6 is partly resolved (a per-scope daily check);
+D7 is not needed while the URL is pinned to a commit.
 
 ## Context
 

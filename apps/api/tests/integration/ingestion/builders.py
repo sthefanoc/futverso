@@ -116,6 +116,7 @@ class FailingProvider:
     def __init__(self, inner: SyntheticCsvProvider, fail_on: int, error: ProviderError) -> None:
         self.inner, self.fail_on, self.error, self.calls = inner, fail_on, error, 0
         self.source_slug = inner.source_slug
+        self.synthetic = inner.synthetic
         self.capabilities = inner.capabilities
         self.list_competitions = inner.list_competitions
         self.list_seasons = inner.list_seasons

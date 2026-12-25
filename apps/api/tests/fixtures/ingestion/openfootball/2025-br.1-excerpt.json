@@ -1,0 +1,129 @@
+{
+  "name": "Brasileiro Série A 2025",
+  "matches": [
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "18:30",
+      "team1": "São Paulo FC",
+      "team2": "SC Recife",
+      "score": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "18:30",
+      "team1": "Cruzeiro EC",
+      "team2": "Mirassol FC",
+      "score": {
+        "ft": [
+          2,
+          1
+        ],
+        "ht": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "18:30",
+      "team1": "Grêmio FBPA",
+      "team2": "CA Mineiro",
+      "score": {
+        "ft": [
+          2,
+          1
+        ],
+        "ht": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "18:30",
+      "team1": "Fortaleza EC",
+      "team2": "Fluminense FC",
+      "score": {
+        "ft": [
+          2,
+          0
+        ],
+        "ht": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "18:30",
+      "team1": "EC Juventude",
+      "team2": "EC Vitória",
+      "score": {
+        "ft": [
+          2,
+          0
+        ],
+        "ht": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "21:00",
+      "team1": "CR Flamengo",
+      "team2": "SC Internacional",
+      "score": {
+        "ft": [
+          1,
+          1
+        ],
+        "ht": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-30",
+      "time": "16:00",
+      "team1": "SE Palmeiras",
+      "team2": "Botafogo FR",
+      "score": [
+        0,
+        0
+      ]
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-30",
+      "time": "18:30",
+      "team1": "CR Vasco da Gama",
+      "team2": "Santos FC",
+      "score": {
+        "ft": [
+          2,
+          1
+        ],
+        "ht": [
+          0,
+          1
+        ]
+      }
+    }
+  ]
+}

@@ -4,7 +4,9 @@ One request in flight per fetcher, spaced by ``min_interval_s`` and counted agai
 request budget. Each attempt runs under a total deadline and a response size cap; 408,
 429, 5xx, timeouts and transport errors are retried with full jitter or the source's
 ``Retry-After``. Only allow-listed hosts are reached, redirects are never followed and
-proxy environment variables are ignored. The API key travels in a header only. Every
+proxy environment variables are ignored; a policy may also pin a path prefix, checked
+before any send. The API key travels in a header only. The accepted media types and the
+User-Agent are per policy (``text/plain`` is still parsed as strict JSON). Every
 failure becomes a ``ProviderError`` with a fixed code and text: httpx messages contain
 URLs, so none of them is ever kept. Randomness, clocks and sleeping are injected, so
 tests never wait. Imports neither SQLAlchemy nor Celery.
@@ -32,6 +34,7 @@ from futverso.modules.ingestion.contract import (
 )
 
 USER_AGENT = "futverso-ingestion"
+JSON_ONLY = frozenset({"application/json"})
 MAX_RETRY_AFTER_SECONDS = 86_400
 _UTC_NOW = partial(datetime.now, UTC)
 
@@ -94,6 +97,9 @@ class HttpPolicy:
     max_response_bytes: int = 5 * 1024 * 1024
     api_key: SecretStr | None = None
     api_key_header: str = "X-Api-Key"
+    allowed_path_prefix: str | None = field(default=None, repr=False)
+    accepted_media_types: frozenset[str] = JSON_ONLY
+    user_agent: str = USER_AGENT
 
 
 def http_policy(settings: Settings) -> HttpPolicy:
@@ -171,7 +177,10 @@ class HttpFetcher:
             follow_redirects=False,
             trust_env=False,  # no proxy variables or .netrc: the key cannot leak to a proxy
             transport=transport,
-            headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+            headers={
+                "Accept": ", ".join(sorted(policy.accepted_media_types)),
+                "User-Agent": policy.user_agent,
+            },
         )
 
     async def __aenter__(self) -> Self:
@@ -197,6 +206,14 @@ class HttpFetcher:
         schemes = {"https", "http"} if self._policy.allow_http else {"https"}
         if request.url.scheme not in schemes or request.url.host not in self._policy.allowed_hosts:
             raise HostNotAllowedError("The request's host is not allowed.")
+        prefix = self._policy.allowed_path_prefix
+        path = request.url.path
+        if prefix is not None and (
+            not path.startswith(prefix)
+            or request.url.port is not None
+            or {".", ".."} & set(path.split("/"))
+        ):
+            raise HostNotAllowedError("The request's path is not allowed.")
         for attempt in range(1, self._policy.max_attempts + 1):
             try:
                 return await self._attempt(request)
@@ -235,7 +252,7 @@ class HttpFetcher:
         except httpx.HTTPError:
             error = ProviderUnavailableError("The source cannot be reached.")
             raise _RetryableError(error) from None
-        return _parse(response, body)
+        return _parse(response, body, self._policy.accepted_media_types)
 
     def _check_status(self, response: httpx.Response) -> None:
         status = response.status_code
@@ -277,9 +294,11 @@ class HttpFetcher:
         return bytes(body)
 
 
-def _parse(response: httpx.Response, body: bytes) -> dict[str, object]:
+def _parse(
+    response: httpx.Response, body: bytes, accepted: frozenset[str] = JSON_ONLY
+) -> dict[str, object]:
     media_type = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
-    if media_type != "application/json":
+    if media_type not in accepted:
         raise ProviderSchemaError("The response is not JSON.")
     try:
         data: object = json.loads(body)

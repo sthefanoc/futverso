@@ -7,6 +7,7 @@ No Celery here, and no publication: the result is staged and reconciled, and
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -93,16 +94,17 @@ async def sync_and_reconcile(
     actor: str,
     resume_run_id: uuid.UUID | None = None,
     max_pages: int | None = None,
+    now: datetime | None = None,
 ) -> ScopeSyncResult:
     """Stages the scope from any provider, then reconciles it if the run succeeded (the
     provider-generic core of ``sync_scope`` and of the backfill, ADR-028)."""
     run = await service.sync(
         session, provider=provider, source_id=source_id, season_ref=season_ref, actor=actor,
-        resume_run_id=resume_run_id, max_pages=max_pages,
+        resume_run_id=resume_run_id, max_pages=max_pages, now=now,
     )  # fmt: skip
     report = None
     if run.status == RunStatus.SUCCEEDED:
         report = await reconciliation.reconcile(
-            session, source_id=source_id, season_ref=season_ref, actor=actor
+            session, source_id=source_id, season_ref=season_ref, actor=actor, now=now
         )
     return ScopeSyncResult(run, report)

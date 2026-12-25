@@ -272,7 +272,7 @@ async def test_a_run_and_a_source_must_belong_to_the_scope(session: AsyncSession
     assert report.records_published == 30
 
 
-async def test_only_synthetic_sources_are_published(session: AsyncSession) -> None:
+async def test_a_real_source_outside_the_registry_is_not_published(session: AsyncSession) -> None:
     source = await feed_source(session, synthetic=False)
     with pytest.raises(SourceNotEnabledError):
         await approve(session, source.id)
