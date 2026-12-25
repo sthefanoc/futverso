@@ -85,7 +85,7 @@ commit dates and the history of the upstream repos are **unverified**.
   | `2025-26/en.1.json` | 380 | 380 |
   | `2026-27/en.1.json` | 380 | 50 |
 
-  `2024/br.1.json` and `2023/br.1.json` do not exist in `football.json` (404). Whether
+  `2024/br.1.json` and `2023/br.1.json` returned 404 on `master` on 2026-12-25. Whether
   older Brazilian seasons exist in the Football.TXT repo is **unverified**.
 - **Quality notes for 03.8:**
   - `score` is either a list (`[0, 0]`) or an object (`{"ft": [...], "ht": [...]}`).
