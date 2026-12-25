@@ -4,6 +4,7 @@ Not exposed over HTTP; ingestion (Stage 03) and the admin CLI (02.5) call it. Ev
 function commits (or rolls back) its own transaction.
 """
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, fields
@@ -41,6 +42,8 @@ from futverso.modules.provenance.models import (
 )
 from futverso.modules.provenance.rules import is_checksum, is_fictional_url, payload_checksum
 
+# What the CHECK on source_takedown.reason refuses as [[:cntrl:]].
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _INVALID = "The provenance data does not satisfy the provenance rules."
 _UNKNOWN_SOURCE = "The source does not exist."
 _MAX_CLOCK_SKEW = timedelta(minutes=5)
@@ -344,13 +347,16 @@ async def record_takedown(
     the results of withheld matches.
 
     The source is locked ``FOR UPDATE``, as a review is: a publication in flight finishes
-    first. A reinstate needs a withhold of the same scope as its latest row.
+    first. A reinstate needs a withhold of the same scope as its latest row, and no row
+    may take effect before the scope's latest one.
     """
     effective = effective_at or _now(now)
     if effective.utcoffset() is None:
         raise ProvenanceValidationError("Datetimes must include a time zone.")
-    if not reason.strip() or len(reason) > 500:
-        raise ProvenanceValidationError("A takedown reason is 1 to 500 characters.")
+    if not reason.strip() or len(reason) > 500 or _CONTROL.search(reason):
+        raise ProvenanceValidationError(
+            "A takedown reason is 1 to 500 characters, without control characters."
+        )
 
     async def work() -> SourceTakedown:
         await _source(session, source_id, share=False)
@@ -358,10 +364,16 @@ async def record_takedown(
             session, MappingEntity.SEASON, [season_id]
         ):
             raise TakedownSeasonUnknownError("The season does not exist.")
-        if action == TakedownAction.REINSTATE:
-            latest = await repository.latest_takedown(session, source_id, season_id)
-            if latest is None or latest.action != TakedownAction.WITHHOLD:
-                raise TakedownNotActiveError("There is no takedown of this scope to lift.")
+        latest = await repository.latest_takedown(session, source_id, season_id)
+        if action == TakedownAction.REINSTATE and (
+            latest is None or latest.action != TakedownAction.WITHHOLD
+        ):
+            raise TakedownNotActiveError("There is no takedown of this scope to lift.")
+        if latest is not None and effective < latest.effective_at:
+            # It would sort before the latest row and never take effect.
+            raise ProvenanceValidationError(
+                "effective_at must not precede the scope's latest takedown row."
+            )
         row = SourceTakedown(
             source_id=source_id, season_id=season_id, action=action, reason=reason,
             actor=actor, effective_at=effective,

@@ -46,7 +46,8 @@ ADR-029 lets openfootball `football.json` (CC0 1.0) be ingested once three thing
   wins. A source's results for a season are withheld when that row is a `withhold`, for the
   whole source or for the season. A `reinstate` needs a `withhold` as the latest row of the
   same scope (`TAKEDOWN_NOT_ACTIVE` otherwise); lifting a season does not lift a whole-source
-  withhold.
+  withhold. A row may not take effect before the latest row of its scope (it would never
+  apply), and the reason has no control characters.
 - `provenance.service.record_takedown` locks the source `FOR UPDATE` (as a review does, so a
   publication in flight finishes first), appends the row and enqueues a `data.changed`
   outbox event (`aggregate_type = "source"`, no dataset version).

@@ -36,6 +36,7 @@ def test_times_need_a_zone_and_purge_needs_before() -> None:
     takedown = ["source", "takedown", "--source", "fonte", "--reason", "x", "--actor", "cli:ops"]
     _rejected(*takedown, "--effective-at", "2026-12-25")
     _rejected(*takedown, "--season", "sem-barra")
+    _rejected(*takedown[:4], "--reason", "linha\noutra", *takedown[6:])
     _rejected("source", "register", "--slug", "fonte", "--name", "F", "--kind", "feed",
               "--actor", "cli:ops")  # fmt: skip
     _rejected("source", "register", "--slug", "fonte", "--name", "F", "--kind", "api",

@@ -204,7 +204,13 @@ async def test_takedown_refusals_and_the_append_only_guard(
         await _take(session, world, WITHHOLD, season_id=world.alfa)
     with pytest.raises(ProvenanceValidationError):
         await _take(session, world, WITHHOLD, effective_at=datetime(2031, 1, 1))
+    with pytest.raises(ProvenanceValidationError):
+        await provenance.record_takedown(
+            session, source_id=world.alfa, action=WITHHOLD, reason="linha\noutra", actor=ACTOR
+        )
     await _take(session, world, WITHHOLD)
+    with pytest.raises(ProvenanceValidationError):  # would sort before the withhold
+        await _take(session, world, REINSTATE, effective_at=datetime(2020, 1, 1, tzinfo=UTC))
     for statement in (
         "UPDATE source_takedown SET reason = 'outro'",
         "UPDATE source_takedown SET action = 'reinstate'",

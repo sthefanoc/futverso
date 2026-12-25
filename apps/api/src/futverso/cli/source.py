@@ -13,6 +13,7 @@ The ADR-029 takedown procedure is: ``review --status rejected``, ``purge --raw -
 """
 
 import argparse
+import re
 from datetime import date, datetime
 from typing import Any
 
@@ -33,6 +34,7 @@ from futverso.modules.provenance.models import (
 )
 
 TEXT_MAX = 500
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 USE_NAMES = tuple(use.removeprefix("allows_") for use in USES)
 _ACTIONS = {"takedown": TakedownAction.WITHHOLD, "reinstate": TakedownAction.REINSTATE}
 
@@ -40,6 +42,14 @@ _ACTIONS = {"takedown": TakedownAction.WITHHOLD, "reinstate": TakedownAction.REI
 def _text(raw: str) -> str:
     if not raw.strip() or len(raw) > TEXT_MAX:
         msg = f"1 to {TEXT_MAX} characters, not blank"
+        raise argparse.ArgumentTypeError(msg)
+    return raw
+
+
+def _reason(raw: str) -> str:
+    """A takedown reason: also no control characters (the table's CHECK refuses them)."""
+    if _CONTROL.search(_text(raw)):
+        msg = "no control characters"
         raise argparse.ArgumentTypeError(msg)
     return raw
 
@@ -115,7 +125,7 @@ def add_commands(commands: Any, writer: Any) -> None:
         sub = writer(sub_commands, name, help_text)
         sub.add_argument("--source", type=slug, required=True)
         sub.add_argument("--season", type=season, help="COMPETITION/LABEL (default: all)")
-        sub.add_argument("--reason", type=_text, required=True)
+        sub.add_argument("--reason", type=_reason, required=True)
         sub.add_argument("--effective-at", type=_instant, metavar="ISO-DATETIME")
 
     sub = sub_commands.add_parser("show", help="Print a source's review and withholds.")
