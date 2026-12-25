@@ -564,6 +564,18 @@
       },
       "CoverageSource": {
         "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Credit to show next to the source's data (as in /sources).",
+            "title": "Attribution"
+          },
           "fixtures_observed": {
             "title": "Fixtures Observed",
             "type": "integer"
@@ -591,7 +603,8 @@
           "licence_state",
           "fixtures_observed",
           "scores_observed",
-          "last_published_at"
+          "last_published_at",
+          "attribution"
         ],
         "title": "CoverageSource",
         "type": "object"

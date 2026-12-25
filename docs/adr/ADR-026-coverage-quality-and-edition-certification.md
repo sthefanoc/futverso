@@ -8,6 +8,17 @@
 [ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md): the blocking reason `RESULTS_WITHHELD` counts the season's matches whose result a
 source takedown withholds; they count as no score, so a certified season lapses.
 
+## Amended by 03.8c
+
+Decision D9 of [ADR-029](ADR-029-g1-licence-gate-and-first-sources.md) (the courtesy
+attribution on source and coverage pages): each item of `data.sources` in
+`GET /api/v1/seasons/{season_id}/coverage` gains `attribution` (nullable string), the
+source's own credit, as `GET /api/v1/sources` and `source_refs` already show it. Only
+display-approved sources are listed, so a source without display approval shows neither
+itself nor its attribution. The attribution is read for the public response only: the
+internal report, its checksum and `coverage show` are unchanged, so no certification
+lapses because of it.
+
 ## Context
 
 Stage 03 asks for a coverage report per edition: how many fixtures and scores a season

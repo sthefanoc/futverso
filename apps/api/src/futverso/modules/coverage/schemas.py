@@ -87,6 +87,9 @@ class CoverageSource(BaseModel):
     fixtures_observed: int
     scores_observed: int
     last_published_at: datetime
+    attribution: str | None = Field(
+        description="Credit to show next to the source's data (as in /sources)."
+    )
 
 
 class CoverageCertification(BaseModel):
@@ -164,6 +167,7 @@ class SeasonCoverageResponse(BaseModel):
                     else LicenceState.RESTRICTED,
                     fixtures_observed=len(use.fixtures), scores_observed=len(use.scores),
                     last_published_at=use.last_published_at.astimezone(UTC),
+                    attribution=use.attribution,
                 )
                 for use in report.sources
                 if use.displayable

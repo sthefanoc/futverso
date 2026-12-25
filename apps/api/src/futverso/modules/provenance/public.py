@@ -96,6 +96,7 @@ class SourceSummary:
     licence_status: LicenceStatus
     allows_storage: bool
     allows_display: bool = False
+    attribution: str | None = None  # the credit shown next to its data (ADR-018)
 
     @property
     def publishable(self) -> bool:
@@ -115,6 +116,7 @@ def _summary(source: Source | None) -> SourceSummary | None:
         licence_status=LicenceStatus(source.licence_status),
         allows_storage=source.allows_storage,
         allows_display=source.allows_display,
+        attribution=source.attribution,
     )
 
 
