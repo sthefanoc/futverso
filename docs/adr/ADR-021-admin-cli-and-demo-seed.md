@@ -1,7 +1,13 @@
 # ADR-021: Admin CLI and the synthetic demo seed
 
-- Status: Accepted (amended by 03.3b and 03.7b)
+- Status: Accepted (amended by 03.3b, 03.7b and 03.8a)
 - Date: 2026-12-23
+
+## Amended by 03.8a
+
+[ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md) adds the `source` group: `register` (non-synthetic, `pending`), `review`, `purge`,
+`takedown`, `reinstate` and the read-only `show`, with the usual JSON output, audit line,
+exit codes and `--dry-run`.
 
 ## Amended by 03.7b
 

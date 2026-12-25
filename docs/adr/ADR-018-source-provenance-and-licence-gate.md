@@ -4,6 +4,12 @@
   2026-12-23
 - Date: 2026-12-23
 
+## Amended by 03.8a
+
+[ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md): the purge extends to staged copies (`staging_record.normalized_payload`, a one-way
+purge that keeps the checksum), and an append-only `source_takedown` withholds a source's
+results (whole source or one season) from public reads without deleting any revision.
+
 ## Context
 
 [00-architecture.md §6](../00-architecture.md) requires a source catalogue with the

@@ -34,6 +34,8 @@ Backfill CLI com --dry-run, --season, --source, --resume, --limit; preview conta
 ## Validação e qualidade
 Para fases double round-robin: n*(n-1) partidas se regulamento exigir; check pares/rodadas, gols, participantes, duplicatas; comparar classificação final com referência independente permitida. Marcar edição certified, partial ou blocked com diferenças/justificativas. Não inventar cartões, datas, minutos ou placares. Reconhecimento em fontes citadas por edição. 
 Admin CLI sync/approve/reconcile/report; GET /seasons/{id}/coverage, GET /sources (metadados públicos permitidos), jobs internos com RBAC/CLI. Endpoint de coverage por campo (fixtures, scores, cards, player_stats) retorna expected_count, observed_count, status, last_success, license_state.
+## Purga e takedown implementados em 03.8a
+A purga de `staging_record.normalized_payload` (uma vez, mantendo o checksum) e o takedown append-only por fonte ou temporada (`source_takedown`, `withhold`/`reinstate`, a última linha vale) estão implementados ([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). Nenhuma revisão é apagada: a API mostra `result_state: withdrawn` sem status nem placar, filtros de `status` ignoram a partida, `source_refs` omite a fonte e a cobertura acusa `RESULTS_WITHHELD`. Comandos: `source register|review|purge|takedown|reinstate|show`.
 ## Aceitação
 - Reimportar fonte idêntica cria zero partidas e zero revisões duplicadas; remarcação gera revisão no mesmo ID.
 - Falha parcial retomável, URL/credenciais nunca expostas, retry 429 testado.

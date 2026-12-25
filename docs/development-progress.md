@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (G1 completed and promoted; 03.8 split into 03.8a–c).
+Last updated: 2026-12-25 (G1 completed; 03.8 split into 03.8a–c; 03.8a in review, ADR-030 accepted).
 
 ## Status legend
 
@@ -79,7 +79,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); production at `7e9294a` via [#57](https://github.com/sthefanoc/futverso/pull/57)) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | Completed (2026-12-25, merge commit `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339); production at `3a57e26` via [#61](https://github.com/sthefanoc/futverso/pull/61)) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
-| 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | Planned | — |
+| 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | In Review | [#PR_A](https://github.com/sthefanoc/futverso/pull/PR_A) |
 | 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Planned | — |
 | 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
@@ -174,6 +174,7 @@ merge; the orchestrator merges after its review.
 | [#59](https://github.com/sthefanoc/futverso/pull/59) | Build promote task 03.7b to production | `production` | Merged (2026-12-25; `production` at `b2a3e73`) |
 | [#60](https://github.com/sthefanoc/futverso/pull/60) | Docs add g1 licence gate decision | `staging` | Merged (2026-12-25, `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339)) |
 | [#61](https://github.com/sthefanoc/futverso/pull/61) | Build promote gate g1 to production | `production` | Merged (2026-12-25; `production` at `3a57e26`) |
+| [#PR_A](https://github.com/sthefanoc/futverso/pull/PR_A) | Feat add source takedown and staged payload purge | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -505,7 +506,8 @@ development agents schedule. Resolved items are listed separately below.
 | Cards and player statistics | The coverage report lists `cards` and `player_stats` as `not_collected`; a ruleset whose tie-breakers need cards can never be ready for certification until they are ingested. | Orchestrator | When a source provides them (after G1) |
 | Coverage of withdrawn clubs | An inactive participation among a stage's members is `INACTIVE_PARTICIPANT` (incomplete): whether its matches count is a regulation rule (see "Withdrawn and excluded clubs"). | Orchestrator | Stage 04 |
 | `source_refs` on the match resource | Closed by 03.4b: derived from published revisions, display-approved sources only ([ADR-025](adr/ADR-025-source-references-on-the-match-resource.md)). | Orchestrator | Closed (03.4b) |
-| Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. ADR-029 makes it a 03.8 prerequisite, with the takedown suppression and the source CLI. | Orchestrator | 03.8 (prerequisite) |
+| Takedown requester data not stored | `source_takedown.reason` keeps a summary of the request only; who asked and how to reach them stay outside Futverso ([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). | Owner | Accepted |
+| Standings honour withholds | Stage 04 standings must leave out results a source takedown withholds, as the match API and coverage do (`provenance.public.withheld_clause`). | Orchestrator | Stage 04 |
 | Raw retention not enforced | `source.raw_retention_days` is recorded but no job purges payloads older than it (ADR-029 proposes 365 for openfootball). | Orchestrator | 03.9 |
 | Compose HTTP defaults outside local | The Compose `api` service defaults `INGEST_HTTP_BASE_URL` to a plain `http` URL, so with `APP_ENV` other than `local` or `test` settings validation refuses it and the API does not start. Fix: set the HTTP defaults only with the `fictional-feed` profile, or document the override. | Orchestrator | 03.8 |
 | Unlinked duplicate issues block until resolved | An open unlinked `CONFLICTING_DUPLICATE` issue holds every record of that external id in the source (verdict `held`) until a reviewer resolves it; there is no automatic release. | Orchestrator | 03.9 (review the volume at backfill scale) |
@@ -578,6 +580,7 @@ development agents schedule. Resolved items are listed separately below.
 | Admin CLI unexpected errors | 03.3b: an unexpected exception exits 3 with `INTERNAL_ERROR` and fixed text, invalid settings exit 3 with `SETTINGS_INVALID`; no traceback or message, the audit line carries the exception type only (ADR-021 amendment). |
 | A proposed club mapping could not be confirmed later | 03.3b: `review-mapping ID --decision confirm|reject`, and `map-*` again with `--confirm` confirms the same proposed mapping. |
 | Ingestion runs could not use the CLI's sessions | 03.3b: the scope lock accepts a session bound to a connection (it takes the lock from that connection's engine). |
+| Staged payloads and purge | 03.8a: `source purge --staged` drops `staging_record.normalized_payload` once (the checksum stays, a trigger allows nothing else); purged records are skipped by reconciliation and approval and staged again when re-observed ([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). |
 | Celery poison messages | 03.6: the `job_run.attempts` counter ends a message that keeps killing its worker as `dead` (`ATTEMPTS_EXHAUSTED`) after `max_attempts + 1` deliveries; transient failures retry at most `INGEST_SYNC_MAX_RETRIES` times ([ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md)). |
 | Worker and the database | 03.6: the worker and beat wait for `postgres` and `migrate` in Compose; a task opens one session on an engine created and disposed inside its `asyncio.run()` (`workers/db.py`). |
 | Async ingestion in Celery | 03.6: one `asyncio.run()` per task invocation, recorded as the ADR-005 amendment; the services stay async and shared with the CLI. |
@@ -883,6 +886,41 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
 
+## Validation results (task 03.8a)
+
+Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
+cluster; CI runs PostgreSQL 17), Redis and Node 26. Fictional data only; no test opens a
+socket to a non-local host, nothing real was fetched. No sleeps; lists are compared in an
+explicit order or as sets; no assertion depends on the query plan.
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- `pytest --cov=futverso`: 1151 passed (PostgreSQL and Redis tests required); total
+  coverage 99%; `cli/source.py` 97%, `ingestion/purge.py` 91%, `coverage/service.py` and
+  `matches/schemas.py` 100%.
+- The new and changed tests (`test_source_commands`, `test_staged_purge`,
+  `test_withheld_results`, `test_migrations`, `test_source_cli`, `coverage/test_rules`)
+  ran three times: 55 passed each time.
+- Migration `13e1b805751d`: upgrade, downgrade to `17eccb739232` and upgrade again with
+  30 purged records and a takedown row present (the purged records keep a NULL payload and
+  are marked purged again); `alembic check` clean. The guards were exercised with raw SQL
+  (SQLSTATE 23000): only the one-way purge changes the payload, and the checksum stays.
+- `make openapi-check` and `make client-check`: up to date after regeneration (`Match`
+  gains `result_state`; `status` is nullable). `pnpm lint`, `format:check`, `typecheck`
+  and `test`: pass; `apps/web` does not render matches.
+- compose-smoke (local Docker 29.9.3, uncommitted sandbox build override): all 52 checks
+  passed; images built in 26 s, stack healthy in 19 s. New steps, on the synthetic demo
+  source only:
+
+| Step | Result | Time |
+|---|---|---|
+| source show | `approved/0` | <1 s |
+| source register and review | `pending/approved/storage+display` | 3 s |
+| source purge dry run | `true/16/null`; a second dry run purges the same records | 2 s |
+| source takedown (season 2033) | `10/available -> 10/withdrawn`; `?status=finished` 0 items; no status or score | 1 s |
+| source reinstate | `10/available`; `dataset_version` still 13 | 1 s |
+
+The existing steps are unchanged (ingestion, backfill and `dataset_version` 13).
+
 ## Validation results (task 03.7b)
 
 Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
@@ -1184,6 +1222,29 @@ cluster; CI runs PostgreSQL 17):
 - `openapi.json` and the TypeScript client are unchanged (no API change).
 
 ## Owner decisions in Stage 03
+
+### 03.8 decisions (approved by the owner on 2026-12-25)
+
+Recorded in [ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md). **Approved by the
+owner on 2026-12-25** with the recommended defaults; N2–N6 are implemented in 03.8a.
+
+1. **N1 Publication of Série A 2025:** not in 03.8 (sync and reconcile only); the real
+   catalog and publication move to 03.9.
+2. **N2 Takedown scope:** the whole source, or one season (`--season C/L`).
+3. **N3 Lifting a takedown:** append-only `withhold`/`reinstate` rows; the latest row per
+   (source, season) wins. `source_takedown.season_id` has no foreign key.
+4. **N4 API shape:** `result_state` (`available`/`withdrawn`); `status` nullable; scores
+   null and `counted` false; `source_refs` omits the withheld source; withdrawn matches
+   never match a `status` filter.
+5. **N5 Coverage:** blocking `RESULTS_WITHHELD`; certification lapses.
+6. **N6 CLI registration:** `source register` creates non-synthetic `pending` sources only.
+7. **N7 Commit pin:** required `--pin SHA40` on `ingest backfill` for pinned providers.
+8. **N8 Daily limit:** `FETCH_TOO_SOON` within 24 h of the scope's last run; one attempt.
+9. **N9 Dry run with a live real source:** refused (`DRY_RUN_FETCH_REFUSED`).
+10. **N10 Time zone:** IANA zone per competition code; `tzdata` at runtime.
+11. **N11 User-Agent:** `futverso-ingestion/<sha or dev> (+https://github.com/sthefanoc/futverso)`.
+12. **N12 Fixture origin:** a minimal real excerpt plus a hand-made fixture (fallback:
+    hand-made only).
 
 ### 03.7 decisions (approved by the owner on 2026-12-25)
 

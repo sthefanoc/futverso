@@ -292,6 +292,11 @@ container) writes through the domain services; there is no write API
 | `coverage show --season COMPETITION/LABEL` | Print a season's coverage report: expected and observed fixtures and scores, reasons, status, readiness and certification (read-only, [ADR-026](docs/adr/ADR-026-coverage-quality-and-edition-certification.md)). |
 | `coverage certify --season COMPETITION/LABEL --expect-report CHECKSUM --note TEXT --actor HANDLE` | Certify a ready season as of the report whose `report_checksum` was read; it lapses with the next release of the season. |
 | `coverage revoke --season COMPETITION/LABEL --note TEXT --actor HANDLE` | Withdraw a season's latest certification. |
+| `source register --slug SLUG --name TEXT --kind KIND --actor HANDLE [--homepage-url URL] [--terms-url URL] [--attribution TEXT] [--raw-retention-days N]` | Register a non-synthetic source, `pending` with every use off ([ADR-030](docs/adr/ADR-030-takedown-staged-purge-and-source-cli.md)). |
+| `source review --source SLUG --status approved\|rejected\|pending [--uses all\|storage,display,...] --note TEXT --reviewed-on YYYY-MM-DD --actor HANDLE` | Record a licence review (the actor is the reviewer). |
+| `source purge --source SLUG --before ISO-DATETIME [--raw] [--staged] --actor HANDLE` | Drop raw and/or staged payloads stored before a time; checksums stay. |
+| `source takedown\|reinstate --source SLUG [--season COMPETITION/LABEL] --reason TEXT [--effective-at ISO-DATETIME] --actor HANDLE` | Withhold (or restore) a source's results in public reads; no revision is deleted. |
+| `source show --source SLUG` | Print a source's review and the withholds in effect (read-only). |
 | `add-adjustment ... --actor HANDLE` | Publish a point adjustment, `--amends ID` or `--revokes ID`, as one dataset release. |
 | `seed-demo [--actor HANDLE]` | Load the fictional demo dataset (local/test only). |
 

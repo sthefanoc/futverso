@@ -3,6 +3,11 @@
 - Status: Accepted. The seven decisions below were approved by the owner on 2026-12-24.
 - Date: 2026-12-24
 
+## Amended by 03.8a
+
+[ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md): the blocking reason `RESULTS_WITHHELD` counts the season's matches whose result a
+source takedown withholds; they count as no score, so a certified season lapses.
+
 ## Context
 
 Stage 03 asks for a coverage report per edition: how many fixtures and scores a season
