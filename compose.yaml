@@ -110,12 +110,15 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3000}
       READINESS_TIMEOUT_SECONDS: ${READINESS_TIMEOUT_SECONDS:-2.0}
-      # The fictional HTTP feed (`ingest backfill --http`, ADR-028); plain http is valid only
-      # while APP_ENV is local or test. Its service runs in profile "fictional-feed".
-      INGEST_HTTP_BASE_URL: ${INGEST_HTTP_BASE_URL:-http://feed.futverso.example:8080/v1}
-      INGEST_HTTP_ALLOWED_HOSTS: ${INGEST_HTTP_ALLOWED_HOSTS:-feed.futverso.example}
-      INGEST_HTTP_API_KEY: ${FICTIONAL_FEED_API_KEY:-fictional-key}
-      INGEST_HTTP_MIN_INTERVAL_SECONDS: ${INGEST_HTTP_MIN_INTERVAL_SECONDS:-0}
+      # The HTTP harness (ADR-028) is off by default: blank reads as unset, so the API also
+      # starts with APP_ENV=staging. The fictional feed's values (plain http, local and test
+      # only) are passed per command by `make ingest-backfill` and the compose smoke test
+      # (`docker compose exec -e ...`), never as service defaults. Its service runs in
+      # profile "fictional-feed".
+      INGEST_HTTP_BASE_URL: ${INGEST_HTTP_BASE_URL:-}
+      INGEST_HTTP_ALLOWED_HOSTS: ${INGEST_HTTP_ALLOWED_HOSTS:-}
+      INGEST_HTTP_API_KEY: ${INGEST_HTTP_API_KEY:-}
+      INGEST_HTTP_MIN_INTERVAL_SECONDS: ${INGEST_HTTP_MIN_INTERVAL_SECONDS:-1.0}
       # GIT_COMMIT_SHA is baked into the image at build time; do not set it here.
     depends_on:
       postgres:

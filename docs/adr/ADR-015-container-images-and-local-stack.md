@@ -3,6 +3,19 @@
 - Status: Accepted
 - Date: 2026-12-21
 
+## Note (03.8c): HTTP harness defaults
+
+The `api` service passes `INGEST_HTTP_BASE_URL`, `INGEST_HTTP_ALLOWED_HOSTS` and
+`INGEST_HTTP_API_KEY` through with blank defaults (blank reads as unset: the harness is off)
+and `INGEST_HTTP_MIN_INTERVAL_SECONDS` with the settings default `1.0`. Until 03.8c they
+defaulted to the fictional feed's plain-`http` URL, which settings validation refuses
+outside `local` and `test`, so the API did not start with `APP_ENV=staging`. The fictional
+values are now passed per command, only where the feed is used: `make ingest-backfill` and
+the compose smoke test run `docker compose exec -e ...`, with the key handed over through
+the environment (read from the `fictional-feed` service, never on the command line). The
+smoke step "api settings outside local" loads the settings with `APP_ENV=staging` and
+checks that the defaults stay blank with and without a `.env` file.
+
 ## Context
 
 Stage 01 (docs/01-setup.md, step 3) asks for a Compose stack with the API, PostgreSQL and
