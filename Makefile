@@ -21,7 +21,7 @@ GITLEAKS ?= gitleaks
 GIT_COMMIT_SHA ?= $(shell git rev-parse HEAD 2>/dev/null)
 COMPOSE := GIT_COMMIT_SHA=$(GIT_COMMIT_SHA) docker compose
 # Includes the optional worker and beat services so `down`/`clean-volumes` also stop them.
-COMPOSE_ALL := $(COMPOSE) --profile workers
+COMPOSE_ALL := $(COMPOSE) --profile workers --profile fictional-feed
 SERVICE ?=
 PNPM ?= pnpm
 WEB_PORT ?= 3000
@@ -37,7 +37,7 @@ REQUIRE_PNPM = @command -v $(PNPM) >/dev/null 2>&1 || { \
 	openapi-check client client-check audit audit-api audit-web secrets-scan dev-api dev-web \
 	dev-worker build-web start-web e2e-web dev dev-workers worker-smoke down build logs ps \
 	dev-migrate clean-volumes compose-smoke seed-demo ingest-sync ingest-approve ingest-report \
-	ingest-job
+	ingest-job ingest-backfill
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -177,7 +177,7 @@ down: ## Stop the Docker Compose stack, workers included (data volumes are kept)
 build: ## Build the API and web images (futverso-api:local, futverso-web:local) through Docker Compose
 	$(COMPOSE) build
 
-logs: ## Follow Compose logs (all, or SERVICE=api|web|migrate|postgres|redis|worker|beat)
+logs: ## Follow Compose logs (all, or SERVICE=api|web|migrate|postgres|redis|worker|beat|fictional-feed)
 	$(COMPOSE_ALL) logs --follow --tail=200 $(SERVICE)
 
 ps: ## Show the status of the Compose services
@@ -228,3 +228,12 @@ ingest-report: ## Print a scope's latest run, counts, open issues and unmapped k
 #     --file futverso-demo-feed-2032.csv"
 ingest-job: ## Run one scheduled ingestion sync on the Compose worker (INGEST_ARGS=...)
 	$(COMPOSE) --profile workers exec -T worker python -m futverso.cli.ingest_job $(INGEST_ARGS)
+
+# Backfill the seasons of a synthetic source from the fictional HTTP feed (ADR-028), inside
+# the Compose api container, e.g. after `make dev` and `make seed-demo`:
+#   make ingest-backfill INGEST_ARGS="--source futverso-demo --http \
+#     --competition-ref liga-ficticia-demo --actor cli:you [--resume] [--dry-run]"
+# Starts the fictional-feed service (profile "fictional-feed", no published port) first.
+ingest-backfill: ## Backfill a synthetic source's seasons on the Compose api (INGEST_ARGS=...)
+	$(COMPOSE) --profile fictional-feed up --detach --wait --wait-timeout 60 fictional-feed
+	$(COMPOSE) exec -T api python -m futverso.cli.admin ingest backfill $(INGEST_ARGS)
