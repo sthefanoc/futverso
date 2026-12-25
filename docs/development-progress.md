@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-24 (task 03.5b, edition certification and coverage API).
+Last updated: 2026-12-25 (task 03.6, scheduled ingestion sync).
 
 ## Status legend
 
@@ -73,14 +73,23 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.3b | Admin CLI `ingest sync`/`reconcile`/`report`/`resolve-issue`, `map-*` mapping commands (including `map-match`) and `review-mapping`, `INGEST_FILES_DIR`, the CLI traceback debt, compose-smoke ingestion steps | 03.3a | Merged (2026-12-24, `74297cc`, [staging run 51570120524](https://github.com/sthefanoc/futverso/actions/runs/51570120524); production at `655cf3a` via [#44](https://github.com/sthefanoc/futverso/pull/44)) | [#43](https://github.com/sthefanoc/futverso/pull/43) |
 | 03.4a | Publication: `ingest approve` → one `publish_release(cause=ingestion)` per batch, verdicts re-derived (`PLAN_STALE` refuses the batch), `--expect-plan`, `--dry-run`; auto-confirmed match mappings; `published` state with `published_version`; recovery after an interrupted approval; `ing-` slots reserved; structure check report; ADR-024 | 03.3b | Merged (2026-12-24, `aaa8b45`, [staging run 51578158509](https://github.com/sthefanoc/futverso/actions/runs/51578158509)) | [#45](https://github.com/sthefanoc/futverso/pull/45) |
 | 03.4b | `source_refs` on the match API from published revisions, display-approved sources only (OpenAPI and client); the structure-only 2033 demo season and its packaged feed; the compose-smoke approval and source-refs steps; ADR-025 | 03.4a | Merged (2026-12-24, `bdaf8b4`, [staging run 51656072911](https://github.com/sthefanoc/futverso/actions/runs/51656072911); production at `0a9d8b7` via [#49](https://github.com/sthefanoc/futverso/pull/49)) | [#48](https://github.com/sthefanoc/futverso/pull/48) |
-| 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | Merged | [#50](https://github.com/sthefanoc/futverso/pull/50) |
-| 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | In Review | [#52](https://github.com/sthefanoc/futverso/pull/52) |
-| 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Planned | — |
+| 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | Merged (2026-12-24, `5ebb6a5`, [staging run 51686497865](https://github.com/sthefanoc/futverso/actions/runs/51686497865); production at `387efac` via [#51](https://github.com/sthefanoc/futverso/pull/51)) | [#50](https://github.com/sthefanoc/futverso/pull/50) |
+| 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882); production at `d7b7e6e` via [#53](https://github.com/sthefanoc/futverso/pull/53)) | [#52](https://github.com/sthefanoc/futverso/pull/52) |
+| 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | In Progress | — |
 | 03.7 | HTTP provider harness against a fictional `.example` provider: timeouts, retries with jitter, `Retry-After`; `backfill` CLI | 03.4 | Planned | — |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API | 03.1 | Blocked (owner decision) | — |
 | 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7 | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7 if G1 keeps the product synthetic) | Planned | — |
+
+**03.5 completed** (2026-12-24): 03.5a and 03.5b are merged into `staging` and promoted to
+`production` (`d7b7e6e`).
+
+Process note: [#52](https://github.com/sthefanoc/futverso/pull/52) and its promotion
+[#53](https://github.com/sthefanoc/futverso/pull/53) were merged by an implementation agent
+without the orchestrator's review. That review was done after the merge, in a comment on #52
+(no revert needed; its only follow-up is this bookkeeping). Implementation agents never
+merge; the orchestrator merges after its review.
 
 ## Pull request log
 
@@ -137,7 +146,8 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | [#49](https://github.com/sthefanoc/futverso/pull/49) | Build promote task 03.4b to production | `production` | Merged (2026-12-24; `production` at `0a9d8b7`) |
 | [#50](https://github.com/sthefanoc/futverso/pull/50) | Feat add coverage and quality checks | `staging` | Merged (2026-12-24, `5ebb6a5`, [staging run 51686497865](https://github.com/sthefanoc/futverso/actions/runs/51686497865)) |
 | [#51](https://github.com/sthefanoc/futverso/pull/51) | Build promote task 03.5a to production | `production` | Merged (2026-12-24; `production` at `387efac`) |
-| [#52](https://github.com/sthefanoc/futverso/pull/52) | Feat add edition certification and coverage api | `staging` | In Review |
+| [#52](https://github.com/sthefanoc/futverso/pull/52) | Feat add edition certification and coverage api | `staging` | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882)) |
+| [#53](https://github.com/sthefanoc/futverso/pull/53) | Build promote task 03.5b to production | `production` | Merged (2026-12-24; `production` at `d7b7e6e`) |
 
 ## Validation results (task 01.1)
 
