@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (gate G1, licence gate decision, ADR-029 accepted).
+Last updated: 2026-12-25 (G1 completed and promoted; 03.8 split into 03.8a–c).
 
 ## Status legend
 
@@ -78,14 +78,19 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432); production at `74cdc9e` via [#55](https://github.com/sthefanoc/futverso/pull/55)) | [#54](https://github.com/sthefanoc/futverso/pull/54) |
 | 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); production at `7e9294a` via [#57](https://github.com/sthefanoc/futverso/pull/57)) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
-| G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | In Review | [#60](https://github.com/sthefanoc/futverso/pull/60) |
-| 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7b | Planned | — |
+| G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | Completed (2026-12-25, merge commit `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339); production at `3a57e26` via [#61](https://github.com/sthefanoc/futverso/pull/61)) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
+| 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | Planned | — |
+| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Planned | — |
+| 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
 
 **03.7 completed** (2026-12-25): 03.7a merged into `staging` (#56, `fa12ea6`) and was
 promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
 and was promoted to `production` (`b2a3e73` via #59).
+
+**G1 completed** (2026-12-25): merged into `staging` (#60, `71c12fc`) and promoted to
+`production` (`3a57e26` via #61).
 
 **G1 approved** (2026-12-25): [ADR-029](adr/ADR-029-g1-licence-gate-and-first-sources.md)
 selects openfootball `football.json` (CC0 1.0) as the first source, defers Wikidata and
@@ -167,7 +172,8 @@ merge; the orchestrator merges after its review.
 | [#57](https://github.com/sthefanoc/futverso/pull/57) | Build promote task 03.7a to production | `production` | Merged (2026-12-25; `production` at `7e9294a`) |
 | [#58](https://github.com/sthefanoc/futverso/pull/58) | Feat add ingestion backfill command | `staging` | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248)) |
 | [#59](https://github.com/sthefanoc/futverso/pull/59) | Build promote task 03.7b to production | `production` | Merged (2026-12-25; `production` at `b2a3e73`) |
-| [#60](https://github.com/sthefanoc/futverso/pull/60) | Docs add g1 licence gate decision | `staging` | In Review |
+| [#60](https://github.com/sthefanoc/futverso/pull/60) | Docs add g1 licence gate decision | `staging` | Merged (2026-12-25, `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339)) |
+| [#61](https://github.com/sthefanoc/futverso/pull/61) | Build promote gate g1 to production | `production` | Merged (2026-12-25; `production` at `3a57e26`) |
 
 ## Validation results (task 01.1)
 
@@ -1289,6 +1295,15 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.8a**: the staged-payload purge, the source takedown and the `source` CLI
+([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). After it merges,
+**03.8b**: the openfootball `football.json` provider on the 03.7 harness, with a pinned
+commit, the daily fetch limit and the synthetic-only guard lifted by ADR amendment
+(ADR-031), tested with fixtures only. Then **03.8c**: the Compose HTTP defaults fix,
+attribution in coverage, the runbook and the first manual run.
+
+### Previous recommendation (gate G1)
 
 **03.8, pending G1 approval** ([ADR-029](adr/ADR-029-g1-licence-gate-and-first-sources.md),
 decisions D1–D11). 03.8 starts with its prerequisites:
