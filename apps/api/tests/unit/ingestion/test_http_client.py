@@ -141,6 +141,25 @@ async def test_hosts_and_schemes_outside_the_policy_are_never_sent(
     assert script.requests == []
 
 
+async def test_an_invalid_url_is_refused_with_a_fixed_text() -> None:
+    script = Script(ok())
+    result, _ = await run(script, path="competitions/\x00zz-marker")
+    assert isinstance(result, ProviderError)
+    assert (result.code, str(result)) == ("HOST_NOT_ALLOWED", "The request's URL is not allowed.")
+    assert script.requests == []
+
+
+async def test_a_body_that_cannot_be_decoded_is_a_schema_error_not_retried() -> None:
+    headers = {"Content-Type": "application/json", "Content-Encoding": "gzip"}
+    body = Chunks(b"zz-marker not gzip")
+    script = Script(httpx.Response(200, stream=body, headers=headers), ok())
+    result, clock = await run(script)
+    assert isinstance(result, ProviderError)
+    assert (result.code, result.retryable) == ("INVALID_SCHEMA", False)
+    assert "zz-marker" not in str(result)
+    assert (len(script.requests), clock.waits) == (1, [])
+
+
 async def test_plain_http_only_when_the_policy_allows_it() -> None:
     policy = replace(POLICY, base_url=httpx.URL(f"http://{HOST}/v1"), allow_http=True)
     result, _ = await run(Script(ok()), policy)

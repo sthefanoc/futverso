@@ -24,7 +24,7 @@ from typing import ClassVar, Self
 import httpx
 from pydantic import SecretStr
 
-from futverso.core.config import Settings
+from futverso.core.config import PLAIN_HTTP_ENVS, Settings
 from futverso.modules.ingestion.contract import (
     ProviderError,
     ProviderSchemaError,
@@ -33,7 +33,6 @@ from futverso.modules.ingestion.contract import (
 
 USER_AGENT = "futverso-ingestion"
 MAX_RETRY_AFTER_SECONDS = 86_400
-_PLAIN_HTTP_ENVS = frozenset({"local", "test"})
 _UTC_NOW = partial(datetime.now, UTC)
 
 
@@ -105,7 +104,7 @@ def http_policy(settings: Settings) -> HttpPolicy:
     return HttpPolicy(
         base_url=httpx.URL(settings.INGEST_HTTP_BASE_URL),
         allowed_hosts=frozenset(settings.INGEST_HTTP_ALLOWED_HOSTS),
-        allow_http=settings.APP_ENV in _PLAIN_HTTP_ENVS,
+        allow_http=settings.APP_ENV in PLAIN_HTTP_ENVS,
         timeout_s=timeout,
         deadline_s=3 * timeout,
         max_attempts=settings.INGEST_HTTP_MAX_ATTEMPTS,
@@ -146,7 +145,10 @@ class _RetryableError(Exception):
 
 
 class HttpFetcher:
-    """Sequential JSON GETs under an ``HttpPolicy``; an async context manager."""
+    """Sequential JSON GETs under an ``HttpPolicy``; an async context manager.
+
+    Not safe for concurrent ``get_json`` calls: spacing and the budget assume one request
+    in flight (ADR-028, D14). Fetch pages one after another."""
 
     def __init__(
         self,
@@ -188,7 +190,10 @@ class HttpFetcher:
         headers: dict[str, str] = {}
         if self._policy.api_key is not None:
             headers[self._policy.api_key_header] = self._policy.api_key.get_secret_value()
-        request = self._client.build_request("GET", path, params=params, headers=headers)
+        try:
+            request = self._client.build_request("GET", path, params=params, headers=headers)
+        except (httpx.InvalidURL, httpx.UnsupportedProtocol):  # messages can hold the URL
+            raise HostNotAllowedError("The request's URL is not allowed.") from None
         schemes = {"https", "http"} if self._policy.allow_http else {"https"}
         if request.url.scheme not in schemes or request.url.host not in self._policy.allowed_hosts:
             raise HostNotAllowedError("The request's host is not allowed.")
@@ -225,6 +230,8 @@ class HttpFetcher:
         except (TimeoutError, httpx.TimeoutException):
             error = SourceTimeoutError("The source did not answer in time.")
             raise _RetryableError(error) from None
+        except httpx.DecodingError:  # a body the source encoded wrongly: not transient
+            raise ProviderSchemaError("The response cannot be decoded.") from None
         except httpx.HTTPError:
             error = ProviderUnavailableError("The source cannot be reached.")
             raise _RetryableError(error) from None

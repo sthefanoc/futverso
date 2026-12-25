@@ -25,7 +25,7 @@ MAX_SYNC_SCOPES = 20
 # Before the licence gate (G1) the HTTP harness may only reach RFC 2606 ``.example`` hosts
 # (ADR-028); plain ``http`` only in the local and test environments (the fictional feed).
 _EXAMPLE_HOST_RE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){0,8}example$")
-_PLAIN_HTTP_ENVS: frozenset[AppEnv] = frozenset({"local", "test"})
+PLAIN_HTTP_ENVS: frozenset[AppEnv] = frozenset({"local", "test"})
 
 
 class ScheduledScope(BaseModel):
@@ -192,7 +192,7 @@ class Settings(BaseSettings):
             _ = url.port  # raises on an invalid port
         except ValueError:
             raise ValueError(msg) from None
-        schemes = {"https", "http"} if self.APP_ENV in _PLAIN_HTTP_ENVS else {"https"}
+        schemes = {"https", "http"} if self.APP_ENV in PLAIN_HTTP_ENVS else {"https"}
         if (
             url.scheme not in schemes
             or url.hostname not in self.INGEST_HTTP_ALLOWED_HOSTS
