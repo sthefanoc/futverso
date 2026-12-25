@@ -715,13 +715,18 @@ got="$(jq -r '[.error.code, (.requests // "none")] | map(tostring) | join("/")' 
   || fail "expected SOURCE_USAGE_NOT_PERMITTED with no request, got ${got}"
 pass "exit 1, ${got} (code/requests) in $(( ($(now_ms) - t0) / 1000 ))s"
 
+# A fetch always opens an ingestion_run before its request: no run row, no request.
 current="real source host never reached"
+runs="$(dc exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -tAc \
+  "select count(*) from ingestion_run r join source s on s.id = r.source_id
+   where s.slug = 'openfootball-football-json'" | tr -d '[:space:]')" || fail "could not count runs"
+[[ "$runs" == "0" ]] || fail "the real source has ${runs} ingestion runs"
 dc logs --no-color > "$tmp/real.log" 2>&1
 if grep -qF -e raw.githubusercontent.com -e openfootball/football.json "$tmp/real.log" \
   "$tmp/real.err" "$tmp/real-unknown.json" "$tmp/real-pending.json"; then
   fail "the real host or path appears in the output or the logs"
 fi
-pass "no real host or path in the command output or any service log"
+pass "0 ingestion runs; no real host or path in the command output or any service log"
 
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
