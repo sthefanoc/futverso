@@ -76,14 +76,15 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | Merged (2026-12-24, `5ebb6a5`, [staging run 51686497865](https://github.com/sthefanoc/futverso/actions/runs/51686497865); production at `387efac` via [#51](https://github.com/sthefanoc/futverso/pull/51)) | [#50](https://github.com/sthefanoc/futverso/pull/50) |
 | 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882); production at `d7b7e6e` via [#53](https://github.com/sthefanoc/futverso/pull/53)) | [#52](https://github.com/sthefanoc/futverso/pull/52) |
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432); production at `74cdc9e` via [#55](https://github.com/sthefanoc/futverso/pull/55)) | [#54](https://github.com/sthefanoc/futverso/pull/54) |
-| 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); promotion [#57](https://github.com/sthefanoc/futverso/pull/57) open) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
+| 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); production at `7e9294a` via [#57](https://github.com/sthefanoc/futverso/pull/57)) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | In Review (03.7 completes when it merges) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API | 03.1 | Blocked (owner decision) | — |
 | 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
 
-**03.7a merged** (2026-12-25): `fa12ea6` on `staging` (#56); its promotion #57 is open.
+**03.7a merged** (2026-12-25): `fa12ea6` on `staging` (#56), promoted to `production`
+(`7e9294a` via #57).
 **03.7** completes when 03.7b (#58) merges.
 
 **03.6 completed** (2026-12-25): merged into `staging` (#54, `ef771f7`) and promoted to
@@ -158,7 +159,7 @@ merge; the orchestrator merges after its review.
 | [#54](https://github.com/sthefanoc/futverso/pull/54) | Feat add scheduled ingestion sync | `staging` | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432)) |
 | [#55](https://github.com/sthefanoc/futverso/pull/55) | Build promote task 03.6 to production | `production` | Merged (2026-12-25; `production` at `74cdc9e`) |
 | [#56](https://github.com/sthefanoc/futverso/pull/56) | Feat add http provider harness | `staging` | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233)) |
-| [#57](https://github.com/sthefanoc/futverso/pull/57) | Build promote task 03.7a to production | `production` | Open |
+| [#57](https://github.com/sthefanoc/futverso/pull/57) | Build promote task 03.7a to production | `production` | Merged (2026-12-25; `production` at `7e9294a`) |
 | [#58](https://github.com/sthefanoc/futverso/pull/58) | Feat add ingestion backfill command | `staging` | In Review |
 
 ## Validation results (task 01.1)
