@@ -156,8 +156,10 @@ python -m futverso.cli.admin ingest backfill --source SLUG (--http | --file FEED
 - **Failures.** The backfill stops at the first `AppError` (a provider failure as
   `SOURCE_ERROR` with `provider_code`, `retryable` and `retry_after_s`, `RUN_IN_PROGRESS`,
   `PAGE_LIMIT_REACHED`, a validation error) and exits 1 with `failed_season`, the latest
-  `run` of that season, the `seasons` done so far (kept, unless `--dry-run`), `remaining`
-  (the failed season first) and `requests`.
+  `run` of that season, the `seasons` done so far (kept, unless `--dry-run`; a season
+  stopped by the page limit is listed too, with its `failed` run), `remaining` (the failed
+  season first) and `requests`. A refusal of the source itself (`UNKNOWN_SOURCE`,
+  `SOURCE_NOT_ENABLED`, `SOURCE_USAGE_NOT_PERMITTED`) is a plain error: nothing was sent.
 - **Output.** `{"provider": "http"|"csv", "source", "competition_ref", "seasons":
   [{"season_ref", "action": "synced"|"resumed"|"skipped", "run", "reconciliation"}],
   "remaining", "requests" (HTTP requests sent, retries included; null for CSV), "complete"}`.
