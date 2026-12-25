@@ -68,6 +68,12 @@ make logs SERVICE=worker    # JSON logs; a "worker heartbeat" line every WORKER_
 make down                   # stops the worker and beat too
 ```
 
+The fictional HTTP feed ([ADR-028](docs/adr/ADR-028-http-provider-harness-and-backfill.md))
+is in the Compose profile `fictional-feed`: `make ingest-backfill` starts it. It is reachable
+only on the Compose network as `feed.futverso.example` (no published port), and the `api`
+service's `INGEST_HTTP_*` defaults point at it with the fictional key `fictional-key`
+(`FICTIONAL_FEED_API_KEY` overrides both sides).
+
 Beat sends `futverso.system.heartbeat` every `WORKER_HEARTBEAT_SECONDS` (default 300; set
 `WORKER_HEARTBEAT_SECONDS=5` in `.env` to see it quickly). Run exactly one beat. The API's
 readiness does not depend on Redis: with Redis down, `/health/ready` stays 200 and the
@@ -157,7 +163,8 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **An ingestion job is `dead` with `UNKNOWN_SOURCE`:** the source is not in the database
   yet. Run `make seed-demo` (or the Compose equivalent) first, then trigger the job again;
   dead jobs are never retried on their own.
-- **An HTTP sync fails with `HTTP_NOT_CONFIGURED` or `SOURCE_UNAUTHORIZED`:** set
+- **An HTTP sync or `ingest backfill --http` fails with `HTTP_NOT_CONFIGURED` or
+  `SOURCE_UNAUTHORIZED`:** set
   `INGEST_HTTP_BASE_URL` and `INGEST_HTTP_ALLOWED_HOSTS` (`.example` hosts only before the
   licence gate), and check that `INGEST_HTTP_API_KEY` matches the feed's key. Neither the
   key nor the URL is ever printed, so compare the values in your environment.
@@ -255,6 +262,7 @@ only reads the process environment.
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make compose-smoke` | Full-stack smoke test, the same script CI runs, in a throwaway Compose project (`futverso-smoke`): build, start everything including the workers, probe it, then delete that project's containers and volumes. Uses the same ports as `make dev`, so stop that first. |
 | `make ingest-sync INGEST_ARGS="FILE --source SLUG --season-ref REF --actor HANDLE"` / `make ingest-report INGEST_ARGS="--source SLUG --season-ref REF"` | Stage and reconcile a fictional feed file, then print the scope's run, counts, issues and unmapped keys (see [Ingesting a fictional feed](#ingesting-a-fictional-feed)). |
+| `make ingest-backfill INGEST_ARGS="--source SLUG --http --competition-ref REF --actor HANDLE"` | Start the `fictional-feed` service and run `ingest backfill` in the Compose `api` container (see [HTTP harness and backfill](#http-harness-and-backfill)). |
 | `make ingest-job INGEST_ARGS="--source SLUG --season-ref REF --file FEED"` | Run one scheduled ingestion sync on the Compose worker (`python -m futverso.cli.ingest_job`) and print its outcome; exit 1 when the job is dead. |
 | `make seed-demo` | Load the fictional demo dataset (28 invented clubs, a 20-club and a 24-club edition, a two-legged playoff; 12 dataset releases) into `DATABASE_URL` through the admin CLI. Runs only with `APP_ENV=local` or `test`; idempotent; `SEED_ARGS=--dry-run` keeps nothing. For the Compose stack: `docker compose exec api python -m futverso.cli.admin seed-demo`. |
 
@@ -276,6 +284,7 @@ container) writes through the domain services; there is no write API
 | `map-season`, `map-stage`, `map-round`, `map-venue`, `map-match` | The same for a season (`--season COMPETITION/LABEL`), stage (`--stage SLUG`), round (`--round SEQUENCE`), venue (`--venue SLUG`) or an existing match (`--match-id ID`); `--external-id` is the key `ingest report` lists. |
 | `review-mapping ID --decision confirm\|reject --actor HANDLE` | Review a proposed mapping. |
 | `ingest sync FILE --source SLUG --season-ref REF --actor HANDLE [--resume-run-id ID] [--max-pages N]` | Stage a feed file of a synthetic source, then reconcile the scope ([ADR-022](docs/adr/ADR-022-ingestion-contract-runs-and-staging.md), [ADR-023](docs/adr/ADR-023-reconciliation-and-quarantine.md)). |
+| `ingest backfill --source SLUG (--http \| --file FEED) (--competition-ref REF \| --season-ref REF...) --actor HANDLE [--limit N] [--max-pages N] [--resume]` | Sync and reconcile several seasons, one after another, stopping at the first failure; never publishes ([ADR-028](docs/adr/ADR-028-http-provider-harness-and-backfill.md)). |
 | `ingest reconcile --source SLUG --season-ref REF --actor HANDLE` | Reconcile the scope again (after mapping keys). |
 | `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run (with `created_by`), counts, open issues, unmapped keys, the coverage of the mapped seasons and the last five scheduled `jobs` (read-only). |
 | `ingest approve --source SLUG --season-ref REF --actor HANDLE [--expect-plan CHECKSUM] [--run-id ID] [--limit N]` | Publish the reconciled `new` and `changed` records as one `ingestion` release, or nothing if the plan is stale ([ADR-024](docs/adr/ADR-024-publication-of-ingested-records.md)). |
@@ -345,7 +354,7 @@ admin ingest approve --source futverso-demo --season-ref 2033 --actor cli:you \
 The ten published matches carry `source_refs` naming `futverso-demo` and their feed ids
 ([ADR-025](docs/adr/ADR-025-source-references-on-the-match-resource.md)).
 
-### HTTP harness
+### HTTP harness and backfill
 
 Task 03.7a adds the generic HTTP harness the first real source will use
 ([ADR-028](docs/adr/ADR-028-http-provider-harness-and-backfill.md)): timeouts and a total
@@ -366,8 +375,24 @@ API key sent in a header only and never logged. Until the licence gate it only r
 
 The fictional feed it is tested against serves the packaged CSVs as JSON
 (`uvicorn --factory futverso.seed.fictional_feed:create_app`, `local` and `test` only;
-`FICTIONAL_FEED_API_KEY` makes it require the key). The `ingest backfill` command and a
-Compose service for the feed come in 03.7b.
+`FICTIONAL_FEED_API_KEY` makes it require the key).
+
+Task 03.7b adds `ingest backfill`: it checks the source (synthetic and approved) before any
+request, discovers the seasons of `--competition-ref` (or takes `--season-ref`), then syncs
+and reconciles each one in turn. With `--resume`, a season whose latest run succeeded is
+`skipped` (a scheduled run counts too) and a failed one continues from its committed cursor
+(the same run); `--limit` caps the seasons synced and `--max-pages` the pages per season,
+so `--max-pages 1 --resume` advances one page per call. It stops at the first failure (exit
+1, with the seasons done so far) and never publishes. A `--dry-run` keeps nothing but still
+sends its requests. In Compose, after `make seed-demo`:
+
+```bash
+make ingest-backfill INGEST_ARGS="--source futverso-demo --http \
+  --competition-ref liga-ficticia-demo --actor cli:you --dry-run"
+```
+
+`--file FEED` backfills from a packaged CSV feed instead (the same feed allow-list as
+`ingest sync`).
 
 ## Continuous integration
 
@@ -385,7 +410,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
-| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), the scheduled ingestion job (no beat entry by default, a job on the worker through `ingest_job`, `jobs` in `ingest report`, nothing published, a dead letter for an unknown source), no password in the logs; logs dumped on failure, project always removed |
+| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), the scheduled ingestion job (no beat entry by default, a job on the worker through `ingest_job`, `jobs` in `ingest report`, nothing published, a dead letter for an unknown source), `ingest backfill --http` against the `fictional-feed` service (dry run, a backfill that stages nothing new, `--resume` skipping both seasons, a wrong key refused, nothing published), no password or feed key in the logs; logs dumped on failure, project always removed |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
 | `ci-ok` | Fails unless all nine jobs succeeded. This is the single check to require in branch protection. |

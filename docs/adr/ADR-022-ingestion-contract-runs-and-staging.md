@@ -1,16 +1,17 @@
 # ADR-022: Ingestion contract, runs and staging
 
-- Status: Accepted (amended by 03.7a)
+- Status: Accepted (amended by 03.7a and 03.7b)
 - Date: 2026-12-24
 
-## Amended by 03.7a
+## Amended by 03.7a and 03.7b
 
 [ADR-028](ADR-028-http-provider-harness-and-backfill.md) (approved by the owner on
 2026-12-25): beside the synthetic-only guard, an HTTP provider may only reach the hosts
 of `INGEST_HTTP_ALLOWED_HOSTS`, and before the licence gate (G1) every one of them must be
 an RFC 2606 `.example` name, checked when the settings load. `ProviderError` gains an
 optional `retry_after_s`, carried by `IngestionSourceError`. The source check becomes the
-public `ensure_ingestible` in 03.7b.
+public `ensure_ingestible(session, source_id, *, provider_slug)` in 03.7b (same checks, codes
+and order), which `sync` and the backfill call before any provider request.
 
 ## Context
 

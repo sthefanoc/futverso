@@ -3,7 +3,8 @@
 - Status: Accepted. Decisions D1–D14 below use the recommended defaults of the 03.7 plan and
   were **approved by the owner on 2026-12-25**.
 - Date: 2026-12-25
-- Scope: 03.7a (the HTTP harness, this PR). The backfill section is completed by 03.7b.
+- Scope: 03.7a (the HTTP harness) and 03.7b (the backfill command, the Compose feed service
+  and the smoke steps).
 
 ## Context
 
@@ -124,8 +125,63 @@ base URL and hosts are kept out of the settings `repr`.
 
 ### Backfill (03.7b)
 
-To be completed by 03.7b: `ingest backfill`, its resume semantics (D9), the Compose
-`fictional-feed` service (D11) and the smoke steps.
+```
+python -m futverso.cli.admin ingest backfill --source SLUG (--http | --file FEED)
+    (--competition-ref REF | --season-ref REF...) --actor HANDLE
+    [--limit N] [--max-pages N] [--resume] [--dry-run]
+```
+
+- **Where (D8).** An admin CLI subcommand: JSON output, the audit line, `--dry-run`,
+  `--actor` and the exit codes come with it. `modules/ingestion/backfill.py` holds the
+  Celery-free orchestration (`plan_seasons`, `backfill`, `BackfillFailedError`); it imports
+  no Celery, workers, `publish` or `matches` (a test checks it).
+- **Order.** Before any connection the feed is checked: `--file` through the feed
+  allow-list (`FILE_NOT_ALLOWED`), `--http` through `http_policy` (`HTTP_NOT_CONFIGURED`).
+  Then the source is looked up (`UNKNOWN_SOURCE`) and `service.ensure_ingestible` runs
+  **before any provider call, discovery included**: a non-synthetic or unapproved source
+  never causes a request. Then the seasons: `list_seasons(--competition-ref)` in provider
+  order, filtered to the `--season-ref` values when both are given (a ref outside the
+  competition is refused), or the `--season-ref` values as given (at most 100, distinct).
+- **Each season** goes through `scheduled.sync_and_reconcile`, the provider-generic core
+  that `sync_scope` (the CSV wrapper of `ingest sync` and the worker) now delegates to.
+- **Resume (D9).** No new table: the state is the latest `ingestion_run` of the
+  `season:<ref>` scope. With `--resume`, a `succeeded` latest run is `skipped` (a succeeded
+  scheduled run counts as done) and a `failed` one is `resumed` from its committed cursor
+  with the same run id. Without `--resume` every season is synced again, which is
+  idempotent: unchanged rows are counted, not staged.
+- **Limits.** `--limit` caps the seasons synced or resumed (skipped ones do not count); the
+  rest are listed in `remaining`. `--max-pages` is passed to each sync; a season that reaches
+  it stops the backfill with `PAGE_LIMIT_REACHED`, so `--max-pages 1 --resume` advances one
+  page per call.
+- **Failures.** The backfill stops at the first `AppError` (a provider failure as
+  `SOURCE_ERROR` with `provider_code`, `retryable` and `retry_after_s`, `RUN_IN_PROGRESS`,
+  `PAGE_LIMIT_REACHED`, a validation error) and exits 1 with `failed_season`, the latest
+  `run` of that season, the `seasons` done so far (kept, unless `--dry-run`), `remaining`
+  (the failed season first) and `requests`.
+- **Output.** `{"provider": "http"|"csv", "source", "competition_ref", "seasons":
+  [{"season_ref", "action": "synced"|"resumed"|"skipped", "run", "reconciliation"}],
+  "remaining", "requests" (HTTP requests sent, retries included; null for CSV), "complete"}`.
+- **Never publishes.** `ingest approve` stays manual. A `--dry-run` rolls every write back
+  but still sends its HTTP requests (to the fictional feed only).
+- **Providers (D13).** `--http` builds `FictionalHttpProvider` over one `HttpFetcher`
+  (one budget and one spacing for the whole invocation); `--file` the CSV provider. Both
+  produce the same checksums, so a CSV sync followed by an HTTP backfill stages nothing.
+  `cli.ingest.http_transport` is a test seam for the HTTP transport. The command raises the
+  `httpx` and `httpcore` loggers to WARNING itself (`quiet_http_loggers`), since the admin
+  CLI does not run `configure_logging`.
+- **Compose (D11).** The `fictional-feed` service (profile `fictional-feed`) runs
+  `uvicorn --factory futverso.seed.fictional_feed:create_app` from the API image, with the
+  network alias `feed.futverso.example` and no published port. The `api` service's
+  `INGEST_HTTP_*` defaults point at it (`http://feed.futverso.example:8080/v1`, spacing 0,
+  key `FICTIONAL_FEED_API_KEY`, default `fictional-key`). Plain http is valid only while
+  `APP_ENV` is `local` or `test`: setting `APP_ENV` to `staging` or `production` in Compose
+  without another base URL makes the settings invalid. `make ingest-backfill` starts the
+  feed and runs the command in the `api` container.
+- **Smoke.** compose-smoke starts the profile and, after the scheduled-job steps, runs a
+  dry-run backfill, a backfill that stages nothing new (the scopes were staged by CSV),
+  `--resume` (both seasons skipped, only the discovery request), a wrong key
+  (`SOURCE_UNAUTHORIZED`, neither the key nor the host printed), checks `dataset_version`
+  is still 13 and greps the feed keys in every service log.
 
 ## Amendments
 
@@ -134,14 +190,18 @@ To be completed by 03.7b: `ingest backfill`, its resume semantics (D9), the Comp
   `min(600, max(backoff_seconds(n), ceil(retry_after_s)))`; without a `Retry-After` it is
   unchanged.
 - **ADR-022:** beside the synthetic-only guard, the pre-G1 host rule (D3) limits what an
-  HTTP provider can reach. 03.7b makes the source check public (`ensure_ingestible`).
+  HTTP provider can reach. 03.7b makes the source check public (`ensure_ingestible`),
+  called by `sync` and by the backfill before any provider call.
+- **ADR-021:** the admin CLI gains `ingest backfill` (03.7b).
 
 ## Consequences
 
 - HTTP attempts multiply with job attempts (up to 3 × 4 requests per page); the budget and
   the spacing bound one fetcher, but there is no cross-process quota yet.
-- The fictional feed ships in the API image, guarded by `APP_ENV`; nothing starts it by
-  default.
+- The fictional feed ships in the API image, guarded by `APP_ENV`; only the
+  `fictional-feed` Compose profile starts it.
+- Backfill resume trusts the latest run of a scope, so a succeeded scheduled run makes
+  `--resume` skip it; a dry-run backfill holds one outer transaction across its seasons.
 - httpx is a runtime dependency, but no lifespan HTTP client exists: one fetcher per
   provider instance.
 
@@ -151,7 +211,12 @@ To be completed by 03.7b: `ingest backfill`, its resume semantics (D9), the Comp
 - **urllib:** synchronous and without a test transport.
 - **A Redis or database daily quota:** shared state for a fictional feed; deferred to 03.8.
 - **ETag caching:** would store licensed bodies before G1.
-- **A backfill state table:** `ingestion_run` already records each scope's cursor (03.7b).
+- **A backfill state table:** `ingestion_run` already records each scope's cursor, and its
+  latest run is the scope's state (03.7b).
+- **A separate backfill entry point:** would duplicate the admin CLI's output, audit,
+  dry run and exit codes (03.7b).
+- **Backfill without `--file`:** the CSV mode costs a few lines and tests the command
+  without HTTP (03.7b).
 
 ## References
 

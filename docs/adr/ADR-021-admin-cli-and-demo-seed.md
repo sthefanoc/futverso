@@ -1,7 +1,15 @@
 # ADR-021: Admin CLI and the synthetic demo seed
 
-- Status: Accepted
+- Status: Accepted (amended by 03.3b and 03.7b)
 - Date: 2026-12-23
+
+## Amended by 03.7b
+
+[ADR-028](ADR-028-http-provider-harness-and-backfill.md) (approved by the owner on
+2026-12-25) adds `ingest backfill`: several seasons of a synthetic source synced and
+reconciled in turn, over the fictional HTTP feed (`--http`) or a CSV feed (`--file`), with
+`--resume`, `--limit`, `--max-pages` and the usual `--dry-run`, `--actor`, JSON output and
+exit codes. Like the other ingestion commands it never publishes.
 
 ## Context
 
