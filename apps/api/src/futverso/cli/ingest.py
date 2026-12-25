@@ -326,10 +326,10 @@ async def _ingest_backfill(
         provider: FootballProvider
         if args.http:
             quiet_http_loggers()
-            fetcher = HttpFetcher(http_policy(settings), transport=http_transport())
-            provider = await stack.enter_async_context(
-                FictionalHttpProvider(fetcher, source_slug=args.source)
+            fetcher = await stack.enter_async_context(  # closed whatever happens next
+                HttpFetcher(http_policy(settings), transport=http_transport())
             )
+            provider = FictionalHttpProvider(fetcher, source_slug=args.source)
         else:
             feed = resolve_feed(args.file, feed_root(settings))
             provider = SyntheticCsvProvider(feed, source_slug=args.source)
