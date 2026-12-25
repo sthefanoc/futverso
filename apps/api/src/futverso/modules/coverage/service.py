@@ -13,7 +13,7 @@ report only, never the certification, so certifying does not change it.
 import hashlib
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -185,7 +185,9 @@ class CoverageReport:
         }
 
 
-async def _sources(session: AsyncSession, season_id: uuid.UUID) -> list[_SourceUse]:
+async def _sources(
+    session: AsyncSession, season_id: uuid.UUID, withheld: set[uuid.UUID]
+) -> list[_SourceUse]:
     revisions = await matches.season_revision_sources(session, season_id)
     by_record = await provenance.record_sources(
         session, sorted({r.source_record_id for r in revisions}, key=str)
@@ -200,7 +202,7 @@ async def _sources(session: AsyncSession, season_id: uuid.UUID) -> list[_SourceU
                 source.allows_display, set(), set(), revision.last_published_at,
             )  # fmt: skip
         use.fixtures.add(revision.match_id)
-        if revision.counted:
+        if revision.counted and revision.match_id not in withheld:
             use.scores.add(revision.match_id)
         use.last_published_at = max(use.last_published_at, revision.last_published_at)
     return sorted(uses.values(), key=lambda use: use.slug)
@@ -234,7 +236,13 @@ async def season_coverage(session: AsyncSession, season_id: uuid.UUID) -> Covera
     if facts is None:
         raise NotFoundError("Season not found.")
     season_matches = await matches.season_match_facts(session, season_id)
-    sources = await _sources(session, season_id)
+    # A takedown (ADR-030) withholds results: they count as no score, and block.
+    hidden = await provenance.withheld_records(
+        session, [(m.source_record_id, season_id) for m in season_matches if m.source_record_id]
+    )
+    withheld = {m.id for m in season_matches if (m.source_record_id, season_id) in hidden}
+    season_matches = [replace(m, counted=False) if m.id in withheld else m for m in season_matches]
+    sources = await _sources(session, season_id, withheld)
     scopes = await ingestion.linked_scopes(session, season_id)
     health = await ingestion.scope_health(session, scopes)
     assessment = assess(
@@ -247,6 +255,7 @@ async def season_coverage(session: AsyncSession, season_id: uuid.UUID) -> Covera
             open_errors=health.open_errors,
             quarantined=health.quarantined,
             unpublished=health.unpublished,
+            withheld=len(withheld),
         )
     )
     data_version = await matches.season_data_version(

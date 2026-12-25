@@ -89,6 +89,7 @@ class ReasonCode(StrEnum):
     SOURCE_NOT_APPROVED = "SOURCE_NOT_APPROVED"
     OPEN_INGESTION_ERRORS = "OPEN_INGESTION_ERRORS"
     QUARANTINED_RECORDS = "QUARANTINED_RECORDS"
+    RESULTS_WITHHELD = "RESULTS_WITHHELD"  # a source takedown hides results (ADR-030)
     # Incomplete: something is still missing.
     SEASON_NOT_COMPLETED = "SEASON_NOT_COMPLETED"
     SEASON_WITHOUT_STAGES = "SEASON_WITHOUT_STAGES"
@@ -291,6 +292,7 @@ class SeasonInputs:
     open_errors: int = 0  # open error issues in the linked ingestion scopes
     quarantined: int = 0
     unpublished: int = 0
+    withheld: int = 0  # matches whose current result a source takedown withholds
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,6 +337,7 @@ def assess(inputs: SeasonInputs) -> Assessment:
         (ReasonCode.SOURCE_NOT_APPROVED, inputs.unapproved_sources),
         (ReasonCode.OPEN_INGESTION_ERRORS, inputs.open_errors),
         (ReasonCode.QUARANTINED_RECORDS, inputs.quarantined),
+        (ReasonCode.RESULTS_WITHHELD, inputs.withheld),
         (ReasonCode.MATCH_WITHOUT_SOURCE, sum(not m.sourced for m in inputs.matches)),
         (ReasonCode.UNPUBLISHED_RECORDS, inputs.unpublished),
     )

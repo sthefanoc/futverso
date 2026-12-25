@@ -300,6 +300,7 @@ class MatchFact:
     status: MatchStatus
     counted: bool  # the current revision counts for the standings
     sourced: bool  # the current revision cites a source record
+    source_record_id: uuid.UUID | None = None  # the record it cites (takedowns, ADR-030)
 
 
 async def season_match_facts(session: AsyncSession, season_id: uuid.UUID) -> list[MatchFact]:
@@ -308,15 +309,26 @@ async def season_match_facts(session: AsyncSession, season_id: uuid.UUID) -> lis
         select(
             Match.id, Match.stage_id, Match.round_id, Match.home_participation_id,
             Match.away_participation_id, Match.leg, Match.status, MatchRevision.counted,
-            MatchRevision.source_record_id.is_not(None),
+            MatchRevision.source_record_id,
         )
         .join(MatchRevision, MatchRevision.id == Match.current_revision_id)
         .where(Match.season_id == season_id)
         .order_by(Match.id)
     )  # fmt: skip
     return [
-        MatchFact(id_, stage, round_, home, away, leg, MatchStatus(status), counted, sourced)
-        for id_, stage, round_, home, away, leg, status, counted, sourced in rows
+        MatchFact(
+            id_,
+            stage,
+            round_,
+            home,
+            away,
+            leg,
+            MatchStatus(status),
+            counted,
+            record is not None,
+            record,
+        )
+        for id_, stage, round_, home, away, leg, status, counted, record in rows
     ]
 
 

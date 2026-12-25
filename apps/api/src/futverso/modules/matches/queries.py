@@ -7,7 +7,11 @@ reported is exactly the one the items reflect.
 
 Each match carries its ``source_refs`` (ADR-025): the per-match source records linked by
 its published revisions, up to the revision shown, from sources approved for display. They
-cost two batched statements per page, whatever its size.
+cost three batched statements per page, whatever its size.
+
+A match whose current revision comes from a source that withholds the season's results
+(a takedown, ADR-030) reads ``withdrawn``: no status or result, and no reference of a
+withheld source. A ``status`` filter never matches it.
 """
 
 import uuid
@@ -57,6 +61,7 @@ class MatchView:
     home_club_id: uuid.UUID
     away_club_id: uuid.UUID
     source_refs: tuple[SourceRefView, ...] = ()
+    result_withheld: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +121,14 @@ async def _views(session: AsyncSession, rows: Sequence[repository.MatchRow]) -> 
         for participation_id in (row[0].home_participation_id, row[0].away_participation_id)
     }
     clubs = await public.club_ids_for_participations(session, sorted(participations))
-    refs = await _source_refs(session, [(row[0].id, row[1].version) for row in rows])
+    seasons = {row[0].id: row[0].season_id for row in rows}
+    links = await repository.revision_record_links(
+        session, [(row[0].id, row[1].version) for row in rows]
+    )
+    withheld = await provenance.withheld_records(
+        session, [(record_id, seasons[match_id]) for match_id, record_id, _ in links]
+    )
+    refs = await _source_refs(session, links, {record_id for record_id, _ in withheld})
     return [
         MatchView(
             match=match,
@@ -125,19 +137,22 @@ async def _views(session: AsyncSession, rows: Sequence[repository.MatchRow]) -> 
             home_club_id=clubs[match.home_participation_id],
             away_club_id=clubs[match.away_participation_id],
             source_refs=refs.get(match.id, ()),
+            result_withheld=(revision.source_record_id, match.season_id) in withheld,
         )
         for match, revision, published_at in rows
     ]
 
 
 async def _source_refs(
-    session: AsyncSession, bounds: Sequence[tuple[uuid.UUID, int]]
+    session: AsyncSession,
+    links: Sequence[tuple[uuid.UUID, uuid.UUID, int]],
+    withheld: set[uuid.UUID],
 ) -> dict[uuid.UUID, tuple[SourceRefView, ...]]:
     """``match id -> refs`` sorted by source then external id: one entry per (source,
-    external id), with the latest version and the reference of its latest record."""
-    links = await repository.revision_record_links(session, bounds)
+    external id), with the latest version and the reference of its latest record. The
+    ``withheld`` records are left out."""
     records = await provenance.displayable_match_records(
-        session, sorted({record_id for _, record_id, _ in links}, key=str)
+        session, sorted({record_id for _, record_id, _ in links} - withheld, key=str)
     )
     latest: dict[uuid.UUID, dict[tuple[str, str], SourceRefView]] = {}
     for match_id, record_id, version in links:
@@ -165,8 +180,8 @@ async def list_matches(
 ) -> MatchPage:
     """Current matches in kickoff order. Unknown filter ids give an empty page, not 404.
 
-    One keyset query, one batched club lookup and at most two batched source-reference
-    statements per page. The cursor is validated before any query.
+    One keyset query, one batched club lookup and at most three batched source-reference
+    and takedown statements per page. The cursor is validated before any query.
     """
     after = _after(cursor, query)
     await _snapshot(session)
@@ -186,6 +201,9 @@ async def list_matches(
         status=query.status,
         date_from=query.date_from,
         date_to=query.date_to,
+        hidden=None
+        if query.status is None
+        else provenance.withheld_clause(MatchRevision.source_record_id, Match.season_id),
     )
     rows = await repository.list_matches(session, filters, after=after, fetch=limit + 1)
     items = await _views(session, rows[:limit])
