@@ -11,6 +11,7 @@ No Celery here, and no publication: ``ingest approve`` stays a manual step.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, ClassVar, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -120,12 +121,14 @@ async def backfill(
     resume: bool = False,
     limit: int | None = None,
     max_pages: int | None = None,
+    now: datetime | None = None,
 ) -> BackfillReport:
     """Syncs then reconciles each season; ``limit`` caps the seasons synced or resumed
-    (skipped ones do not count) and lists the rest in ``remaining``. Raises
+    (skipped ones do not count) and lists the rest in ``remaining``. A real source's
+    scope fetched within its interval fails with ``FETCH_TOO_SOON`` (ADR-031). Raises
     ``BackfillFailedError`` at the first failure, with the partial report."""
     report = BackfillReport(competition_ref)
-    await service.ensure_ingestible(session, source_id, provider_slug=provider.source_slug)
+    await service.ensure_ingestible(session, source_id, provider=provider)
     try:
         seasons = await plan_seasons(provider, competition_ref, season_refs)
     except AppError as exc:
@@ -146,7 +149,7 @@ async def backfill(
             resume_run_id = latest.id if resume and latest and status == RunStatus.FAILED else None
             result = await scheduled.sync_and_reconcile(
                 session, provider=provider, source_id=source_id, season_ref=season_ref,
-                actor=actor, resume_run_id=resume_run_id, max_pages=max_pages,
+                actor=actor, resume_run_id=resume_run_id, max_pages=max_pages, now=now,
             )  # fmt: skip
         except AppError as exc:
             report.remaining, report.requests = seasons[index:], _requests(provider)
