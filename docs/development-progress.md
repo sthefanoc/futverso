@@ -901,13 +901,14 @@ pytest-socket on. The real excerpt was captured once by the orchestrator (N12; p
 compared in an explicit order or as sets.
 
 - `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
-- `pytest --cov=futverso`: 1207 passed (PostgreSQL and Redis tests required) before the
-  last 16 item-shape tests were added; total coverage 99%; `ingestion/providers.py`,
-  `cli/ingest.py`, `ingestion/backfill.py` and `ingestion/http_client.py` 100%,
-  `ingestion/openfootball.py` 100% of lines.
+- `pytest --cov=futverso`: 1225 passed (PostgreSQL and Redis tests required); total
+  coverage 99%; `ingestion/openfootball.py`, `ingestion/providers.py`, `cli/ingest.py`,
+  `ingestion/backfill.py` and `ingestion/http_client.py` 100%.
 - The new and changed tests (`test_openfootball`, `test_http_client`,
   `test_import_boundaries`, `test_openfootball_sync`, `test_openfootball_backfill`) ran
-  three times: 139 passed each time.
+  three times: 141 passed each time.
+- Review fixes: upstream `et` (the score after extra time) is stored as extra-time goals
+  (`et − ft`, ADR-008), and a kickoff in a DST gap is refused (`time_nonexistent`).
 - `uv lock --check` and `uv audit --locked` (uv 0.14.0): clean; the lock adds only
   `tzdata` to the project's runtime dependencies (already locked at 2026.6).
 - The API image builds (local Docker, uncommitted sandbox build context); inside it, with
