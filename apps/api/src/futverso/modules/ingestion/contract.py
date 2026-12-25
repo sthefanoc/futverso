@@ -198,14 +198,17 @@ class FootballProvider(Protocol):
 
 
 class ProviderError(Exception):
-    """A provider failure with a fixed code; never carries source data or paths."""
+    """A provider failure with a fixed code; never carries source data, paths or URLs.
+
+    ``retry_after_s`` is the source's own ``Retry-After``, when it sent one (ADR-028)."""
 
     code: ClassVar[str] = "PROVIDER_ERROR"
     retryable: ClassVar[bool] = False
 
-    def __init__(self, detail: str) -> None:
+    def __init__(self, detail: str, *, retry_after_s: float | None = None) -> None:
         super().__init__(detail)
         self.detail = detail
+        self.retry_after_s = retry_after_s
 
 
 class ProviderUnavailableError(ProviderError):
