@@ -58,7 +58,8 @@ fictional `.example` feed only, without any network access.
   allowed hosts are unset. `deadline_s` is three times the timeout.
 - `HttpFetcher(policy, *, transport, rng, clock, now, sleep)` wraps one
   `httpx.AsyncClient(follow_redirects=False, trust_env=False)` with
-  `Accept: application/json` and `User-Agent: futverso-ingestion`. `trust_env=False`
+  `Accept: application/json` and `User-Agent: futverso-ingestion`. It is not safe for
+  concurrent calls: one request in flight (D14). `trust_env=False`
   ignores proxy variables and `.netrc`. The API key is added per request in
   `INGEST_HTTP_API_KEY_HEADER`; never in a URL, a log or an error.
 - Before anything is sent, the request's scheme and host are checked against the policy
@@ -77,7 +78,7 @@ fictional `.example` feed only, without any network access.
 
 | Condition | Code | `retryable` | Retried in process |
 |---|---|---|---|
-| Host or scheme not allowed | `HOST_NOT_ALLOWED` | no | — (nothing sent) |
+| Host or scheme not allowed, or an invalid URL | `HOST_NOT_ALLOWED` | no | — (nothing sent) |
 | HTTP settings missing | `HTTP_NOT_CONFIGURED` | no | — |
 | 3xx | `UNEXPECTED_REDIRECT` | no | no |
 | 401, 403 | `SOURCE_UNAUTHORIZED` | no | no |
@@ -88,7 +89,7 @@ fictional `.example` feed only, without any network access.
 | 429 | `SOURCE_RATE_LIMITED` (+ `retry_after_s`) | yes | yes, within the cap |
 | body over the cap | `RESPONSE_TOO_LARGE` | no | no |
 | budget spent | `REQUEST_BUDGET_EXHAUSTED` | no | no |
-| not JSON, bad shape, bad `next_cursor`, page too large | `INVALID_SCHEMA` | no | no |
+| not JSON, undecodable body, bad shape, bad `next_cursor`, page too large | `INVALID_SCHEMA` | no | no |
 | bad input cursor | `INVALID_CURSOR` | no | no |
 
 `ProviderError` gains an optional per-instance `retry_after_s`; `IngestionSourceError`

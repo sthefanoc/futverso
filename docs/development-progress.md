@@ -869,13 +869,13 @@ cluster; CI runs PostgreSQL 17) and Redis. No test opens a socket to a non-local
 (`pytest-socket` stays on; `httpx.MockTransport` and `ASGITransport` only):
 
 - `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
-- `pytest --cov=futverso`: 1105 passed (PostgreSQL and Redis tests required); total
+- `pytest --cov=futverso`: 1107 passed (PostgreSQL and Redis tests required); total
   coverage 99%; `modules/ingestion/http_client.py`, `modules/ingestion/fictional_http.py`,
   `seed/fictional_feed.py`, `workers/ingestion.py`, `core/logging.py` and
   `modules/ingestion/synthetic_csv.py` 100%.
 - The new and changed tests (`test_http_client`, `test_fictional_http`,
   `test_fictional_feed`, `test_ingest_http_config`, `test_worker_ingestion`,
-  `test_logging`, `test_import_boundaries`, `test_scheduled_sync`) ran three times: 181
+  `test_logging`, `test_import_boundaries`, `test_scheduled_sync`) ran three times: 183
   passed each time. Waits go through a fake clock and a seeded RNG; nothing sleeps.
 - `alembic check`: clean (no migration). OpenAPI export check: unchanged.
   `uv lock --check`: in sync. `uv audit`: no known vulnerabilities.
