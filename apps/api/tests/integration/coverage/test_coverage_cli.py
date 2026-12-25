@@ -109,3 +109,76 @@ async def test_coverage_through_the_cli(cli: Any) -> None:
     await cli("ingest", "reconcile", *scope_2032, *ACTOR)
     [blocked] = (await cli("ingest", "report", *scope_2032))["result"]["coverage"]
     assert (blocked["status"], blocked["reasons"][0]) == ("blocked", "OPEN_INGESTION_ERRORS")
+
+
+def test_the_certification_arguments_are_validated() -> None:
+    base = ["coverage", "certify", "--season", SEASON, *ACTOR]
+    for extra in (
+        ["--expect-report", "A" * 64, "--note", "ok"],  # uppercase
+        ["--expect-report", "a" * 63, "--note", "ok"],
+        ["--expect-report", "a" * 64, "--note", "   "],
+        ["--expect-report", "a" * 64, "--note", "x" * 501],
+        ["--note", "ok"],  # the checksum is required
+    ):
+        with pytest.raises(SystemExit) as exc:
+            admin.parse_args([*base, *extra])
+        assert exc.value.code == 2
+    args = admin.parse_args([*base, "--expect-report", "a" * 64, "--note", "ok"])
+    assert (args.command, args.expect_report) == ("coverage certify", "a" * 64)
+    with pytest.raises(SystemExit):
+        admin.parse_args(["coverage", "revoke", "--season", SEASON, "--note", "ok"])  # no actor
+
+
+async def test_certify_lapse_and_revoke_through_the_cli(cli: Any) -> None:
+    await cli("seed-demo")
+    season = ["--season", "liga-ficticia-demo/2031"]
+    checksum = (await cli("coverage", "show", *season))["result"]["report_checksum"]
+
+    dry = await cli("coverage", "certify", *season, "--expect-report", checksum,
+                    "--note", "Checked", *ACTOR, "--dry-run")  # fmt: skip
+    assert (dry["dry_run"], dry["result"]["status"]) == (True, "complete")
+    shown = (await cli("coverage", "show", *season))["result"]
+    assert shown["certification"]["state"] == "none"  # the dry run kept nothing
+
+    stale = await cli("coverage", "certify", *season, "--expect-report", "0" * 64,
+                      "--note", "Checked", *ACTOR, code=1)  # fmt: skip
+    assert stale["error"]["code"] == "REPORT_STALE"
+    done = await cli("coverage", "certify", *season, "--expect-report", checksum,
+                     "--note", "Checked", *ACTOR)  # fmt: skip
+    assert (done["result"]["recorded"], done["result"]["already_certified"]) == (True, False)
+    assert done["result"]["certification"]["actor"] == "cli:ops"
+    again = await cli("coverage", "certify", *season, "--expect-report", checksum,
+                      "--note", "Again", *ACTOR)  # fmt: skip
+    assert again["result"]["already_certified"] is True
+    shown = (await cli("coverage", "show", *season))["result"]
+    assert (shown["status"], shown["reasons"]) == ("complete", [])
+
+    # A new release of the season (a points deduction) lapses the certification.
+    await cli("add-adjustment", "--competition", "liga-ficticia-demo", "--season", "2031",
+              "--stage", "pontos-corridos", "--club", "crestolo-fc", "--points", "-3",
+              "--reason", "Fictional", "--effective-on", "2031-05-01", *ACTOR)  # fmt: skip
+    shown = (await cli("coverage", "show", *season))["result"]
+    assert (shown["status"], shown["certification"]["state"]) == ("partial", "lapsed")
+    assert shown["data_version"] > shown["certification"]["data_version"]
+    assert shown["report_checksum"] != checksum
+
+    revoked = await cli("coverage", "revoke", *season, "--note", "Data changed", *ACTOR)
+    assert revoked["result"]["certification"]["state"] == "revoked"
+    twice = await cli("coverage", "revoke", *season, "--note", "Again", *ACTOR, code=1)
+    assert twice["error"]["code"] == "NOT_CERTIFIED"
+    recertified = await cli("coverage", "certify", *season, "--expect-report",
+                            shown["report_checksum"], "--note", "Rechecked", *ACTOR)  # fmt: skip
+    assert recertified["result"]["certification"]["state"] == "certified"
+
+    early = (await cli("coverage", "show", "--season", SEASON))["result"]["report_checksum"]
+    not_ready = await cli("coverage", "certify", "--season", SEASON, "--expect-report", early,
+                          "--note", "Too early", *ACTOR, code=1)  # fmt: skip
+    assert not_ready["error"]["code"] == "COVERAGE_NOT_CERTIFIABLE"
+    assert not_ready["reasons"] == [
+        "SEASON_NOT_COMPLETED",
+        "FIXTURES_INCOMPLETE",
+        "SCORES_INCOMPLETE",
+    ]
+    unknown = await cli("coverage", "revoke", "--season", "liga-ficticia-demo/1999",
+                        "--note", "x", *ACTOR, code=1)  # fmt: skip
+    assert unknown["error"]["code"] == "UNKNOWN_SEASON"

@@ -371,3 +371,16 @@ async def season_data_version(
     )
     version = await session.scalar(select(func.coalesce(func.greatest(revisions, adjustments), 0)))
     return int(version or 0)
+
+
+# Certification and the coverage API (task 03.5b, ADR-026).
+
+
+async def lock_publication(session: AsyncSession) -> None:
+    """Wait for any release in progress and hold off new ones until the transaction ends."""
+    await repository.lock_publication(session)
+
+
+async def latest_dataset_version(session: AsyncSession) -> int | None:
+    """The latest dataset release; ``None`` before the first. One query."""
+    return await repository.latest_dataset_version(session)

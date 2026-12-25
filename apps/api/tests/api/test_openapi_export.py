@@ -35,6 +35,8 @@ def test_schema_content() -> None:
         "/api/v1/version",
         *CATALOG_ERRORS,
         *MATCH_ERRORS,
+        *COVERAGE_ERRORS,
+        *SOURCE_ERRORS,
     }
     for probe in ("/health/live", "/health/ready"):
         assert set(schema["paths"][probe]) == {"get", "head"}
@@ -56,10 +58,18 @@ MATCH_ERRORS = {
     "/api/v1/matches": {"400", "422", "500"},
     "/api/v1/matches/{match_id}": {"404", "422", "500"},
 }
+COVERAGE_ERRORS = {"/api/v1/seasons/{season_id}/coverage": {"404", "422", "500"}}
+SOURCE_ERRORS = {"/api/v1/sources": {"400", "422", "500"}}
 
 
 @pytest.mark.parametrize(
-    ("tag", "routes"), [("catalog", CATALOG_ERRORS), ("matches", MATCH_ERRORS)]
+    ("tag", "routes"),
+    [
+        ("catalog", CATALOG_ERRORS),
+        ("matches", MATCH_ERRORS),
+        ("coverage", COVERAGE_ERRORS),
+        ("sources", SOURCE_ERRORS),
+    ],
 )
 def test_routes_declare_problem_responses(tag: str, routes: dict[str, set[str]]) -> None:
     paths = openapi.build_schema()["paths"]
@@ -145,3 +155,16 @@ def test_requires_output_outside_source_checkout(
     explicit = tmp_path / "explicit.json"
     assert openapi.main(["export", "--output", str(explicit)]) == 0
     assert explicit.is_file()
+
+
+def test_coverage_and_source_schemas_hide_private_fields() -> None:
+    schemas = openapi.build_schema()["components"]["schemas"]
+    assert set(schemas["SeasonCoverage"]["properties"]).isdisjoint({"report_checksum", "ingestion"})
+    assert set(schemas["CoverageCertification"]["properties"]) == {
+        "state",
+        "data_version",
+        "recorded_at",
+    }
+    assert set(schemas["Source"]["properties"]) == {
+        "id", "slug", "name", "kind", "homepage_url", "attribution", "is_synthetic",
+    }  # fmt: skip

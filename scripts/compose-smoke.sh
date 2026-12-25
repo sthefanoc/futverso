@@ -292,6 +292,41 @@ if coverage 1999 > "$tmp/coverage-1999.json" 2>/dev/null; then fail "season 1999
 [[ "$(jq -r .error.code "$tmp/coverage-1999.json")" == "UNKNOWN_SEASON" ]] || fail "expected UNKNOWN_SEASON"
 pass "exit 1, UNKNOWN_SEASON"
 
+# Certification and the public coverage API (ADR-026, task 03.5b).
+certify() {
+  dc exec -T api python -m futverso.cli.admin coverage certify --season "liga-ficticia-demo/$1" \
+    --expect-report "$2" --note "Checked by the compose smoke test" --actor smoke:coverage
+}
+
+current="sources via web proxy"
+code="$(http_status "${WEB}/api/v1/sources" "$tmp/sources.json")"
+[[ "$code" == "200" ]] || fail "GET /api/v1/sources returned ${code}"
+got="$(jq -r '[.items[].slug] | join(",")' "$tmp/sources.json")"
+[[ "$got" == "futverso-demo" ]] || fail "expected futverso-demo, got ${got}"
+pass "GET /api/v1/sources 200: ${got}"
+
+current="certify 2031"
+t0=$(now_ms)
+checksum_2031="$(jq -r .result.report_checksum "$tmp/coverage-2031.json")"
+certify 2031 "$checksum_2031" > "$tmp/certify-2031.json" \
+  || fail "certify failed: $(head -c 300 "$tmp/certify-2031.json")"
+got="$(jq -r '.result | [.recorded, .status, .certification.state] | map(tostring) | join("/")' \
+  "$tmp/certify-2031.json")"
+[[ "$got" == "true/complete/certified" ]] || fail "unexpected ${got}"
+season_2031="$(jq -r .result.season_id "$tmp/certify-2031.json")"
+code="$(http_status "${WEB}/api/v1/seasons/${season_2031}/coverage" "$tmp/api-coverage-2031.json")"
+[[ "$code" == "200" ]] || fail "GET 2031 coverage returned ${code}"
+got="$(jq -r '[.data.status, .data.certification.state, (.data.reasons | length),
+  .meta.dataset_version] | map(tostring) | join("/")' "$tmp/api-coverage-2031.json")"
+[[ "$got" == "complete/certified/0/12" ]] || fail "unexpected API coverage ${got}"
+if grep -q '"report_checksum"\|"actor"\|"ingestion"' "$tmp/api-coverage-2031.json"; then
+  fail "the public coverage exposes a private field"
+fi
+certify 2031 "$checksum_2031" > "$tmp/certify-again.json" || fail "second certify failed"
+[[ "$(jq -r .result.already_certified "$tmp/certify-again.json")" == "true" ]] \
+  || fail "expected already_certified"
+pass "recorded, API ${got}; second run already_certified in $(( ($(now_ms) - t0) / 1000 ))s"
+
 # Ingestion (ADR-023): the packaged fictional feed (6 rows of the seeded 2032 season),
 # staged and reconciled through the admin CLI. Its season, stage and round are not mapped,
 # so all 6 records stay quarantined with one issue each; a second sync stages nothing.
@@ -400,6 +435,19 @@ got="$(jq -r "$summary" "$tmp/coverage-2033.json")/$(jq -r \
 expected="partial/false/SEASON_NOT_COMPLETED,FIXTURES_INCOMPLETE,SCORES_INCOMPLETE,NOT_CERTIFIED/10/380/0/0"
 [[ "$got" == "$expected" ]] || fail "unexpected ${got}"
 pass "${got} in $(( $(now_ms) - t0 )) ms"
+
+current="certify 2033 refused"
+checksum_2033="$(jq -r .result.report_checksum "$tmp/coverage-2033.json")"
+if certify 2033 "$checksum_2033" > "$tmp/certify-2033.json"; then fail "2033 was certified"; fi
+[[ "$(jq -r .error.code "$tmp/certify-2033.json")" == "COVERAGE_NOT_CERTIFIABLE" ]] \
+  || fail "expected COVERAGE_NOT_CERTIFIABLE: $(head -c 300 "$tmp/certify-2033.json")"
+code="$(http_status "${WEB}/api/v1/seasons/${season_2033}/coverage" "$tmp/api-coverage-2033.json")"
+[[ "$code" == "200" ]] || fail "GET 2033 coverage returned ${code}"
+got="$(jq -r '[.data.status, .data.certification.state, .data.features.fixtures.observed_count,
+  .data.features.fixtures.expected_count, .meta.dataset_version] | map(tostring) | join("/")' \
+  "$tmp/api-coverage-2033.json")"
+[[ "$got" == "partial/none/10/380/13" ]] || fail "unexpected API coverage ${got}"
+pass "exit 1, COVERAGE_NOT_CERTIFIABLE; API ${got}"
 
 current="2033 ingest report coverage"
 ingest report "${scope_2033[@]}" > "$tmp/report-2033.json" || fail "ingest report failed"

@@ -2,6 +2,7 @@ from sqlalchemy import DateTime
 
 import futverso.core.events  # pyright: ignore[reportUnusedImport]
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
+import futverso.modules.coverage.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.ingestion.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.matches.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.provenance.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
@@ -42,13 +43,22 @@ NO_UPDATED_AT_TABLES = {
     "source_record",
     "outbox_event",
     "staging_record",
+    # Certifications (03.5b): append-only.
+    "season_certification",
+    "source_coverage",
 }
+COVERAGE_TABLES = {"season_certification", "source_coverage"}
 POSTGRES_MAX_IDENTIFIER = 63
 
 
 def test_models_register_every_module_table() -> None:
     assert set(Base.metadata.tables) == (
-        CATALOG_TABLES | MATCH_TABLES | PROVENANCE_TABLES | CORE_TABLES | INGESTION_TABLES
+        CATALOG_TABLES
+        | MATCH_TABLES
+        | PROVENANCE_TABLES
+        | CORE_TABLES
+        | INGESTION_TABLES
+        | COVERAGE_TABLES
     )
 
 
@@ -87,6 +97,7 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
     from futverso.modules.catalog.service import (
         _CONSTRAINT_ERRORS,  # pyright: ignore[reportPrivateUsage]
     )
+    from futverso.modules.coverage.errors import CONSTRAINT_ERRORS as COVERAGE_ERRORS
     from futverso.modules.ingestion.errors import CONSTRAINT_ERRORS as INGESTION_ERRORS
     from futverso.modules.matches.errors import CONSTRAINT_ERRORS as MATCH_CONSTRAINT_ERRORS
     from futverso.modules.provenance.errors import CONSTRAINT_ERRORS as PROVENANCE_ERRORS
@@ -96,6 +107,7 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
         **MATCH_CONSTRAINT_ERRORS,
         **PROVENANCE_ERRORS,
         **INGESTION_ERRORS,
+        **COVERAGE_ERRORS,
     }
 
     unmapped: list[str] = []

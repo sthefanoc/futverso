@@ -8,6 +8,7 @@ import pytest
 
 from futverso.modules.catalog.public import MemberFact, StageFacts, StageType
 from futverso.modules.coverage.rules import (
+    CertificationState,
     CoverageStatus,
     FeatureStatus,
     Reason,
@@ -15,6 +16,7 @@ from futverso.modules.coverage.rules import (
     SeasonInputs,
     Severity,
     assess,
+    certification_state,
     check_stage,
     feature,
     grade,
@@ -329,3 +331,19 @@ def test_a_stage_result_as_a_dict() -> None:
         "fixtures": {"expected_count": 6, "observed_count": 5, "status": "incomplete"},
         "scores": {"expected_count": 6, "observed_count": 5, "status": "incomplete"},
     }
+
+
+@pytest.mark.parametrize(
+    ("action", "version", "ready", "state"),
+    [
+        (None, None, True, CertificationState.NONE),
+        ("revoke", 6, True, CertificationState.REVOKED),
+        ("certify", 6, True, CertificationState.CERTIFIED),
+        ("certify", 5, True, CertificationState.LAPSED),  # a later release
+        ("certify", 6, False, CertificationState.LAPSED),  # a new reason
+    ],
+)
+def test_certification_state(
+    action: str | None, version: int | None, ready: bool, state: CertificationState
+) -> None:
+    assert certification_state(action, version, 6, ready=ready) == state
