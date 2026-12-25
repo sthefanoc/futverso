@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 AppEnv = Literal["local", "test", "staging", "production"]
@@ -20,6 +20,18 @@ _ACCEPTED_SCHEMES = frozenset({"postgres", "postgresql", _ASYNC_DRIVER_SCHEME})
 _LOG_LEVELS = frozenset({"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"})
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _DOCS_ENABLED_BY_DEFAULT: frozenset[AppEnv] = frozenset({"local", "test"})
+MAX_SYNC_SCOPES = 20
+
+
+class ScheduledScope(BaseModel):
+    """One scope the scheduled ingestion sync covers (ADR-027): a synthetic source's slug,
+    its season reference and a plain ``.csv`` name inside the feed directory."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    source: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)
+    season_ref: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$")
+    file: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.csv$")
 
 
 def normalize_database_url(raw: str) -> str:
@@ -70,6 +82,13 @@ class Settings(BaseSettings):
     # Directory the admin CLI's ``ingest sync`` reads feed files from (absolute, existing).
     # Unset: the packaged fictional feeds (futverso/seed/ingestion).
     INGEST_FILES_DIR: Path | None = None
+    # Scheduled ingestion sync (ADR-027). Off by default; enabling it needs scopes.
+    INGEST_SCHEDULE_ENABLED: bool = False
+    INGEST_SYNC_SCOPES: list[ScheduledScope] = Field(
+        default_factory=list[ScheduledScope], max_length=MAX_SYNC_SCOPES
+    )
+    INGEST_SYNC_INTERVAL_SECONDS: float = Field(default=900, ge=60, le=86400)
+    INGEST_SYNC_MAX_RETRIES: int = Field(default=3, ge=0, le=10)
 
     @field_validator("DATABASE_URL", "MIGRATION_DATABASE_URL", mode="before")
     @classmethod
@@ -92,6 +111,24 @@ class Settings(BaseSettings):
                 raise ValueError(msg)
             return path
         return value
+
+    @field_validator("INGEST_SYNC_SCOPES")
+    @classmethod
+    def _unique_scopes(cls, value: list[ScheduledScope]) -> list[ScheduledScope]:
+        if len({(scope.source, scope.season_ref) for scope in value}) != len(value):
+            msg = "INGEST_SYNC_SCOPES lists a source and season reference more than once"
+            raise ValueError(msg)
+        return value
+
+    @model_validator(mode="after")
+    def _schedule_needs_scopes(self) -> "Settings":
+        if self.INGEST_SCHEDULE_ENABLED and not self.INGEST_SYNC_SCOPES:
+            msg = (
+                "INGEST_SYNC_SCOPES must list at least one scope when "
+                "INGEST_SCHEDULE_ENABLED is true"
+            )
+            raise ValueError(msg)
+        return self
 
     @field_validator("LOG_LEVEL", mode="before")
     @classmethod

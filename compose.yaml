@@ -22,14 +22,22 @@ x-worker: &worker
   environment:
     APP_ENV: ${APP_ENV:-local}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    # Required by Settings; no task uses the database yet. When the first one does, add
-    # `migrate: service_completed_successfully` to depends_on.
     DATABASE_URL: *database-url
     REDIS_URL: redis://redis:6379/0
     WORKER_HEARTBEAT_SECONDS: ${WORKER_HEARTBEAT_SECONDS:-300}
+    # Scheduled ingestion sync (ADR-027): off unless enabled in .env.
+    INGEST_SCHEDULE_ENABLED: ${INGEST_SCHEDULE_ENABLED:-false}
+    INGEST_SYNC_SCOPES: ${INGEST_SYNC_SCOPES:-[]}
+    INGEST_SYNC_INTERVAL_SECONDS: ${INGEST_SYNC_INTERVAL_SECONDS:-900}
+    INGEST_SYNC_MAX_RETRIES: ${INGEST_SYNC_MAX_RETRIES:-3}
+  # Ingestion jobs write to the database: start only once it is migrated.
   depends_on:
     redis:
       condition: service_healthy
+    postgres:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
   restart: unless-stopped
 
 services:

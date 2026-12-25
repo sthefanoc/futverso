@@ -104,6 +104,24 @@ COVERAGE_ROUTINES = (
     },
     {"coverage_row_immutable", "coverage_snapshot_of_certify"},
 )
+COVERAGE = "fe4cac80754b"
+JOB_ROUTINES = ({"trg_job_run_guard"}, {"core_job_run_guard"})
+
+
+def _insert_job(url: str) -> None:
+    engine = create_engine(_sync_url(url))
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO job_run (task_name, task_id, job_key, status, attempts,"
+                    " max_attempts, error_code, actor, ended_at) VALUES"
+                    " ('futverso.ingestion.sync_scope', 'migration-task', 'ingestion.sync:x',"
+                    " 'dead', 1, 1, 'UNKNOWN_SOURCE', 'worker:test', now())"
+                )
+            )
+    finally:
+        engine.dispose()
 
 
 def _columns(url: str, table: str) -> set[str]:
@@ -187,6 +205,7 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         *INGESTION_TABLES,
         *RECONCILIATION_TABLES,
         *COVERAGE_TABLES,
+        "job_run",
     }
     assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
     adjustment_routines = (
@@ -206,15 +225,27 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         ingestion_routines[0] | RECONCILIATION_ROUTINES[0],
         ingestion_routines[1] | RECONCILIATION_ROUTINES[1],
     )
-    assert _routines(fresh_database_url) == (
+    coverage_routines = (
         reconciliation_routines[0] | COVERAGE_ROUTINES[0],
         reconciliation_routines[1] | COVERAGE_ROUTINES[1],
+    )
+    assert _routines(fresh_database_url) == (
+        coverage_routines[0] | JOB_ROUTINES[0],
+        coverage_routines[1] | JOB_ROUTINES[1],
     )
     assert "source_id" in _columns(fresh_database_url, "club_alias")
     assert "source_record_id" in _columns(fresh_database_url, "match_revision")
     assert "uq_source_record_id_source_id" in _unique_constraints(fresh_database_url)
 
     command.check(config)  # raises if models and schema drift
+
+    _insert_job(fresh_database_url)  # the downgrade drops the table with its rows
+    command.downgrade(config, COVERAGE)
+    assert "job_run" not in _tables(fresh_database_url)
+    assert _routines(fresh_database_url) == coverage_routines
+    command.upgrade(config, "head")
+    _insert_job(fresh_database_url)
+    command.downgrade(config, COVERAGE)
 
     command.downgrade(config, PUBLICATION)
     assert not _tables(fresh_database_url) & COVERAGE_TABLES

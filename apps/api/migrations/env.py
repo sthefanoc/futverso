@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 # Importing a module's models registers its tables on Base.metadata (autogenerate and
 # ``alembic check``). Add every new domain module here.
 import futverso.core.events  # pyright: ignore[reportUnusedImport]
+import futverso.core.jobs  # pyright: ignore[reportUnusedImport]
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.coverage.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.ingestion.models  # pyright: ignore[reportUnusedImport]

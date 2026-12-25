@@ -1,6 +1,7 @@
 from sqlalchemy import DateTime
 
 import futverso.core.events  # pyright: ignore[reportUnusedImport]
+import futverso.core.jobs  # pyright: ignore[reportUnusedImport]
 import futverso.modules.catalog.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.coverage.models  # pyright: ignore[reportUnusedImport]
 import futverso.modules.ingestion.models  # pyright: ignore[reportUnusedImport]
@@ -23,7 +24,7 @@ CATALOG_TABLES = {
 }
 MATCH_TABLES = {"dataset_release", "match", "match_revision", "point_adjustment"}
 PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
-CORE_TABLES = {"outbox_event"}
+CORE_TABLES = {"outbox_event", "job_run"}
 INGESTION_TABLES = {
     "ingestion_run",
     "staging_record",
@@ -31,7 +32,8 @@ INGESTION_TABLES = {
     "staging_reconciliation",
 }
 # Append-only tables: no ``updated_at``. A release has ``published_at`` instead of
-# ``created_at``.
+# ``created_at``, a job (03.6) ``started_at``.
+CREATED_COLUMN = {"dataset_release": "published_at", "job_run": "started_at"}
 # ``source_record`` only allows purging its payload: it has no ``updated_at`` either, nor
 # has ``outbox_event``, whose delivery columns say when it changed. A staged record only
 # changes its validation state.
@@ -81,7 +83,7 @@ def test_every_datetime_column_is_timezone_aware() -> None:
 
 def test_timestamps_except_on_immutable_tables() -> None:
     for name, table in Base.metadata.tables.items():
-        created = "published_at" if name == "dataset_release" else "created_at"
+        created = CREATED_COLUMN.get(name, "created_at")
         assert created in table.columns, name
         assert ("updated_at" in table.columns) == (name not in NO_UPDATED_AT_TABLES), name
 
@@ -94,6 +96,7 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
     """
     from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 
+    from futverso.core.errors import AppError
     from futverso.modules.catalog.service import (
         _CONSTRAINT_ERRORS,  # pyright: ignore[reportPrivateUsage]
     )
@@ -110,7 +113,9 @@ def test_every_violable_constraint_maps_to_a_domain_error() -> None:
         **COVERAGE_ERRORS,
     }
 
+    # Only written by an ``ON CONFLICT (task_id)`` upsert (``jobs.begin_attempt``).
     unmapped: list[str] = []
+    mapped["uq_job_run_task_id"] = AppError("unused")
     for table in Base.metadata.tables.values():
         for constraint in table.constraints:
             if isinstance(constraint, UniqueConstraint):
