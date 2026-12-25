@@ -5,8 +5,8 @@
 
 ## Amended by 03.7a
 
-[ADR-028](ADR-028-http-provider-harness-and-backfill.md) (pending owner confirmation
-before merge): beside the synthetic-only guard, an HTTP provider may only reach the hosts
+[ADR-028](ADR-028-http-provider-harness-and-backfill.md) (approved by the owner on
+2026-12-25): beside the synthetic-only guard, an HTTP provider may only reach the hosts
 of `INGEST_HTTP_ALLOWED_HOSTS`, and before the licence gate (G1) every one of them must be
 an RFC 2606 `.example` name, checked when the settings load. `ProviderError` gains an
 optional `retry_after_s`, carried by `IngestionSourceError`. The source check becomes the

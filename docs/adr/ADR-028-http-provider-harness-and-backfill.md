@@ -1,7 +1,7 @@
 # ADR-028: HTTP provider harness and the backfill command
 
-- Status: Proposed. Decisions D1–D14 below use the recommended defaults of the 03.7 plan and
-  are **pending owner confirmation before merge**.
+- Status: Accepted. Decisions D1–D14 below use the recommended defaults of the 03.7 plan and
+  were **approved by the owner on 2026-12-25**.
 - Date: 2026-12-25
 - Scope: 03.7a (the HTTP harness, this PR). The backfill section is completed by 03.7b.
 
@@ -17,7 +17,7 @@ fictional `.example` feed only, without any network access.
 
 ## Decision
 
-### Owner decisions (pending owner confirmation before merge)
+### Owner decisions (approved by the owner on 2026-12-25)
 
 1. **D1 Split:** 03.7a builds the harness; 03.7b adds `ingest backfill`, the Compose feed
    service and the smoke steps.

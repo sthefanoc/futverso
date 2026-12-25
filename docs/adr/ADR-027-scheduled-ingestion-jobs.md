@@ -7,7 +7,7 @@
 ## Amended by 03.7a
 
 [ADR-028](ADR-028-http-provider-harness-and-backfill.md) (the HTTP harness; its decisions
-are pending owner confirmation before merge) changes two points below:
+were approved by the owner on 2026-12-25) changes two points below:
 
 - **Classification:** `SOURCE_TIMEOUT` and `SOURCE_RATE_LIMITED` retry like
   `SOURCE_UNAVAILABLE`; `HOST_NOT_ALLOWED`, `HTTP_NOT_CONFIGURED`, `UNEXPECTED_REDIRECT`,
