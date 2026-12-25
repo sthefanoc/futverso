@@ -480,6 +480,52 @@ code="$(http_status "${WEB}/api/v1/matches/${seeded}" "$tmp/seeded.json")"
 [[ "$(jq -c '.source_refs' "$tmp/seeded.json")" == "[]" ]] || fail "a seeded match has refs"
 pass "source_refs []"
 
+# Scheduled ingestion (ADR-027): the schedule is off by default, so beat has only the
+# heartbeat; the job is triggered through the broker and runs on the worker. The 2032 scope
+# was staged above, so the worker's run stages nothing (idempotent) and publishes nothing.
+current="ingestion schedule off by default"
+entries="$(dc exec -T beat python -c 'from futverso.workers.celery_app import app
+print(",".join(sorted(app.conf.beat_schedule)))' | tr -d '[:space:]')" || fail "could not read the beat schedule"
+[[ "$entries" == "system-heartbeat" ]] || fail "expected only system-heartbeat, got ${entries}"
+pass "beat schedule: ${entries}"
+
+ingest_job() { dc exec -T worker python -m futverso.cli.ingest_job --season-ref 2032 \
+  --file futverso-demo-feed-2032.csv --timeout 120 "$@"; }
+
+current="ingestion job on the worker"
+t0=$(now_ms)
+ingest_job --source futverso-demo > "$tmp/job.json" || fail "ingest_job failed: $(head -c 300 "$tmp/job.json")"
+got="$(jq -r '[.status, .attempts, .run.status, .run.records_staged, .run.records_unchanged,
+  .reconciliation.outcomes.unresolved] | map(tostring) | join("/")' "$tmp/job.json")"
+[[ "$got" == "succeeded/1/succeeded/0/6/6" ]] || fail "expected succeeded/1/succeeded/0/6/6, got ${got}"
+job_id="$(jq -r .job_id "$tmp/job.json")"
+grep -q "\"ingestion job finished\".*\"job_id\": \"${job_id}\"" < <(dc logs --no-color worker 2>/dev/null) \
+  || fail "no \"ingestion job finished\" log line for job ${job_id}"
+pass "${got} in $(( ($(now_ms) - t0) / 1000 ))s, logged"
+
+current="ingestion job report"
+ingest report "${feed_scope[@]}" > "$tmp/job-report.json" || fail "ingest report failed"
+got="$(jq -r '[.result.jobs[0].job_id, .result.jobs[0].status, .result.run.created_by] | join("/")' \
+  "$tmp/job-report.json")"
+[[ "$got" == "${job_id}/succeeded/worker:ingest-schedule" ]] || fail "unexpected ${got}"
+pass "jobs[0] succeeded, run created_by worker:ingest-schedule"
+
+current="ingestion job never publishes"
+code="$(http_status "${WEB}/api/v1/matches?limit=1" "$tmp/after-job.json")"
+[[ "$code" == "200" ]] || fail "GET /api/v1/matches returned ${code}"
+version="$(jq -r '.meta.dataset_version' "$tmp/after-job.json")"
+[[ "$version" == "13" ]] || fail "the job moved dataset_version to ${version}"
+pass "dataset_version still 13"
+
+current="ingestion job dead letter"
+t0=$(now_ms)
+if ingest_job --source no-such-source > "$tmp/dead.json"; then fail "an unknown source succeeded"; fi
+got="$(jq -r '[.status, .error_code, .attempts] | map(tostring) | join("/")' "$tmp/dead.json")"
+[[ "$got" == "dead/UNKNOWN_SOURCE/1" ]] || fail "expected dead/UNKNOWN_SOURCE/1, got ${got}"
+grep -q '"ingestion job dead-lettered"' < <(dc logs --no-color worker 2>/dev/null) \
+  || fail "no \"ingestion job dead-lettered\" log line"
+pass "exit 1, ${got} in $(( ($(now_ms) - t0) / 1000 ))s, logged"
+
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
 if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then

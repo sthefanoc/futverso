@@ -36,7 +36,8 @@ REQUIRE_PNPM = @command -v $(PNPM) >/dev/null 2>&1 || { \
 	format-web test test-api test-web test-integration test-all migrate migrate-check openapi \
 	openapi-check client client-check audit audit-api audit-web secrets-scan dev-api dev-web \
 	dev-worker build-web start-web e2e-web dev dev-workers worker-smoke down build logs ps \
-	dev-migrate clean-volumes compose-smoke seed-demo ingest-sync ingest-approve ingest-report
+	dev-migrate clean-volumes compose-smoke seed-demo ingest-sync ingest-approve ingest-report \
+	ingest-job
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -221,3 +222,9 @@ ingest-approve: ## Publish a scope's reconciled records as one release (INGEST_A
 
 ingest-report: ## Print a scope's latest run, counts, open issues and unmapped keys
 	cd $(API_DIR) && $(UV_RUN) python -m futverso.cli.admin ingest report $(INGEST_ARGS)
+
+# Run one scheduled ingestion sync on the Compose worker and wait for it (ADR-027), e.g.
+#   make ingest-job INGEST_ARGS="--source futverso-demo --season-ref 2032 \
+#     --file futverso-demo-feed-2032.csv"
+ingest-job: ## Run one scheduled ingestion sync on the Compose worker (INGEST_ARGS=...)
+	$(COMPOSE) --profile workers exec -T worker python -m futverso.cli.ingest_job $(INGEST_ARGS)

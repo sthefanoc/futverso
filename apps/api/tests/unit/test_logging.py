@@ -40,6 +40,15 @@ def test_formatter_drops_non_whitelisted_extras() -> None:
     assert "database_url" not in json.loads(line)
 
 
+def test_formatter_keeps_job_fields() -> None:
+    fields = {"job_id": "j", "job_key": "ingestion.sync:k", "attempt": 2, "error_code": "E",
+              "run_id": "r", "records_staged": 1, "records_unchanged": 2, "records_rejected": 0,
+              "retry_in_s": 30}  # fmt: skip
+    payload = json.loads(JsonFormatter().format(_record(**fields, file_path="/srv/x.csv")))
+    assert {key: payload[key] for key in fields} == fields
+    assert "file_path" not in payload
+
+
 def test_formatter_renders_exception() -> None:
     try:
         raise RuntimeError("boom")

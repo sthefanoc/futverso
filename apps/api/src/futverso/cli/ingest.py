@@ -4,7 +4,8 @@
 re-runs the reconciliation (after a mapping was confirmed, say); ``ingest approve``
 publishes the reconciled records as one dataset release (ADR-024; preview it with
 ``--dry-run``, pin it with ``--expect-plan``); ``ingest report`` prints
-the scope's latest run, counts, open issues and the keys still to map; ``ingest
+the scope's latest run, counts, open issues, the keys still to map and its latest
+scheduled sync jobs (ADR-027); ``ingest
 resolve-issue`` records an operator's decision on one issue. ``map-*`` propose (and with
 ``--confirm`` confirm) a mapping of a source's reference to a canonical entity, and
 ``review-mapping`` confirms or rejects a proposed one.
@@ -18,7 +19,6 @@ mapping keys, codes), never source values.
 import argparse
 import re
 import uuid
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,51 +33,28 @@ from futverso.cli.common import (
     season,
     slug,
 )
+from futverso.core import jobs
 from futverso.core.config import Settings
 from futverso.modules.catalog import public as catalog
 from futverso.modules.coverage.service import season_coverage
 from futverso.modules.ingestion import public as ingestion_public
-from futverso.modules.ingestion import publish, queries
+from futverso.modules.ingestion import publish, queries, scheduled
 from futverso.modules.ingestion import reconcile as reconciliation
 from futverso.modules.ingestion import service as ingestion
 from futverso.modules.ingestion.errors import IngestionSourceError
-from futverso.modules.ingestion.models import IssueResolution, RunStatus
-from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
+from futverso.modules.ingestion.feeds import DEFAULT_FEED_DIR as DEFAULT_FEED_DIR
+from futverso.modules.ingestion.feeds import feed_root as feed_root
+from futverso.modules.ingestion.feeds import resolve_feed as resolve_feed
+from futverso.modules.ingestion.models import IssueResolution
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.models import MappingEntity, MappingStatus
 
-DEFAULT_FEED_DIR = Path(__file__).resolve().parents[1] / "seed" / "ingestion"
 MAX_REPORT_ISSUES = 500
-_FILE_NOT_ALLOWED = "The file is not an allowed ingestion feed."
+REPORT_JOBS = 5  # the scope's latest scheduled syncs (job_run, ADR-027)
 _CODE = pattern(re.compile(r"^[A-Z][A-Z0-9_]{0,39}$"), "issue code")
 _PLAN = pattern(re.compile(r"^[0-9a-f]{64}$"), "plan checksum")
 _SEASON_REF = pattern(re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$"), "season reference")
-
-
-def feed_root(settings: Settings) -> Path:
-    return settings.INGEST_FILES_DIR or DEFAULT_FEED_DIR
-
-
-def resolve_feed(raw: str, root: Path) -> Path:
-    """The feed file ``raw`` names, if it is a ``.csv`` file inside ``root``.
-
-    Relative paths are relative to ``root``, never to the working directory. Symlinks and
-    ``..`` are resolved first, so neither can leave ``root``. Any failure is the same
-    fixed error: which check failed, and the path, are never reported.
-    """
-    resolved: Path | None = None
-    try:
-        base = root.resolve(strict=True)
-        candidate = Path(raw)
-        found = (candidate if candidate.is_absolute() else base / candidate).resolve(strict=True)
-        if found.is_relative_to(base) and found.is_file() and found.suffix == ".csv":
-            resolved = found
-    except (OSError, RuntimeError, ValueError):
-        resolved = None
-    if resolved is None:
-        raise CommandError("FILE_NOT_ALLOWED", _FILE_NOT_ALLOWED)
-    return resolved
 
 
 def add_commands(commands: Any, writer: Any) -> None:
@@ -273,27 +250,21 @@ async def _review_mapping(
 async def _ingest_sync(
     args: argparse.Namespace, session: AsyncSession, settings: Settings
 ) -> dict[str, Any]:
-    feed = resolve_feed(args.file, feed_root(settings))
-    source_id = await _source_id(session, args.source)
-    provider = SyntheticCsvProvider(feed, source_slug=args.source)
     try:
-        run = await ingestion.sync(
-            session, provider=provider, source_id=source_id, season_ref=args.season_ref,
-            actor=args.actor, resume_run_id=args.resume_run_id, max_pages=args.max_pages,
+        synced = await scheduled.sync_scope(
+            session, settings=settings, source=args.source, season_ref=args.season_ref,
+            file=args.file, actor=args.actor, resume_run_id=args.resume_run_id,
+            max_pages=args.max_pages,
         )  # fmt: skip
     except IngestionSourceError as exc:
+        source_id = await _source_id(session, args.source)
         latest = await queries.latest_run(
             session, source_id, ingestion.season_scope(args.season_ref)
         )
         raise CommandError(
             exc.code, exc.detail, provider_code=exc.provider_code, run=_run(latest)
         ) from None
-    report = None
-    if run.status == RunStatus.SUCCEEDED:
-        report = await reconciliation.reconcile(
-            session, source_id=source_id, season_ref=args.season_ref, actor=args.actor
-        )
-    return {"run": run.as_dict(), "reconciliation": None if report is None else report.as_dict()}
+    return synced.as_dict()
 
 
 async def _ingest_reconcile(
@@ -336,6 +307,7 @@ def _run(run: Any) -> dict[str, Any] | None:
         "records_unchanged": run.records_unchanged,
         "records_rejected": run.records_rejected,
         "error_code": run.error_code,
+        "created_by": run.created_by,
         "has_cursor": run.cursor is not None,
         "started_at": run.started_at.isoformat(),
         "ended_at": None if run.ended_at is None else run.ended_at.isoformat(),
@@ -377,6 +349,20 @@ async def _ingest_report(
         },
         "coverage": [
             (await season_coverage(session, season_id)).summary() for season_id in seasons
+        ],
+        "jobs": [
+            {
+                "job_id": str(job.id),
+                "task_name": job.task_name,
+                "status": job.status,
+                "attempts": job.attempts,
+                "error_code": job.error_code,
+                "started_at": job.started_at.isoformat(),
+                "ended_at": None if job.ended_at is None else job.ended_at.isoformat(),
+            }
+            for job in await jobs.recent_for_key(
+                session, scheduled.sync_job_key(args.source, args.season_ref), limit=REPORT_JOBS
+            )
         ],
     }
 

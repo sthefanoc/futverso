@@ -73,6 +73,25 @@ Beat sends `futverso.system.heartbeat` every `WORKER_HEARTBEAT_SECONDS` (default
 readiness does not depend on Redis: with Redis down, `/health/ready` stays 200 and the
 worker reconnects when Redis returns.
 
+The worker also runs the scheduled ingestion sync, `futverso.ingestion.sync_scope`
+([ADR-027](docs/adr/ADR-027-scheduled-ingestion-jobs.md)): it stages and reconciles one
+scope of a synthetic source (never publishing), retries transient failures at most
+`INGEST_SYNC_MAX_RETRIES` times, and records every message in `job_run` (`dead` is the
+dead letter). The schedule is off by default. Trigger one job by hand, or turn the demo
+schedule on in `.env` after `make seed-demo` (see `.env.example`):
+
+```bash
+make ingest-job INGEST_ARGS="--source futverso-demo --season-ref 2032 --file futverso-demo-feed-2032.csv"
+# prints {"task_id", "job_id", "status", "attempts", "error_code", "run", "reconciliation", ...}
+
+# .env: one beat entry per scope, every INGEST_SYNC_INTERVAL_SECONDS (default 900)
+INGEST_SCHEDULE_ENABLED=true
+INGEST_SYNC_SCOPES=[{"source":"futverso-demo","season_ref":"2032","file":"futverso-demo-feed-2032.csv"}]
+```
+
+`ingest report` lists the scope's last five jobs (`jobs`) and who started the latest run
+(`run.created_by`, `worker:ingest-schedule` for scheduled jobs).
+
 ### Tests against the Compose database
 
 The PostgreSQL container also creates `futverso_test` on first start. Run the tests on the
@@ -135,6 +154,9 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **`worker` stays unhealthy:** `make logs SERVICE=worker`. It cannot reach Redis
   (`Cannot connect to redis://...`) or Settings failed. Its healthcheck is
   `celery inspect ping`, not the API's HTTP check that the image declares.
+- **An ingestion job is `dead` with `UNKNOWN_SOURCE`:** the source is not in the database
+  yet. Run `make seed-demo` (or the Compose equivalent) first, then trigger the job again;
+  dead jobs are never retried on their own.
 - **Worker logs `Connection to broker lost`:** Redis stopped or restarted; the worker
   retries and resumes on its own (`make ps`, `make logs SERVICE=redis`).
 - **The reported commit is stale:** the image records `HEAD` at build time, not uncommitted
@@ -229,6 +251,7 @@ only reads the process environment.
 | `make clean-volumes CONFIRM=yes` | Destructive: delete the Compose data volumes. |
 | `make compose-smoke` | Full-stack smoke test, the same script CI runs, in a throwaway Compose project (`futverso-smoke`): build, start everything including the workers, probe it, then delete that project's containers and volumes. Uses the same ports as `make dev`, so stop that first. |
 | `make ingest-sync INGEST_ARGS="FILE --source SLUG --season-ref REF --actor HANDLE"` / `make ingest-report INGEST_ARGS="--source SLUG --season-ref REF"` | Stage and reconcile a fictional feed file, then print the scope's run, counts, issues and unmapped keys (see [Ingesting a fictional feed](#ingesting-a-fictional-feed)). |
+| `make ingest-job INGEST_ARGS="--source SLUG --season-ref REF --file FEED"` | Run one scheduled ingestion sync on the Compose worker (`python -m futverso.cli.ingest_job`) and print its outcome; exit 1 when the job is dead. |
 | `make seed-demo` | Load the fictional demo dataset (28 invented clubs, a 20-club and a 24-club edition, a two-legged playoff; 12 dataset releases) into `DATABASE_URL` through the admin CLI. Runs only with `APP_ENV=local` or `test`; idempotent; `SEED_ARGS=--dry-run` keeps nothing. For the Compose stack: `docker compose exec api python -m futverso.cli.admin seed-demo`. |
 
 Each aggregate also has `-api` and `-web` variants. The aggregates (`setup`, `lint`,
@@ -250,7 +273,7 @@ container) writes through the domain services; there is no write API
 | `review-mapping ID --decision confirm\|reject --actor HANDLE` | Review a proposed mapping. |
 | `ingest sync FILE --source SLUG --season-ref REF --actor HANDLE [--resume-run-id ID] [--max-pages N]` | Stage a feed file of a synthetic source, then reconcile the scope ([ADR-022](docs/adr/ADR-022-ingestion-contract-runs-and-staging.md), [ADR-023](docs/adr/ADR-023-reconciliation-and-quarantine.md)). |
 | `ingest reconcile --source SLUG --season-ref REF --actor HANDLE` | Reconcile the scope again (after mapping keys). |
-| `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run, counts, open issues, unmapped keys and the coverage of the mapped seasons (read-only). |
+| `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run (with `created_by`), counts, open issues, unmapped keys, the coverage of the mapped seasons and the last five scheduled `jobs` (read-only). |
 | `ingest approve --source SLUG --season-ref REF --actor HANDLE [--expect-plan CHECKSUM] [--run-id ID] [--limit N]` | Publish the reconciled `new` and `changed` records as one `ingestion` release, or nothing if the plan is stale ([ADR-024](docs/adr/ADR-024-publication-of-ingested-records.md)). |
 | `ingest resolve-issue ID --resolution resolved\|ignored --note TEXT --actor HANDLE` | Record a decision on one issue. |
 | `coverage show --season COMPETITION/LABEL` | Print a season's coverage report: expected and observed fixtures and scores, reasons, status, readiness and certification (read-only, [ADR-026](docs/adr/ADR-026-coverage-quality-and-edition-certification.md)). |
@@ -264,6 +287,12 @@ checks). Output: one JSON object on stdout and one JSON audit line on stderr. Ex
 0 ok, 1 rejected, 2 bad usage, 3 environment (database unreachable, invalid settings, seed
 refused, or an unexpected error: `INTERNAL_ERROR`, never a traceback). Rule files are
 fictional examples in [`apps/api/src/futverso/seed/rulesets`](apps/api/src/futverso/seed/rulesets).
+
+`python -m futverso.cli.ingest_job --source SLUG --season-ref REF --file FEED [--actor
+HANDLE] [--timeout S]` is a separate broker client, not an admin command: it sends one
+scheduled ingestion sync to a running worker (`make ingest-job` in Compose), waits, and
+prints the job's outcome as one JSON object. Exit codes: 0 succeeded or skipped (a run of
+the scope was in progress), 1 dead, timed out or failed, 2 bad usage.
 
 ### Ingesting a fictional feed
 
@@ -328,7 +357,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
-| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), no password in the logs; logs dumped on failure, project always removed |
+| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), the scheduled ingestion job (no beat entry by default, a job on the worker through `ingest_job`, `jobs` in `ingest report`, nothing published, a dead letter for an unknown source), no password in the logs; logs dumped on failure, project always removed |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
 | `ci-ok` | Fails unless all nine jobs succeeded. This is the single check to require in branch protection. |

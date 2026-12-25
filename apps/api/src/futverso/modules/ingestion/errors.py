@@ -48,13 +48,22 @@ class PlanStaleError(IngestionConflictError):
 
 
 class IngestionSourceError(IngestionConflictError):
-    """The provider failed; ``provider_code`` is its fixed code (the run is ``failed``)."""
+    """The provider failed; ``provider_code`` is its fixed code (the run is ``failed``).
+
+    ``retryable`` is the provider error's own flag: a transient failure (ADR-027)."""
 
     code: ClassVar[str] = "SOURCE_ERROR"
 
-    def __init__(self, code: str, detail: str) -> None:
+    def __init__(self, code: str, detail: str, *, retryable: bool = False) -> None:
         super().__init__(detail)
         self.provider_code = code
+        self.retryable = retryable
+
+
+class UnknownSourceError(UnknownReferenceError):
+    """No source has the slug (the code the admin CLI has always reported)."""
+
+    code: ClassVar[str] = "UNKNOWN_SOURCE"
 
 
 class IssueNotFoundError(AppError):

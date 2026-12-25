@@ -709,6 +709,34 @@ and note, and the licence review of a source (terms, reviewer, note, uses, reten
 
 A source: `id`, `slug`, `name`, `kind`, `homepage_url`, `attribution`, `is_synthetic`.
 
+## Jobs (task 03.6, revision `17eccb739232`)
+
+Shared infrastructure in `core/jobs.py`, like the outbox: no foreign key to module tables
+([ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md)). One row per Celery message of a
+background job; `dead` is the logical dead letter. The guard trigger
+`trg_job_run_guard` (`core_job_run_guard`, SQLSTATE 23000) refuses DELETE, any change of
+`id`, `task_name`, `task_id`, `job_key`, `actor`, `max_attempts` or `started_at`, a decrease
+of `attempts`, and any change of a row whose status is terminal. The downgrade drops the
+table with its rows.
+
+### job_run
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | uuid | no | PK, `gen_random_uuid()`; logged as `job_id` |
+| `task_name` | varchar(80) | no | `^futverso(\.[a-z][a-z0-9_]*){2}$` |
+| `task_id` | varchar(155) | no | unique (`uq_job_run_task_id`): the Celery message id, kept across retries; no whitespace or control characters |
+| `job_key` | varchar(255) | no | e.g. `ingestion.sync:futverso-demo:season:2032` (the source slug, so an unknown source is recorded too); index `(job_key, started_at)` |
+| `status` | varchar(16) | no | `running`, `retrying`, `succeeded`, `skipped` or `dead` |
+| `attempts` | integer | no | deliveries counted; 1 to `max_attempts + 1` (the extra slot records a poison message) |
+| `max_attempts` | integer | no | 1 to 11 (`INGEST_SYNC_MAX_RETRIES + 1`) |
+| `error_code` | varchar(64) | yes | `^[A-Z][A-Z0-9_]{0,63}$`; set exactly for `retrying`, `skipped` and `dead` |
+| `result` | jsonb | yes | an object of at most 8192 bytes: ids and counters (`run`, `reconciliation`) |
+| `actor` | varchar(80) | no | handle (`^[a-z][a-z0-9._:-]{0,79}$`), `worker:ingest-schedule` by default |
+| `started_at` | timestamptz | no | `now()` at the first delivery |
+| `updated_at` | timestamptz | no | `now()` at each change |
+| `ended_at` | timestamptz | yes | set exactly for `succeeded`, `skipped` and `dead`; not before `started_at` |
+
 ## Specification deviations
 
 Differences between the table sketch in [02-domain.md](02-domain.md) and the implemented

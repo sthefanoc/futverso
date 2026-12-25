@@ -24,6 +24,16 @@ EXTRA_FIELDS: tuple[str, ...] = (
     "dry_run",
     "outcome",
     "exit_code",
+    # Background jobs (futverso.workers, ADR-027): ids, codes and counters only.
+    "job_id",
+    "job_key",
+    "attempt",
+    "error_code",
+    "run_id",
+    "records_staged",
+    "records_unchanged",
+    "records_rejected",
+    "retry_in_s",
 )
 
 # (task_id, task_name) of the Celery task running in this context, set by the worker

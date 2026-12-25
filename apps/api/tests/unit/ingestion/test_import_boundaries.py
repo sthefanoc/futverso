@@ -9,6 +9,8 @@
 - no module imports ingestion but coverage, through ``ingestion.public`` (ADR-026).
 """
 
+import ast
+
 from tests.unit.provenance.test_import_boundaries import MODULES_DIR, _offending  # pyright: ignore[reportPrivateUsage]
 
 
@@ -44,3 +46,16 @@ def test_no_module_imports_ingestion_but_coverage_through_its_facade() -> None:
         if path.is_dir() and path.name not in {"ingestion", "__pycache__"}:
             allowed = facade if path.name == "coverage" else {}
             assert _offending(path.name, "ingestion", allowed) == set()
+
+
+def test_the_scheduled_sync_never_imports_celery_workers_or_publication() -> None:
+    tree = ast.parse((MODULES_DIR / "ingestion" / "scheduled.py").read_text(encoding="utf-8"))
+    imports: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imports.update({node.module, *(f"{node.module}.{a.name}" for a in node.names)})
+    forbidden = ("celery", "futverso.workers", "futverso.modules.matches")
+    assert {name for name in imports if name.startswith(forbidden)} == set()
+    assert "futverso.modules.ingestion.publish" not in imports

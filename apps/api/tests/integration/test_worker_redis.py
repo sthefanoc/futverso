@@ -15,10 +15,13 @@ from celery import Celery
 from celery.contrib.testing.worker import start_worker
 from pydantic import SecretStr
 
-from futverso.cli import worker_smoke
+from futverso.cli import ingest_job, worker_smoke
+from futverso.core.config import get_settings
 from futverso.workers.celery_app import RESULT_EXPIRES, create_celery_app
 from futverso.workers.tasks import PING_TASK
 from tests.conftest import SettingsFactory
+from tests.integration.ingestion.builders import FIXTURES, LEAGUE, SLUG
+from tests.integration.ingestion.test_scheduled_sync import _source  # pyright: ignore[reportPrivateUsage]
 
 RESULT_KEY_PREFIX = "celery-task-meta-"
 
@@ -92,4 +95,27 @@ def test_smoke_cli_round_trip(worker_app: Celery, redis_client: redis.Redis) -> 
     payload = json.loads(out.getvalue())
     assert payload["round_trip_ms"] > 0
     # forget() removed the result.
+    assert not redis_client.exists(f"{RESULT_KEY_PREFIX}{payload['task_id']}")
+
+
+def test_ingest_job_round_trip_through_redis(
+    worker_app: Celery,
+    redis_client: redis.Redis,
+    migrated_database_url: str,
+    migrated_conninfo: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    del migrated_conninfo  # requested for its truncate-after-test teardown
+    monkeypatch.setenv("DATABASE_URL", migrated_database_url)
+    monkeypatch.setenv("INGEST_FILES_DIR", str(FIXTURES))
+    get_settings.cache_clear()
+    _source(migrated_database_url)
+    out, err = io.StringIO(), io.StringIO()
+    argv = ["--source", SLUG, "--season-ref", "2033", "--file", LEAGUE.name, "--timeout", "60"]
+    code = ingest_job.main(argv, app_factory=lambda: worker_app, stdout=out, stderr=err)
+    assert code == 0, err.getvalue()
+    payload = json.loads(out.getvalue())
+    assert (payload["status"], payload["attempts"], payload["run"]["records_staged"]) == (
+        "succeeded", 1, 30,
+    )  # fmt: skip
     assert not redis_client.exists(f"{RESULT_KEY_PREFIX}{payload['task_id']}")
