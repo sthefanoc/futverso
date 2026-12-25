@@ -84,7 +84,7 @@ version (the last release that changed a match or adjustment of the season), the
 observed, last publication) and the ingestion health, plus `report_checksum`, the SHA-256
 of the canonical JSON of the rest. An unknown season raises `NotFoundError`. It runs a
 fixed number of statements: 9 without a linked scope, 11 with one, whatever the number of
-matches.
+matches; 03.5b adds one, the season's latest certification row (10 and 12).
 
 ### Boundaries
 
@@ -101,20 +101,70 @@ module imports coverage; the admin CLI does.
 - `ingest approve` adds `seasons[*].coverage`, the same summary after the release. The CLI
   adds it; `publish.approve` is unchanged.
 
-## Planned for 03.5b
+## Certification and the public API (03.5b)
 
-- `coverage certify --season C/L --actor HANDLE [--expect-checksum]` and `coverage
-  revoke`, writing a `source_coverage` snapshot (one migration); a certification lapses
-  when the data version moves past the certified one.
-- `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources`, limited to
-  display-approved sources with minimal fields; the OpenAPI document and the TypeScript
-  client regenerated.
+Implemented in task 03.5b (migration `fe4cac80754b`).
+
+### Tables
+
+`season_certification` holds the certifications and revocations of a season in order
+(`seq`, an identity): `action` (`certify` or `revoke`), the season's `data_version` when the
+row was recorded, `report_checksum` (a `certify` row only), `note` and `actor`.
+`source_coverage` snapshots, for a `certify` row, each cited source's licence status,
+fixtures and scores observed and last publication. Both are append-only (guard triggers,
+SQLSTATE 23000); a `source_coverage` row of a `revoke` row is refused.
+
+### States
+
+The latest row decides: no row is `none`; a `revoke` row is `revoked`; a `certify` row
+is `certified` while its data version is the season's current one and the season is still
+ready, otherwise `lapsed` (a new release of the season, or a new reason such as a licence
+withdrawn). A certified season reads `complete` and drops `NOT_CERTIFIED` from its
+reasons. `report_checksum` covers the computed report only, never the certification, so
+certifying does not change it and the same pinned checksum certifies once.
+
+### Commands
+
+- `coverage certify --season C/L --expect-report CHECKSUM --note TEXT --actor HANDLE
+  [--dry-run]`: in one transaction, under the season's advisory lock and then the
+  publication lock (no release commits between the check and the row), recomputes the
+  report. A checksum other than the one pinned is `REPORT_STALE` (409); a certified
+  season records nothing (`already_certified`); a season with any reason other than
+  `NOT_CERTIFIED` is `COVERAGE_NOT_CERTIFIABLE` (422, the reasons listed). Otherwise it
+  records the `certify` row and one `source_coverage` row per source.
+- `coverage revoke --season C/L --note TEXT --actor HANDLE [--dry-run]`: records a
+  `revoke` row over the latest certification, lapsed or not; `NOT_CERTIFIED` (409) when
+  the season has none or is revoked already.
+- `coverage show` adds `certification` (state, action, data version, checksum, actor,
+  note, time of the latest row); `ingest report` and `ingest approve` summaries add the
+  state.
+
+The checksum is required: a certification attests one report the actor read. A season
+lapses on its own; nothing rewrites the rows. A concurrent licence review or ingestion
+change is not serialized with the certification: it shows at the next read (lapsed).
+
+### Public API
+
+- `GET /api/v1/seasons/{season_id}/coverage`: `{data, meta {dataset_version,
+  generated_at}}` from one `REPEATABLE READ` snapshot. `data` has the season, status,
+  readiness, data version, reasons, features, stages, the display-approved sources
+  (`licence_state` `approved` or `restricted`) and the certification state, data version
+  and time. The report checksum, ingestion scopes and health, and the actor and note of a
+  certification are never exposed. An unknown season is 404.
+- `GET /api/v1/sources`: display-approved sources ordered by slug (ADR-016 keyset
+  pagination, `limit` 1 to 100, default 25): id, slug, name, kind, homepage URL,
+  attribution and `is_synthetic`; the licence review is never exposed.
+
+The OpenAPI document and the TypeScript client are regenerated.
 
 ## Consequences
 
 - No migration, no API change and no write path in 03.5a: the report always reflects the
   current data, and a licence change shows at the next read (the checksum changes, the
   data version does not).
+- 03.5b adds the only write path: certification rows, never changed. A certification is
+  evidence of one report at one data version, so any later change lapses it and a new
+  certification is needed.
 - E is the only schedule input; a regulation that is not a k-fold round robin (for example
   an uneven split schedule) reads as `EXPECTED_NOT_ROUND_ROBIN` until a ruleset v2 says
   more.

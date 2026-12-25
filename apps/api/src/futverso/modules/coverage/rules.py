@@ -16,6 +16,10 @@ cannot be published; an incomplete one means something is still missing. A seaso
 ``blocked`` with any blocking reason, otherwise ``partial``. ``complete`` is reserved for
 a certified season (task 03.5b), so ``NOT_CERTIFIED`` is always a reason, and a season
 is ready for certification when it is the only one.
+
+Certification (task 03.5b): a season is ``certified`` while its latest certification row
+is a ``certify`` of the current data version and the season is still ready; a later data
+version or a new reason makes it ``lapsed``, a ``revoke`` row makes it ``revoked``.
 """
 
 from collections import Counter
@@ -39,6 +43,26 @@ class CoverageStatus(StrEnum):
     COMPLETE = "complete"  # certified (task 03.5b); never computed here
     PARTIAL = "partial"
     BLOCKED = "blocked"
+
+
+class CertificationState(StrEnum):
+    NONE = "none"  # never certified
+    CERTIFIED = "certified"
+    LAPSED = "lapsed"  # certified, then the data or the readiness changed
+    REVOKED = "revoked"
+
+
+def certification_state(
+    latest_action: str | None, certified_version: int | None, data_version: int, *, ready: bool
+) -> CertificationState:
+    """The state of a season whose latest certification row has ``latest_action``."""
+    if latest_action is None:
+        return CertificationState.NONE
+    if latest_action == "revoke":
+        return CertificationState.REVOKED
+    if certified_version == data_version and ready:
+        return CertificationState.CERTIFIED
+    return CertificationState.LAPSED
 
 
 class FeatureStatus(StrEnum):
