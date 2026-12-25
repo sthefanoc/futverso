@@ -445,3 +445,50 @@ def test_the_policy_comes_from_the_settings(make_settings: SettingsFactory) -> N
     assert (policy.max_requests, policy.max_response_bytes) == (500, 5 * 1024 * 1024)
     assert policy.api_key is not None
     assert (policy.api_key.get_secret_value(), policy.api_key_header) == (KEY, "X-Api-Key")
+
+
+async def test_a_policy_sets_the_media_types_and_the_user_agent() -> None:
+    """``text/plain`` is accepted only when the policy lists it, and is still strict JSON."""
+    policy = replace(
+        POLICY,
+        accepted_media_types=frozenset({"application/json", "text/plain"}),
+        user_agent="futverso-ingestion/dev (+https://futverso.example)",
+    )
+    plain = httpx.Response(200, text='{"items": [1]}', headers={"Content-Type": "text/plain"})
+    script = Script(plain)
+    result, _ = await run(script, policy)
+    assert result == {"items": [1]}
+    headers = script.requests[0].headers
+    assert headers["Accept"] == "application/json, text/plain"
+    assert headers["User-Agent"] == "futverso-ingestion/dev (+https://futverso.example)"
+    for refused, reply in (
+        (POLICY, plain),  # the default policy keeps JSON only
+        (policy, httpx.Response(200, text="<html>", headers={"Content-Type": "text/html"})),
+        (policy, httpx.Response(200, text="{bad", headers={"Content-Type": "text/plain"})),
+    ):
+        result, _ = await run(Script(reply), refused)
+        assert isinstance(result, ProviderError)
+        assert result.code == "INVALID_SCHEMA"
+
+
+PATH_REFUSED = "The request's path is not allowed."
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../other/competitions",  # normalised out of the prefix
+        "pinned/%2e%2e/competitions",  # a dot segment after decoding
+        f"https://{HOST}/v2/competitions",  # the allowed host, another path
+        f"https://{HOST}:8443/v1/pinned/competitions",  # another port
+    ],
+)
+async def test_a_path_outside_the_prefix_is_never_sent(path: str) -> None:
+    script = Script(ok())
+    pinned = replace(POLICY, allowed_path_prefix="/v1/pinned/")
+    result, _ = await run(script, pinned, path)
+    assert isinstance(result, ProviderError)
+    assert (result.code, result.detail) == ("HOST_NOT_ALLOWED", PATH_REFUSED)
+    assert script.requests == []
+    result, _ = await run(script, pinned, "pinned/x")
+    assert result == {"items": []}
