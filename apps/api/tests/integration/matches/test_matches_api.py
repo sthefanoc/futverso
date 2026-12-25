@@ -36,7 +36,7 @@ LIST_KEYS = {"items", "next_cursor", "meta"}
 MATCH_KEYS = {
     "id", "season_id", "stage_id", "round_id", "leg", "home", "away", "status", "kickoff",
     "venue_id", "neutral_venue", "score", "extra_time", "penalties", "counted", "revision",
-    "source_refs",
+    "source_refs", "result_state",
 }  # fmt: skip
 DAY = date(2031, 8, 8)
 
