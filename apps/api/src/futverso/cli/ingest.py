@@ -4,7 +4,8 @@
 re-runs the reconciliation (after a mapping was confirmed, say); ``ingest approve``
 publishes the reconciled records as one dataset release (ADR-024; preview it with
 ``--dry-run``, pin it with ``--expect-plan``); ``ingest report`` prints
-the scope's latest run, counts, open issues and the keys still to map; ``ingest
+the scope's latest run, counts, open issues, the keys still to map and its latest
+scheduled sync jobs (ADR-027); ``ingest
 resolve-issue`` records an operator's decision on one issue. ``map-*`` propose (and with
 ``--confirm`` confirm) a mapping of a source's reference to a canonical entity, and
 ``review-mapping`` confirms or rejects a proposed one.
@@ -32,6 +33,7 @@ from futverso.cli.common import (
     season,
     slug,
 )
+from futverso.core import jobs
 from futverso.core.config import Settings
 from futverso.modules.catalog import public as catalog
 from futverso.modules.coverage.service import season_coverage
@@ -49,6 +51,7 @@ from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.models import MappingEntity, MappingStatus
 
 MAX_REPORT_ISSUES = 500
+REPORT_JOBS = 5  # the scope's latest scheduled syncs (job_run, ADR-027)
 _CODE = pattern(re.compile(r"^[A-Z][A-Z0-9_]{0,39}$"), "issue code")
 _PLAN = pattern(re.compile(r"^[0-9a-f]{64}$"), "plan checksum")
 _SEASON_REF = pattern(re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$"), "season reference")
@@ -304,6 +307,7 @@ def _run(run: Any) -> dict[str, Any] | None:
         "records_unchanged": run.records_unchanged,
         "records_rejected": run.records_rejected,
         "error_code": run.error_code,
+        "created_by": run.created_by,
         "has_cursor": run.cursor is not None,
         "started_at": run.started_at.isoformat(),
         "ended_at": None if run.ended_at is None else run.ended_at.isoformat(),
@@ -345,6 +349,20 @@ async def _ingest_report(
         },
         "coverage": [
             (await season_coverage(session, season_id)).summary() for season_id in seasons
+        ],
+        "jobs": [
+            {
+                "job_id": str(job.id),
+                "task_name": job.task_name,
+                "status": job.status,
+                "attempts": job.attempts,
+                "error_code": job.error_code,
+                "started_at": job.started_at.isoformat(),
+                "ended_at": None if job.ended_at is None else job.ended_at.isoformat(),
+            }
+            for job in await jobs.recent_for_key(
+                session, scheduled.sync_job_key(args.source, args.season_ref), limit=REPORT_JOBS
+            )
         ],
     }
 
