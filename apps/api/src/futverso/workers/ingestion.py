@@ -202,7 +202,13 @@ def sync_scope(self: Task[..., dict[str, Any]], **kwargs: Any) -> dict[str, Any]
             "ingestion job retry scheduled",
             extra={k: result[k] for k in ("job_id", "error_code", "retry_in_s")},
         )
-        raise self.retry(countdown=result["retry_in_s"], max_retries=max_attempts - 1)
+        # ``expires`` only drops a stale beat tick before it starts; a retry would inherit
+        # it and be revoked unrun, leaving the job ``retrying`` forever.
+        raise self.retry(
+            countdown=result["retry_in_s"],
+            max_retries=max_attempts - 1,
+            expires=None,  # pyright: ignore[reportArgumentType] - None clears it (Celery 5.7)
+        )
     if result["status"] == "dead" and not result.get("duplicate"):
         return _dead_letter(result)
     return result

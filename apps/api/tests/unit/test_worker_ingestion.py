@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from celery import Task
 from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy.exc import InterfaceError, OperationalError
 
@@ -108,6 +109,28 @@ def test_retries_keep_the_task_id_until_the_job_succeeds(
     assert log.count('"ingestion job retry scheduled"') == 2
     assert '"retry_in_s": 60' in log
     assert FEED not in log
+
+
+def test_a_retry_drops_the_beat_expiry(
+    monkeypatch: pytest.MonkeyPatch, worker_log: io.StringIO
+) -> None:
+    """A retry must not inherit the tick's ``expires``: it would be revoked unrun."""
+    task_class = Task  # the task classes inherit it
+    original = task_class.signature_from_request
+    retries: list[dict[str, Any]] = []
+
+    def spy(self: Any, *args: Any, **options: Any) -> Any:
+        retries.append(options)
+        return original(self, *args, **options)
+
+    monkeypatch.setattr(task_class, "signature_from_request", spy)
+    monkeypatch.setattr(ingestion, "execute", FakeExecute(_retrying(1), {"status": "succeeded"}))
+    assert _apply(**KWARGS)["status"] == "succeeded"
+    assert len(retries) == 1
+    assert "expires" in retries[0]
+    assert retries[0]["expires"] is None
+    assert retries[0]["countdown"] == 30
+    assert '"retry_in_s": 30' in worker_log.getvalue()
 
 
 def test_a_database_outage_is_retried_then_dead_lettered(

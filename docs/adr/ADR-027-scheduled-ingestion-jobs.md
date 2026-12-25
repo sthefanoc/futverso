@@ -85,7 +85,9 @@ CLI already reported; it is now the domain error `UnknownSourceError`
 ### Backoff
 
 `backoff_seconds(n) = min(600, 30 * 2 ** (n - 1))` after attempt `n`, passed to
-`self.retry(countdown=..., max_retries=max_attempts - 1)`; the retry keeps the `task_id`.
+`self.retry(countdown=..., max_retries=max_attempts - 1, expires=None)`; the retry keeps the
+`task_id`. `expires=None` matters: a retry would otherwise inherit the beat tick's absolute
+expiry and be revoked unrun once the backoff passes it, leaving the job `retrying`.
 Deterministic on purpose: jitter, `Retry-After` and quota handling belong to the HTTP
 harness (03.7). The visibility timeout (3600 s) stays above the time limits (300 s) and the
 largest countdown (600 s).
