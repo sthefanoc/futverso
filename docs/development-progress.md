@@ -75,7 +75,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.4b | `source_refs` on the match API from published revisions, display-approved sources only (OpenAPI and client); the structure-only 2033 demo season and its packaged feed; the compose-smoke approval and source-refs steps; ADR-025 | 03.4a | Merged (2026-12-24, `bdaf8b4`, [staging run 51656072911](https://github.com/sthefanoc/futverso/actions/runs/51656072911); production at `0a9d8b7` via [#49](https://github.com/sthefanoc/futverso/pull/49)) | [#48](https://github.com/sthefanoc/futverso/pull/48) |
 | 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | Merged (2026-12-24, `5ebb6a5`, [staging run 51686497865](https://github.com/sthefanoc/futverso/actions/runs/51686497865); production at `387efac` via [#51](https://github.com/sthefanoc/futverso/pull/51)) | [#50](https://github.com/sthefanoc/futverso/pull/50) |
 | 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882); production at `d7b7e6e` via [#53](https://github.com/sthefanoc/futverso/pull/53)) | [#52](https://github.com/sthefanoc/futverso/pull/52) |
-| 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | In Progress | — |
+| 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | In Review | [#54](https://github.com/sthefanoc/futverso/pull/54) |
 | 03.7 | HTTP provider harness against a fictional `.example` provider: timeouts, retries with jitter, `Retry-After`; `backfill` CLI | 03.4 | Planned | — |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API | 03.1 | Blocked (owner decision) | — |
 | 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7 | Planned | — |
@@ -148,6 +148,7 @@ merge; the orchestrator merges after its review.
 | [#51](https://github.com/sthefanoc/futverso/pull/51) | Build promote task 03.5a to production | `production` | Merged (2026-12-24; `production` at `387efac`) |
 | [#52](https://github.com/sthefanoc/futverso/pull/52) | Feat add edition certification and coverage api | `staging` | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882)) |
 | [#53](https://github.com/sthefanoc/futverso/pull/53) | Build promote task 03.5b to production | `production` | Merged (2026-12-24; `production` at `d7b7e6e`) |
+| [#54](https://github.com/sthefanoc/futverso/pull/54) | Feat add scheduled ingestion sync | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -848,6 +849,29 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
    is closed: #6 and #14 were merged on 2026-12-23).
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
+
+## Validation results (task 03.6)
+
+Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
+cluster; CI runs PostgreSQL 17) and Redis:
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- `pytest --cov=futverso`: 965 passed (PostgreSQL and Redis tests required); total
+  coverage 99%; `core/jobs.py`, `modules/ingestion/feeds.py`, `modules/ingestion/scheduled.py`,
+  `workers/db.py`, `workers/ingestion.py`, `workers/scheduler.py`, `cli/ingest_job.py` and
+  `cli/ingest.py` 100%.
+- The new integration tests (`test_job_run`, `test_scheduled_sync`, `test_worker_redis`,
+  `test_migrations`) ran three times: 38 passed each time. They do not sleep: retries run
+  through eager `apply`, the busy lock is held on a test connection.
+- Migration `17eccb739232`: `alembic check` clean; the round trip with a `job_run` row
+  present drops and recreates the table, its index and the guard.
+- OpenAPI export check: unchanged.
+- `scripts/compose-smoke.sh` (local sandbox override, not committed): all checks passed in
+  1m52s, the five new steps included: no ingestion beat entry by default; a job on the
+  worker `succeeded`, 1 attempt, 0 staged and 6 unchanged (about 1 s); `jobs[0]` in
+  `ingest report` with `run.created_by` `worker:ingest-schedule`; `dataset_version` still
+  13; an unknown source `dead` with `UNKNOWN_SOURCE` after 1 attempt (about 1 s), each with
+  its log line.
 
 ## Validation results (task 03.5b)
 
