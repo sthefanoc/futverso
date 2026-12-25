@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from futverso.core import events
 from futverso.core.errors import AppError
 from futverso.modules.catalog import public as catalog
 from futverso.modules.matches import public as matches
@@ -23,6 +24,8 @@ from futverso.modules.provenance.errors import (
     MappingConflictError,
     ProvenanceValidationError,
     SourceUsageNotPermittedError,
+    TakedownNotActiveError,
+    TakedownSeasonUnknownError,
     UnknownReferenceError,
 )
 from futverso.modules.provenance.models import (
@@ -33,6 +36,8 @@ from futverso.modules.provenance.models import (
     Source,
     SourceKind,
     SourceRecord,
+    SourceTakedown,
+    TakedownAction,
 )
 from futverso.modules.provenance.rules import is_checksum, is_fictional_url, payload_checksum
 
@@ -319,6 +324,57 @@ async def purge_payloads(
     async def work() -> int:
         await _source(session, source_id, share=True)
         return await repository.purge_payloads(session, source_id, acquired_before, purged_at)
+
+    return await _transaction(session, work)
+
+
+async def record_takedown(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    action: TakedownAction,
+    reason: str,
+    actor: str,
+    season_id: uuid.UUID | None = None,
+    effective_at: datetime | None = None,
+    now: datetime | None = None,
+) -> SourceTakedown:
+    """Appends a ``withhold`` or ``reinstate`` row for the source or one of its seasons
+    (ADR-030) and announces it (``data.changed``). No revision is ever deleted: reads hide
+    the results of withheld matches.
+
+    The source is locked ``FOR UPDATE``, as a review is: a publication in flight finishes
+    first. A reinstate needs a withhold of the same scope as its latest row.
+    """
+    effective = effective_at or _now(now)
+    if effective.utcoffset() is None:
+        raise ProvenanceValidationError("Datetimes must include a time zone.")
+    if not reason.strip() or len(reason) > 500:
+        raise ProvenanceValidationError("A takedown reason is 1 to 500 characters.")
+
+    async def work() -> SourceTakedown:
+        await _source(session, source_id, share=False)
+        if season_id is not None and not await catalog.existing_ids(
+            session, MappingEntity.SEASON, [season_id]
+        ):
+            raise TakedownSeasonUnknownError("The season does not exist.")
+        if action == TakedownAction.REINSTATE:
+            latest = await repository.latest_takedown(session, source_id, season_id)
+            if latest is None or latest.action != TakedownAction.WITHHOLD:
+                raise TakedownNotActiveError("There is no takedown of this scope to lift.")
+        row = SourceTakedown(
+            source_id=source_id, season_id=season_id, action=action, reason=reason,
+            actor=actor, effective_at=effective,
+        )  # fmt: skip
+        session.add(row)
+        await session.flush()
+        await events.enqueue(
+            session, event_type=events.DATA_CHANGED, aggregate_type="source",
+            aggregate_id=str(source_id),
+            payload={"reason": "takedown", "action": action.value,
+                     "season_id": None if season_id is None else str(season_id)},
+        )  # fmt: skip
+        return row
 
     return await _transaction(session, work)
 

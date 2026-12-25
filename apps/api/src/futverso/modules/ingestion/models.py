@@ -1,8 +1,8 @@
 """Ingestion ORM models (ADR-022): runs, staged records and issues.
 
 ``ingestion_run`` is mutable within a guarded lifecycle (counters never decrease);
-``staging_record`` is immutable except for its validation state and, once, its published
-version; ``ingestion_issue`` is
+``staging_record`` is immutable except for its validation state, once its published
+version and once the purge of its payload (ADR-030); ``ingestion_issue`` is
 immutable except for its one-time resolution; ``staging_reconciliation`` holds the latest
 reconciliation verdict of a staged record (ADR-023) and is never deleted. Database
 triggers enforce all four.
@@ -184,6 +184,14 @@ class StagingRecord(Base):
             "(validation_state = 'published') = (published_version IS NOT NULL)",
             name="published_iff_version",
         ),
+        CheckConstraint(
+            "normalized_payload_purged_at IS NULL OR normalized_payload IS NULL",
+            name="purged_has_no_payload",
+        ),
+        CheckConstraint(
+            "normalized_payload IS NOT NULL OR normalized_payload_purged_at IS NOT NULL",
+            name="payload_or_purged",
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -196,6 +204,8 @@ class StagingRecord(Base):
     source_record_id: Mapped[uuid.UUID]
     checksum: Mapped[str] = mapped_column(CHAR(64))
     normalized_payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Set once when the payload is purged (ADR-030); the checksum stays.
+    normalized_payload_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     validation_state: Mapped[str] = mapped_column(String(16), server_default=text("'staged'"))
     # The dataset release whose revision carries this record (ADR-024).
     published_version: Mapped[int | None] = mapped_column(

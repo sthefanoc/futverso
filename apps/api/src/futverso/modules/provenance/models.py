@@ -5,8 +5,8 @@ it to register the ``source`` and ``source_record`` tables their foreign keys re
 
 ``source`` is mutable (licence reviews) but never deleted and its slug, kind and
 ``is_synthetic`` never change; ``source_record`` is immutable except for purging its raw
-payload; ``external_mapping`` keeps its history as rows (a guarded lifecycle). Database
-triggers enforce all three.
+payload; ``external_mapping`` keeps its history as rows (a guarded lifecycle);
+``source_takedown`` is append-only (ADR-030). Database triggers enforce all four.
 """
 
 import uuid
@@ -16,11 +16,13 @@ from typing import Any
 
 from sqlalchemy import (
     CHAR,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     String,
@@ -45,6 +47,11 @@ class LicenceStatus(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+class TakedownAction(StrEnum):
+    WITHHOLD = "withhold"
+    REINSTATE = "reinstate"
 
 
 class MappingEntity(StrEnum):
@@ -248,3 +255,31 @@ class ExternalMapping(TimestampMixin, Base):
         ForeignKey("source_record.id", ondelete="RESTRICT")
     )
     note: Mapped[str | None] = mapped_column(String(500))
+
+
+class SourceTakedown(Base):
+    """One takedown decision on a source, or on one season of it (ADR-030). Append-only.
+
+    The latest row (by ``effective_at``, then ``seq``) of each (source, season) in effect
+    wins: ``withhold`` hides the results its matches publish, ``reinstate`` lifts it.
+    ``season_id`` has no foreign key (this module stays a leaf): the service checks it.
+    ``reason`` summarises the request and never holds the requester's personal data.
+    """
+
+    __tablename__ = "source_takedown"
+    __table_args__ = (
+        Index("ix_source_takedown_source_id_season_id_seq", "source_id", "season_id", "seq"),
+        CheckConstraint(_in_list("action", TakedownAction), name="action_valid"),
+        CheckConstraint("btrim(reason) <> '' AND reason !~ '[[:cntrl:]]'", name="reason_not_blank"),
+        CheckConstraint(f"actor ~ '{HANDLE_PATTERN}'", name="actor_format"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="RESTRICT"))
+    season_id: Mapped[uuid.UUID | None]
+    action: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(String(500))
+    actor: Mapped[str] = mapped_column(String(80))
+    effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

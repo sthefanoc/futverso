@@ -5,7 +5,7 @@ committed transaction per page, under the scope lock a sync takes. Each record g
 verdict (``new``, ``changed``, ``unchanged``, ``conflict``, ``unresolved`` or ``held``)
 and a state (``reconciled`` or ``quarantined``); problems become issues, and issues that
 no longer apply are resolved automatically. Nothing is published here: ``ingest approve``
-does (ADR-024), and published records are skipped.
+does (ADR-024), and published records are skipped, as are purged ones (ADR-030).
 
 ``resolve_issue`` records an operator's decision on one issue; it changes no data, and
 the next reconciliation re-evaluates the record.
@@ -62,6 +62,7 @@ class ReconcileReport:
     outcomes: dict[str, int] = field(default_factory=lambda: {o.value: 0 for o in ReconcileOutcome})
     skipped_blocked: int = 0
     skipped_published: int = 0
+    skipped_purged: int = 0
     pending_run: int = 0
     issues_opened: int = 0
     issues_resolved: int = 0
@@ -118,7 +119,8 @@ async def derive(
     dtos: dict[uuid.UUID, ProviderMatchDTO] = {}
     verdicts: dict[uuid.UUID, Verdict] = {}
     for record in records:
-        if record.external_id in held:
+        # A purged record has nothing to evaluate (callers skip it, ADR-030).
+        if record.external_id in held or record.normalized_payload is None:
             verdicts[record.id] = Verdict(ReconcileOutcome.HELD)
             continue
         try:
@@ -250,6 +252,8 @@ async def _page(
                 report.skipped_blocked += 1
             elif record.validation_state == ValidationState.PUBLISHED:
                 report.skipped_published += 1
+            elif record.normalized_payload_purged_at is not None:
+                report.skipped_purged += 1
             elif run_status != RunStatus.SUCCEEDED:
                 report.pending_run += 1
             else:
@@ -275,9 +279,9 @@ async def reconcile(
 ) -> ReconcileReport:
     """Reconciles the season's latest staged records of ``source_id``.
 
-    Records whose latest version is blocked, or whose run has not succeeded, are counted
-    and skipped. A sync of the same scope in progress raises ``RUN_IN_PROGRESS``. Running
-    it again without changes writes nothing.
+    Records whose latest version is blocked or purged, or whose run has not succeeded,
+    are counted and skipped. A sync of the same scope in progress raises
+    ``RUN_IN_PROGRESS``. Running it again without changes writes nothing.
     """
     if page_size < 1:
         raise IngestionValidationError("A page holds at least one record.")
