@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (03.8a completed; 03.8b in review, ADR-031 accepted).
+Last updated: 2026-12-25 (03.8b merged; 03.8c in review, N13 and N14 pending owner confirmation).
 
 ## Status legend
 
@@ -80,14 +80,18 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | Completed (2026-12-25, merge commit `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339); production at `3a57e26` via [#61](https://github.com/sthefanoc/futverso/pull/61)) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
 | 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992); production at `f3ca4fe` via [#63](https://github.com/sthefanoc/futverso/pull/63)) | [#62](https://github.com/sthefanoc/futverso/pull/62) |
-| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | In Review | [#64](https://github.com/sthefanoc/futverso/pull/64) |
-| 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | Planned | — |
+| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654); promotion [#65](https://github.com/sthefanoc/futverso/pull/65) open) | [#64](https://github.com/sthefanoc/futverso/pull/64) |
+| 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | In Review (the manual run: pending orchestrator, after merge) | [#66](https://github.com/sthefanoc/futverso/pull/66) |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
 
 **03.7 completed** (2026-12-25): 03.7a merged into `staging` (#56, `fa12ea6`) and was
 promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
 and was promoted to `production` (`b2a3e73` via #59).
+
+**03.8b merged** (2026-12-25): merged into `staging` (#64, `d1dbb9d`); its promotion to
+`production` ([#65](https://github.com/sthefanoc/futverso/pull/65)) is open. 03.8 is
+completed once 03.8c merges and the first manual run is recorded below.
 
 **03.8a completed** (2026-12-25): merged into `staging` (#62, `72c3542`) and promoted to
 `production` (`f3ca4fe` via #63).
@@ -179,7 +183,9 @@ merge; the orchestrator merges after its review.
 | [#61](https://github.com/sthefanoc/futverso/pull/61) | Build promote gate g1 to production | `production` | Merged (2026-12-25; `production` at `3a57e26`) |
 | [#62](https://github.com/sthefanoc/futverso/pull/62) | Feat add source takedown and staged payload purge | `staging` | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992)) |
 | [#63](https://github.com/sthefanoc/futverso/pull/63) | Build promote task 03.8a to production | `production` | Merged (2026-12-25; `production` at `f3ca4fe`) |
-| [#64](https://github.com/sthefanoc/futverso/pull/64) | Feat add openfootball adapter | `staging` | In Review |
+| [#64](https://github.com/sthefanoc/futverso/pull/64) | Feat add openfootball adapter | `staging` | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654)) |
+| [#65](https://github.com/sthefanoc/futverso/pull/65) | Build promote task 03.8b to production | `production` | Open |
+| [#66](https://github.com/sthefanoc/futverso/pull/66) | Feat add openfootball first run procedure | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -514,7 +520,6 @@ development agents schedule. Resolved items are listed separately below.
 | Takedown requester data not stored | `source_takedown.reason` keeps a summary of the request only; who asked and how to reach them stay outside Futverso ([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). | Owner | Accepted |
 | Standings honour withholds | Stage 04 standings must leave out results a source takedown withholds, as the match API and coverage do (`provenance.public.withheld_clause`). | Orchestrator | Stage 04 |
 | Raw retention not enforced | `source.raw_retention_days` is recorded but no job purges payloads older than it (ADR-029 proposes 365 for openfootball). | Orchestrator | 03.9 |
-| Compose HTTP defaults outside local | The Compose `api` service defaults `INGEST_HTTP_BASE_URL` to a plain `http` URL, so with `APP_ENV` other than `local` or `test` settings validation refuses it and the API does not start. Fix: set the HTTP defaults only with the `fictional-feed` profile, or document the override. | Orchestrator | 03.8 |
 | Unlinked duplicate issues block until resolved | An open unlinked `CONFLICTING_DUPLICATE` issue holds every record of that external id in the source (verdict `held`) until a reviewer resolves it; there is no automatic release. | Orchestrator | 03.9 (review the volume at backfill scale) |
 | Reconcile issue volume at backfill scale | One issue per quarantined record: a season without mappings opens one `UNRESOLVED_REFERENCES` per match (552 for a 24-club season). Reports group them by code and unmapped key; grouping storage may be needed for a full backfill. | Orchestrator | 03.9 |
 | Ingestion run lock | A run holds a session-level advisory lock on a dedicated pooled connection for its whole duration (one extra connection per running run). Since 03.6 the scheduled task reuses it (a busy scope is `skipped`), the Compose worker runs `--concurrency=1`, and each task opens its own engine, so a task costs two connections while it runs. | Orchestrator | Revisit with more workers or scopes |
@@ -585,6 +590,7 @@ development agents schedule. Resolved items are listed separately below.
 | Admin CLI unexpected errors | 03.3b: an unexpected exception exits 3 with `INTERNAL_ERROR` and fixed text, invalid settings exit 3 with `SETTINGS_INVALID`; no traceback or message, the audit line carries the exception type only (ADR-021 amendment). |
 | A proposed club mapping could not be confirmed later | 03.3b: `review-mapping ID --decision confirm|reject`, and `map-*` again with `--confirm` confirms the same proposed mapping. |
 | Ingestion runs could not use the CLI's sessions | 03.3b: the scope lock accepts a session bound to a connection (it takes the lock from that connection's engine). |
+| Compose HTTP defaults outside local | 03.8c: the `api` service's `INGEST_HTTP_*` defaults are blank (off), so the API starts with `APP_ENV=staging`; `make ingest-backfill` and the smoke pass the fictional values per command (`docker compose exec -e`), and the smoke step "api settings outside local" guards it (ADR-015 note). |
 | Staged payloads and purge | 03.8a: `source purge --staged` drops `staging_record.normalized_payload` once (the checksum stays, a trigger allows nothing else); purged records are skipped by reconciliation and approval and staged again when re-observed ([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). |
 | Celery poison messages | 03.6: the `job_run.attempts` counter ends a message that keeps killing its worker as `dead` (`ATTEMPTS_EXHAUSTED`) after `max_attempts + 1` deliveries; transient failures retry at most `INGEST_SYNC_MAX_RETRIES` times ([ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md)). |
 | Worker and the database | 03.6: the worker and beat wait for `postgres` and `migrate` in Compose; a task opens one session on an engine created and disposed inside its `asyncio.run()` (`workers/db.py`). |
@@ -890,6 +896,56 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
    is closed: #6 and #14 were merged on 2026-12-23).
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
+
+## Validation results (task 03.8c)
+
+Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
+cluster; CI runs PostgreSQL 17), Redis and local Docker. **No real request:** the first
+openfootball run is not part of this validation (N13, below); every test runs with
+pytest-socket on, and the smoke refuses the real source before any connection.
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- The new and changed tests (`test_ingest_http_config`, `coverage/test_coverage_api`,
+  `test_openapi_export`): 64 passed.
+- `pytest --cov=futverso` (the whole suite): running; recorded in a follow-up commit.
+- `make openapi` and the client generator: `CoverageSource` gains `attribution`
+  (nullable); `--check` up to date after regeneration.
+- `make ingest-backfill` (fictional feed, `--dry-run`) on a throwaway Compose project:
+  exit 0, 3 requests; the key is not in its output.
+- compose-smoke (local Docker, uncommitted sandbox build override): all 57 checks passed
+  (52 before, plus 5 new); images built in 26 s (cold), stack healthy in 17 s. New and
+  changed steps:
+
+| Step | Result | Time |
+|---|---|---|
+| api settings outside local | blank `INGEST_HTTP_*` with and without `.env`; `Settings()` loads with `APP_ENV=staging` | 1 s |
+| certify 2031 (changed) | API `complete/certified/0/12`, `sources[0].attribution` not null | 3 s |
+| backfill dry run / over http / resume / unauthorized (changed: per-command feed settings) | unchanged results | 2 s each |
+| backfill without the feed settings | exit 1, `HTTP_NOT_CONFIGURED` | <1 s |
+| real source unregistered | exit 1, `UNKNOWN_SOURCE`, no request | 2 s |
+| real source pending | exit 1, `SOURCE_USAGE_NOT_PERMITTED`, no request (`requests` null) | 4 s |
+| real source host never reached | no `raw.githubusercontent.com` or `openfootball/football.json` in the output or any log | <1 s |
+
+### First openfootball run: evidence
+
+**Pending orchestrator run** (after 03.8c merges, per N13; procedure:
+[runbooks/openfootball.md](runbooks/openfootball.md)). Every value below is a placeholder
+until then; the expected values are the plan's.
+
+| Item | Expected | Recorded |
+|---|---|---|
+| Run by, date, `staging` commit | the orchestrator, after merge | pending orchestrator run |
+| Pin | `d2e7f3a19cc33c927bc094a6206e6251475cfa20` | pending orchestrator run |
+| Requests (`result.requests`) | 1 | pending orchestrator run |
+| Run status; records seen / staged / rejected | `succeeded`; 380 / 380 / 0 | pending orchestrator run |
+| Reconciliation `unresolved` | 380 | pending orchestrator run |
+| Unmapped keys (club / season / stage / round) | 20 / 1 / 1 / 38 | pending orchestrator run |
+| Stored payloads with `goals1` or `goals2` | 0 | pending orchestrator run |
+| `reference_uri` without the pin | 0 | pending orchestrator run |
+| Record checksum digest (`md5` of the ordered checksums) | recorded | pending orchestrator run |
+| Second run the same day | `FETCH_TOO_SOON`, 0 requests | pending orchestrator run |
+| Takedown drill (raw / staged purged; payloads left; `GET /sources`) | 380 / 380; 0; source omitted | pending orchestrator run |
+| Run wall time; database discarded (N14) | recorded; yes | pending orchestrator run |
 
 ## Validation results (task 03.8b)
 
@@ -1264,6 +1320,18 @@ cluster; CI runs PostgreSQL 17):
 
 ## Owner decisions in Stage 03
 
+### 03.8c decisions (pending owner confirmation before merge)
+
+Recorded in [ADR-031](adr/ADR-031-openfootball-adapter.md) (amendment 03.8c) with the plan's
+defaults. **Pending owner confirmation before merge.**
+
+13. **N13 When and where the first run happens:** after 03.8c merges, on a local Compose
+    stack at `staging` HEAD (a dedicated Compose project), run by the orchestrator, on a
+    database that is not shared. No deployed staging environment exists yet.
+14. **N14 The run's database:** discarded after the evidence is recorded (`docker compose
+    down --volumes`); only the documented counts and checksums are kept. No real payload
+    reaches a shared database before 03.9.
+
 ### 03.8 decisions (approved by the owner on 2026-12-25)
 
 Recorded in [ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md). **Approved by the
@@ -1398,6 +1466,15 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**The first openfootball run** (after 03.8c merges and the owner confirms N13 and N14): the
+orchestrator follows [runbooks/openfootball.md](runbooks/openfootball.md) and records the
+evidence table above (in a docs-only PR `docs/openfootball-first-run-results`); then **03.8
+is completed**. Next, **03.9**: the real edition catalog import, mappings, approval and
+certification (Premier League 2024/25 and 2025/26 or Série A 2026, per ADR-029 D4), with the raw
+retention job and the scheduled HTTP scopes.
+
+### Previous recommendation (task 03.8b)
 
 **03.8c**: the Compose HTTP defaults fix, the D9 attribution in coverage, the openfootball
 runbook and the smoke steps. After it merges the orchestrator makes the first manual run of
