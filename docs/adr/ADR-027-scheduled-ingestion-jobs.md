@@ -1,8 +1,21 @@
 # ADR-027: Scheduled ingestion jobs: job_run, finite retries and the dead letter
 
-- Status: Accepted. The ten decisions below were approved by the owner on 2026-12-25
+- Status: Accepted (amended by 03.7a). The ten decisions below were approved by the owner on 2026-12-25
   (the recommended defaults of the 03.6 plan).
 - Date: 2026-12-25
+
+## Amended by 03.7a
+
+[ADR-028](ADR-028-http-provider-harness-and-backfill.md) (the HTTP harness; its decisions
+were approved by the owner on 2026-12-25) changes two points below:
+
+- **Classification:** `SOURCE_TIMEOUT` and `SOURCE_RATE_LIMITED` retry like
+  `SOURCE_UNAVAILABLE`; `HOST_NOT_ALLOWED`, `HTTP_NOT_CONFIGURED`, `UNEXPECTED_REDIRECT`,
+  `SOURCE_UNAUTHORIZED`, `SOURCE_NOT_FOUND`, `SOURCE_REJECTED_REQUEST`,
+  `RESPONSE_TOO_LARGE` and `REQUEST_BUDGET_EXHAUSTED` are `dead` on the first attempt.
+- **Backoff:** a provider error's `Retry-After` stretches the countdown:
+  `min(600, max(backoff_seconds(n), ceil(retry_after_s)))`. Without one it is unchanged.
+  The job backoff itself stays deterministic; the jitter lives in the harness.
 
 ## Context
 

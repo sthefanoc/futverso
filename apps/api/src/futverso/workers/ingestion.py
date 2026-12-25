@@ -3,14 +3,16 @@
 One delivery runs one ``asyncio.run()`` (ADR-005 amendment): it counts the attempt in
 ``job_run`` and commits that first, then syncs and reconciles the scope under the
 ingestion scope lock, then records the outcome. Transient failures are retried with a
-deterministic exponential backoff, at most ``INGEST_SYNC_MAX_RETRIES`` times; anything
-else ends ``dead`` (the logical dead letter) on the first attempt. The task never
-publishes. Logs carry ids, codes and counters only: never a path, a URL or a message.
+deterministic exponential backoff, stretched by the source's ``Retry-After`` (ADR-028),
+at most ``INGEST_SYNC_MAX_RETRIES`` times; anything else ends ``dead`` (the logical dead
+letter) on the first attempt. The task never publishes. Logs carry ids, codes and
+counters only: never a path, a URL or a message.
 """
 
 import asyncio
 import contextlib
 import logging
+import math
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -43,6 +45,7 @@ provider_factory: ProviderFactory = SyntheticCsvProvider
 class Outcome:
     kind: Literal["skipped", "retry", "dead"]
     error_code: str
+    retry_after_s: float | None = None
 
 
 def classify(exc: BaseException) -> Outcome:
@@ -50,7 +53,8 @@ def classify(exc: BaseException) -> Outcome:
     if isinstance(exc, RunInProgressError):  # the holder is doing the work already
         return Outcome("skipped", exc.code)
     if isinstance(exc, IngestionSourceError):
-        return Outcome("retry" if exc.retryable else "dead", exc.provider_code)
+        kind = "retry" if exc.retryable else "dead"
+        return Outcome(kind, exc.provider_code, exc.retry_after_s)
     if isinstance(exc, AppError):
         return Outcome("dead", exc.code)
     if isinstance(exc, OperationalError | InterfaceError | OSError):
@@ -63,6 +67,12 @@ def classify(exc: BaseException) -> Outcome:
 def backoff_seconds(attempt: int) -> int:
     """Seconds before the retry that follows ``attempt`` (1-based): 30, 60, 120, ... 600."""
     return min(MAX_BACKOFF_SECONDS, 30 * 2 ** (attempt - 1))
+
+
+def retry_countdown(attempt: int, retry_after_s: float | None = None) -> int:
+    """The backoff, stretched to the source's ``Retry-After``; still at most 600 s (ADR-028)."""
+    wait = max(backoff_seconds(attempt), math.ceil(retry_after_s or 0))
+    return min(MAX_BACKOFF_SECONDS, wait)
 
 
 def _ended(job: tuple[str, int] | None, status: str, **extra: Any) -> dict[str, Any]:
@@ -140,7 +150,7 @@ async def execute(
                     await session.commit()
                 return _ended(
                     ref, "retrying", error_code=outcome.error_code,
-                    retry_in_s=backoff_seconds(attempt),
+                    retry_in_s=retry_countdown(attempt, outcome.retry_after_s),
                 )  # fmt: skip
             status = jobs.JobStatus.SKIPPED if outcome.kind == "skipped" else jobs.JobStatus.DEAD
             await jobs.finish(session, job_id, status=status, error_code=outcome.error_code)
@@ -192,7 +202,7 @@ def sync_scope(self: Task[..., dict[str, Any]], **kwargs: Any) -> dict[str, Any]
         if outcome.kind == "retry" and retries < max_attempts - 1:
             result = _ended(
                 None, "retrying", error_code=outcome.error_code,
-                retry_in_s=backoff_seconds(retries + 1),
+                retry_in_s=retry_countdown(retries + 1, outcome.retry_after_s),
             )  # fmt: skip
         else:
             result = _ended(None, "dead", error_code=outcome.error_code)

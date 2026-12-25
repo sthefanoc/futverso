@@ -9,6 +9,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -21,6 +22,10 @@ _LOG_LEVELS = frozenset({"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"})
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
 _DOCS_ENABLED_BY_DEFAULT: frozenset[AppEnv] = frozenset({"local", "test"})
 MAX_SYNC_SCOPES = 20
+# Before the licence gate (G1) the HTTP harness may only reach RFC 2606 ``.example`` hosts
+# (ADR-028); plain ``http`` only in the local and test environments (the fictional feed).
+_EXAMPLE_HOST_RE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){0,8}example$")
+PLAIN_HTTP_ENVS: frozenset[AppEnv] = frozenset({"local", "test"})
 
 
 class ScheduledScope(BaseModel):
@@ -89,6 +94,23 @@ class Settings(BaseSettings):
     )
     INGEST_SYNC_INTERVAL_SECONDS: float = Field(default=900, ge=60, le=86400)
     INGEST_SYNC_MAX_RETRIES: int = Field(default=3, ge=0, le=10)
+    # HTTP ingestion harness (ADR-028). Unset: no HTTP provider. Kept out of ``repr``.
+    INGEST_HTTP_BASE_URL: str | None = Field(default=None, repr=False)
+    INGEST_HTTP_ALLOWED_HOSTS: Annotated[list[str], NoDecode] = Field(
+        default_factory=list[str], max_length=10, repr=False
+    )
+    INGEST_HTTP_API_KEY: SecretStr | None = None
+    INGEST_HTTP_API_KEY_HEADER: str = Field(
+        default="X-Api-Key", pattern=r"^[A-Za-z][A-Za-z0-9-]{0,63}$"
+    )
+    INGEST_HTTP_TIMEOUT_SECONDS: float = Field(default=10, gt=0, le=60)
+    INGEST_HTTP_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=5)
+    INGEST_HTTP_MAX_RETRY_WAIT_SECONDS: float = Field(default=30, ge=0, le=120)
+    INGEST_HTTP_MIN_INTERVAL_SECONDS: float = Field(default=1.0, ge=0, le=60)
+    INGEST_HTTP_MAX_REQUESTS: int = Field(default=500, ge=1, le=100_000)
+    INGEST_HTTP_MAX_RESPONSE_BYTES: int = Field(
+        default=5 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024
+    )
 
     @field_validator("DATABASE_URL", "MIGRATION_DATABASE_URL", mode="before")
     @classmethod
@@ -127,6 +149,59 @@ class Settings(BaseSettings):
                 "INGEST_SYNC_SCOPES must list at least one scope when "
                 "INGEST_SCHEDULE_ENABLED is true"
             )
+            raise ValueError(msg)
+        return self
+
+    @field_validator("INGEST_HTTP_BASE_URL", "INGEST_HTTP_API_KEY", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("INGEST_HTTP_ALLOWED_HOSTS", mode="before")
+    @classmethod
+    def _parse_allowed_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @field_validator("INGEST_HTTP_ALLOWED_HOSTS")
+    @classmethod
+    def _example_hosts_only(cls, value: list[str]) -> list[str]:
+        if any(_EXAMPLE_HOST_RE.fullmatch(host) is None for host in value):
+            msg = (
+                "INGEST_HTTP_ALLOWED_HOSTS may list only lowercase .example host names "
+                "before the licence gate (G1)"
+            )
+            raise ValueError(msg)
+        return value
+
+    @model_validator(mode="after")
+    def _http_base_url_is_allowed(self) -> "Settings":
+        """The base URL: absolute, no userinfo, query or fragment, an allowed host, https
+        (or http in local and test). Messages never contain the URL."""
+        if self.INGEST_HTTP_BASE_URL is None:
+            return self
+        msg = (
+            "INGEST_HTTP_BASE_URL must be an https URL (http only in local and test) on a host "
+            "of INGEST_HTTP_ALLOWED_HOSTS, without credentials, query or fragment"
+        )
+        try:
+            url = urlsplit(self.INGEST_HTTP_BASE_URL)
+            _ = url.port  # raises on an invalid port
+        except ValueError:
+            raise ValueError(msg) from None
+        schemes = {"https", "http"} if self.APP_ENV in PLAIN_HTTP_ENVS else {"https"}
+        if (
+            url.scheme not in schemes
+            or url.hostname not in self.INGEST_HTTP_ALLOWED_HOSTS
+            or "@" in url.netloc
+            or url.query
+            or url.fragment
+            or "?" in self.INGEST_HTTP_BASE_URL
+            or "#" in self.INGEST_HTTP_BASE_URL
+        ):
             raise ValueError(msg)
         return self
 

@@ -1,0 +1,161 @@
+# ADR-028: HTTP provider harness and the backfill command
+
+- Status: Accepted. Decisions D1–D14 below use the recommended defaults of the 03.7 plan and
+  were **approved by the owner on 2026-12-25**.
+- Date: 2026-12-25
+- Scope: 03.7a (the HTTP harness, this PR). The backfill section is completed by 03.7b.
+
+## Context
+
+ADR-027 kept the job backoff deterministic and left "jitter, `Retry-After` and quota
+handling" to the HTTP harness. [docs/03-ingestion.md](../03-ingestion.md) asks for an
+httpx `Timeout` and a configured maximum concurrency, exponential retries with jitter for
+network errors, 429 and 5xx honouring `Retry-After`, no endless retries on 401, 403 or an
+invalid schema, credentials never exposed, and a backfill CLI. The first real source (03.8)
+waits for the licence gate (G1), so the harness must work, and be tested, against a
+fictional `.example` feed only, without any network access.
+
+## Decision
+
+### Owner decisions (approved by the owner on 2026-12-25)
+
+1. **D1 Split:** 03.7a builds the harness; 03.7b adds `ingest backfill`, the Compose feed
+   service and the smoke steps.
+2. **D2 httpx at runtime:** `httpx>=0.29.0` moves from the dev group to the project
+   dependencies (the lock keeps 0.29.0; httpcore and certifi become runtime packages).
+3. **D3 Pre-G1 host rule:** every `INGEST_HTTP_ALLOWED_HOSTS` entry is `example` or ends in
+   `.example` (RFC 2606); the base URL host must be listed, without userinfo, query or
+   fragment; the scheme is `https`, and `http` only when `APP_ENV` is `local` or `test`.
+   03.8 relaxes this by amendment, for an approved host only.
+4. **D4 In-process retries:** 3 attempts per request; full jitter
+   `uniform(0, min(cap, 2^(n-1)))` with cap `INGEST_HTTP_MAX_RETRY_WAIT_SECONDS` (30);
+   only 408, 429, 5xx, timeouts and transport errors retry; a `Retry-After` (seconds or an
+   HTTP-date) up to the cap is waited for, a longer one is raised at once with
+   `retry_after_s` (429: `SOURCE_RATE_LIMITED`, 503: `SOURCE_UNAVAILABLE`).
+5. **D5 `Retry-After` reaches the job:** `countdown = min(600, max(backoff_seconds(n),
+   ceil(retry_after_s)))` (amends ADR-027; still under the 3,600 s visibility timeout).
+6. **D6 Spacing and budget:** `INGEST_HTTP_MIN_INTERVAL_SECONDS` (1.0) between requests of
+   one fetcher and `INGEST_HTTP_MAX_REQUESTS` (500) per fetcher, retries included
+   (`REQUEST_BUDGET_EXHAUSTED`, not retryable). A cross-process daily quota is debt (03.8).
+7. **D7 No ETag / `If-None-Match`:** checksum dedup already writes nothing for an unchanged
+   page, and caching bodies would store licensed data before G1. Debt (03.8).
+8. **D8** `ingest backfill` is an admin CLI subcommand (03.7b).
+9. **D9** Backfill resume uses the latest `ingestion_run` of each `season:<ref>` scope, no
+   new table (03.7b).
+10. **D10 No scheduled HTTP scopes:** the worker stays CSV-only; the retry flags and the
+    countdown are proven by unit and integration tests through `classify` and `execute`.
+11. **D11 Fictional feed:** `futverso/seed/fictional_feed.py` ships in the API image and
+    refuses to build outside `local` and `test`; its Compose service comes in 03.7b.
+12. **D12** This ADR, amending ADR-027 and ADR-022 (and ADR-021 in 03.7b).
+13. **D13** The backfill takes `--http` or `--file` (03.7b).
+14. **D14 Strictly sequential:** one request in flight per fetcher; this is the configured
+    maximum concurrency of the spec.
+
+### The harness (`modules/ingestion/http_client.py`)
+
+- `HttpPolicy` (frozen; the base URL and hosts are kept out of `repr`) is built by
+  `http_policy(settings)`, which raises `HTTP_NOT_CONFIGURED` when the base URL or the
+  allowed hosts are unset. `deadline_s` is three times the timeout.
+- `HttpFetcher(policy, *, transport, rng, clock, now, sleep)` wraps one
+  `httpx.AsyncClient(follow_redirects=False, trust_env=False)` with
+  `Accept: application/json` and `User-Agent: futverso-ingestion`. It is not safe for
+  concurrent calls: one request in flight (D14). `trust_env=False`
+  ignores proxy variables and `.netrc`. The API key is added per request in
+  `INGEST_HTTP_API_KEY_HEADER`; never in a URL, a log or an error.
+- Before anything is sent, the request's scheme and host are checked against the policy
+  (`HOST_NOT_ALLOWED`, nothing sent). Each attempt is counted against the budget, spaced
+  by `min_interval_s`, and runs (send and body) under `asyncio.timeout(deadline_s)`.
+- Bodies are streamed: a `Content-Length` over `max_response_bytes` is refused unread, and
+  the decoded bytes are counted, so a compressed bomb is capped too. The body must be
+  `application/json` and a JSON object.
+- Every httpx exception becomes a `ProviderError` with a fixed text, raised `from None`:
+  httpx messages contain URLs. The `httpx` and `httpcore` loggers are set to WARNING by
+  `configure_logging` (they log request URLs at INFO).
+- Randomness, the monotonic clock, the wall clock and `sleep` are injected; tests use a
+  seeded `random.Random`, a fake clock and `httpx.MockTransport` or `ASGITransport`.
+
+### Error codes
+
+| Condition | Code | `retryable` | Retried in process |
+|---|---|---|---|
+| Host or scheme not allowed, or an invalid URL | `HOST_NOT_ALLOWED` | no | — (nothing sent) |
+| HTTP settings missing | `HTTP_NOT_CONFIGURED` | no | — |
+| 3xx | `UNEXPECTED_REDIRECT` | no | no |
+| 401, 403 | `SOURCE_UNAUTHORIZED` | no | no |
+| 404 | `SOURCE_NOT_FOUND` | no | no |
+| other 4xx (and 1xx) | `SOURCE_REJECTED_REQUEST` | no | no |
+| 408, 5xx, transport error | `SOURCE_UNAVAILABLE` | yes | yes |
+| timeout or deadline | `SOURCE_TIMEOUT` | yes | yes |
+| 429 | `SOURCE_RATE_LIMITED` (+ `retry_after_s`) | yes | yes, within the cap |
+| body over the cap | `RESPONSE_TOO_LARGE` | no | no |
+| budget spent | `REQUEST_BUDGET_EXHAUSTED` | no | no |
+| not JSON, undecodable body, bad shape, bad `next_cursor`, page too large | `INVALID_SCHEMA` | no | no |
+| bad input cursor | `INVALID_CURSOR` | no | no |
+
+`ProviderError` gains an optional per-instance `retry_after_s`; `IngestionSourceError`
+carries it from `service.sync`, and `workers.ingestion.classify` puts it in the `Outcome`.
+
+### The fictional provider and feed
+
+- `FictionalHttpProvider(fetcher, *, source_slug, page_size=200)` implements
+  `FootballProvider` over the feed and is an async context manager that closes the
+  fetcher. Match items must have exactly the CSV `HEADER` keys with string or null values
+  (`""` reads as missing, like the CSV); they go through the CSV provider's now public
+  helpers (`row_to_match`, `RowError`, `rejected_row`, `field_errors`), so both providers
+  produce the same DTO and checksum for a row. A bad item becomes an `INVALID_RECORD` row
+  with locations and types only. Cursors are `v1:<offset>`; a bad input cursor is
+  `INVALID_CURSOR`, a bad `next_cursor` or an oversized page `INVALID_SCHEMA`. Both fit
+  the `ingestion_run.cursor` CHECK.
+- `futverso.seed.fictional_feed:create_app` serves every packaged demo CSV as JSON pages
+  (`/healthz`, `/v1/competitions`, `/v1/competitions/{ref}/seasons`,
+  `/v1/seasons/{ref}/matches`), returns 404 for unknown refs and 400 for a bad cursor or
+  page size, needs `FICTIONAL_FEED_API_KEY` (compared with `hmac.compare_digest`) when it
+  is set, has no OpenAPI document and refuses to build outside `local` and `test`.
+
+### Configuration
+
+`INGEST_HTTP_BASE_URL`, `INGEST_HTTP_ALLOWED_HOSTS` (comma-separated, at most 10),
+`INGEST_HTTP_API_KEY` (`SecretStr`), `INGEST_HTTP_API_KEY_HEADER` (`X-Api-Key`),
+`INGEST_HTTP_TIMEOUT_SECONDS` (10), `INGEST_HTTP_MAX_ATTEMPTS` (3),
+`INGEST_HTTP_MAX_RETRY_WAIT_SECONDS` (30), `INGEST_HTTP_MIN_INTERVAL_SECONDS` (1.0),
+`INGEST_HTTP_MAX_REQUESTS` (500) and `INGEST_HTTP_MAX_RESPONSE_BYTES` (5 MiB). All
+unset or default means no HTTP provider. Validation errors never echo a value, and the
+base URL and hosts are kept out of the settings `repr`.
+
+### Backfill (03.7b)
+
+To be completed by 03.7b: `ingest backfill`, its resume semantics (D9), the Compose
+`fictional-feed` service (D11) and the smoke steps.
+
+## Amendments
+
+- **ADR-027:** the classification table gains `SOURCE_TIMEOUT` and `SOURCE_RATE_LIMITED`
+  (retry) and the non-retryable codes above (dead). The countdown is
+  `min(600, max(backoff_seconds(n), ceil(retry_after_s)))`; without a `Retry-After` it is
+  unchanged.
+- **ADR-022:** beside the synthetic-only guard, the pre-G1 host rule (D3) limits what an
+  HTTP provider can reach. 03.7b makes the source check public (`ensure_ingestible`).
+
+## Consequences
+
+- HTTP attempts multiply with job attempts (up to 3 × 4 requests per page); the budget and
+  the spacing bound one fetcher, but there is no cross-process quota yet.
+- The fictional feed ships in the API image, guarded by `APP_ENV`; nothing starts it by
+  default.
+- httpx is a runtime dependency, but no lifespan HTTP client exists: one fetcher per
+  provider instance.
+
+## Alternatives considered
+
+- **aiohttp:** a new dependency, and no in-process test transport like `MockTransport`.
+- **urllib:** synchronous and without a test transport.
+- **A Redis or database daily quota:** shared state for a fictional feed; deferred to 03.8.
+- **ETag caching:** would store licensed bodies before G1.
+- **A backfill state table:** `ingestion_run` already records each scope's cursor (03.7b).
+
+## References
+
+- [ADR-018](ADR-018-source-provenance-and-licence-gate.md),
+  [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md),
+  [ADR-027](ADR-027-scheduled-ingestion-jobs.md) (amended here)
+- [docs/03-ingestion.md](../03-ingestion.md)

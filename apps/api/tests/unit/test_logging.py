@@ -73,3 +73,10 @@ def test_configure_logging_is_idempotent_and_sets_level() -> None:
     assert [json.loads(line)["message"] for line in lines] == ["shown"]
     assert logging.getLogger("uvicorn.error").propagate is True
     assert logging.getLogger("uvicorn.access").propagate is False
+
+
+@pytest.mark.usefixtures("restore_root_logger")
+def test_http_client_loggers_never_log_urls() -> None:
+    configure_logging("DEBUG", stream=io.StringIO())
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING

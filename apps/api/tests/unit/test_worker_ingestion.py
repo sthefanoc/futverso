@@ -20,15 +20,39 @@ from futverso.modules.ingestion.errors import (
 )
 from futverso.modules.ingestion.feeds import FeedNotAllowedError
 from futverso.workers import ingestion
-from futverso.workers.ingestion import Outcome, backoff_seconds, classify
+from futverso.workers.ingestion import Outcome, backoff_seconds, classify, retry_countdown
 from tests.conftest import UNREACHABLE_DATABASE_URL
 
 FEED = "zz-feed-marker.csv"
+# The HTTP harness codes that are never retried (ADR-028).
+HTTP_DEAD = (
+    "HOST_NOT_ALLOWED", "HTTP_NOT_CONFIGURED", "UNEXPECTED_REDIRECT", "SOURCE_UNAUTHORIZED",
+    "SOURCE_NOT_FOUND", "SOURCE_REJECTED_REQUEST", "RESPONSE_TOO_LARGE", "REQUEST_BUDGET_EXHAUSTED",
+)  # fmt: skip
 KWARGS = {"source": "futverso-demo", "season_ref": "2032", "file": FEED}
 
 
 def test_backoff_doubles_from_30_seconds_up_to_10_minutes() -> None:
     assert [backoff_seconds(n) for n in range(1, 8)] == [30, 60, 120, 240, 480, 600, 600]
+
+
+@pytest.mark.parametrize(
+    ("attempt", "retry_after", "expected"),
+    [(1, None, 30), (1, 0.2, 30), (1, 300, 300), (1, 299.1, 300), (1, 5000, 600), (3, 60, 120)],
+)
+def test_retry_after_stretches_the_backoff_up_to_10_minutes(
+    attempt: int, retry_after: float | None, expected: int
+) -> None:
+    assert retry_countdown(attempt, retry_after) == expected
+
+
+def test_an_unrecorded_attempt_also_honours_retry_after(
+    monkeypatch: pytest.MonkeyPatch, worker_log: io.StringIO
+) -> None:
+    limited = IngestionSourceError("SOURCE_RATE_LIMITED", "slow", retryable=True, retry_after_s=90)
+    monkeypatch.setattr(ingestion, "execute", FakeExecute(limited, {"status": "succeeded"}))
+    assert _apply(**KWARGS)["status"] == "succeeded"
+    assert '"retry_in_s": 90' in worker_log.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -48,6 +72,16 @@ def test_backoff_doubles_from_30_seconds_up_to_10_minutes() -> None:
         (ConnectionRefusedError(), Outcome("retry", "DATABASE_UNAVAILABLE")),
         (SoftTimeLimitExceeded(), Outcome("retry", "TIME_LIMIT")),
         (KeyError("bug"), Outcome("dead", "INTERNAL_ERROR")),
+        # HTTP harness codes (ADR-028): the provider's flag decides; Retry-After is kept.
+        (
+            IngestionSourceError("SOURCE_RATE_LIMITED", "slow", retryable=True, retry_after_s=90),
+            Outcome("retry", "SOURCE_RATE_LIMITED", 90),
+        ),
+        (
+            IngestionSourceError("SOURCE_TIMEOUT", "slow", retryable=True),
+            Outcome("retry", "SOURCE_TIMEOUT"),
+        ),
+        *[(IngestionSourceError(code, "no"), Outcome("dead", code)) for code in HTTP_DEAD],
     ],
 )
 def test_classify(error: BaseException, expected: Outcome) -> None:

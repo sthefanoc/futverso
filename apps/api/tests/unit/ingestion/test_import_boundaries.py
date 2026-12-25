@@ -11,6 +11,8 @@
 
 import ast
 
+import pytest
+
 from tests.unit.provenance.test_import_boundaries import MODULES_DIR, _offending  # pyright: ignore[reportPrivateUsage]
 
 
@@ -48,14 +50,31 @@ def test_no_module_imports_ingestion_but_coverage_through_its_facade() -> None:
             assert _offending(path.name, "ingestion", allowed) == set()
 
 
-def test_the_scheduled_sync_never_imports_celery_workers_or_publication() -> None:
-    tree = ast.parse((MODULES_DIR / "ingestion" / "scheduled.py").read_text(encoding="utf-8"))
+def _imports(name: str) -> set[str]:
+    tree = ast.parse((MODULES_DIR / "ingestion" / name).read_text(encoding="utf-8"))
     imports: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imports.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.update({node.module, *(f"{node.module}.{a.name}" for a in node.names)})
+    return imports
+
+
+@pytest.mark.parametrize("name", ["scheduled.py", "http_client.py", "fictional_http.py"])
+def test_sync_and_http_never_import_celery_workers_or_publication(name: str) -> None:
+    imports = _imports(name)
     forbidden = ("celery", "futverso.workers", "futverso.modules.matches")
     assert {name for name in imports if name.startswith(forbidden)} == set()
     assert "futverso.modules.ingestion.publish" not in imports
+
+
+def test_the_http_harness_has_no_database_and_uses_public_csv_helpers() -> None:
+    assert {name for name in _imports("http_client.py") if name.startswith("sqlalchemy")} == set()
+    csv_helpers = {
+        name.rpartition(".")[2]
+        for name in _imports("fictional_http.py")
+        if name.startswith("futverso.modules.ingestion.synthetic_csv.")
+    }
+    assert csv_helpers
+    assert {name for name in csv_helpers if name.startswith("_")} == set()

@@ -62,7 +62,7 @@ _SCORES = {
 }
 
 
-class _RowError(Exception):
+class RowError(Exception):
     def __init__(self, loc: str, kind: str) -> None:
         super().__init__(kind)
         self.error = FieldError(loc=loc, type=kind)
@@ -74,18 +74,18 @@ def _kickoff(row: dict[str, str | None]) -> dict[str, object]:
     try:
         local = date.fromisoformat(raw_date) if raw_date else None
     except ValueError:
-        raise _RowError("local_date", "date_parsing") from None
+        raise RowError("local_date", "date_parsing") from None
     if raw_at is None:
         precision = TimePrecision.DATE_ONLY if local else TimePrecision.UNKNOWN
         return {"time_precision": precision, "scheduled_at": None, "local_date": local}
     try:
         at = datetime.fromisoformat(raw_at)
     except ValueError:
-        raise _RowError("kickoff_at", "datetime_parsing") from None
+        raise RowError("kickoff_at", "datetime_parsing") from None
     if at.utcoffset() is None:
-        raise _RowError("kickoff_at", "timezone_aware")
+        raise RowError("kickoff_at", "timezone_aware")
     if local is not None and local != at.date():
-        raise _RowError("local_date", "kickoff_date_mismatch")
+        raise RowError("local_date", "kickoff_date_mismatch")
     return {"time_precision": TimePrecision.EXACT, "scheduled_at": at, "local_date": at.date()}
 
 
@@ -94,14 +94,14 @@ def _score(row: dict[str, str | None], name: str) -> dict[str, str | None] | Non
     if home is None and away is None:
         return None
     if home is None or away is None:
-        raise _RowError(name, "score_incomplete")
+        raise RowError(name, "score_incomplete")
     return {"home": home, "away": away}
 
 
-def _match(row: dict[str, str | None]) -> ProviderMatchDTO:
+def row_to_match(row: dict[str, str | None]) -> ProviderMatchDTO:
     status = STATUSES.get(row["status"] or "")
     if status is None:
-        raise _RowError("status", "unknown_status")
+        raise RowError("status", "unknown_status")
     return ProviderMatchDTO.model_validate(
         {
             **{key: row[key] for key in ("external_id", "competition_ref", "season_ref")},
@@ -116,13 +116,11 @@ def _match(row: dict[str, str | None]) -> ProviderMatchDTO:
     )
 
 
-def _rejected(line: int, errors: list[FieldError]) -> RejectedRow:
-    return RejectedRow(
-        record_ref=f"line:{line}", code=IssueCode.INVALID_RECORD, fields=tuple(errors)
-    )
+def rejected_row(record_ref: str, errors: list[FieldError]) -> RejectedRow:
+    return RejectedRow(record_ref=record_ref, code=IssueCode.INVALID_RECORD, fields=tuple(errors))
 
 
-def _field_errors(exc: ValidationError) -> list[FieldError]:
+def field_errors(exc: ValidationError) -> list[FieldError]:
     # ``loc`` and ``type`` only: Pydantic's ``input`` and ``msg`` can echo the value.
     return [
         FieldError(loc=".".join(str(part) for part in error["loc"]) or "match", type=error["type"])
@@ -219,12 +217,12 @@ class SyntheticCsvProvider:
             if row["season_ref"] != season_ref:
                 continue
             try:
-                match = _match(row)
-            except _RowError as exc:
-                rejected.append(_rejected(line, [exc.error]))
+                match = row_to_match(row)
+            except RowError as exc:
+                rejected.append(rejected_row(f"line:{line}", [exc.error]))
                 continue
             except ValidationError as exc:
-                rejected.append(_rejected(line, _field_errors(exc)))
+                rejected.append(rejected_row(f"line:{line}", field_errors(exc)))
                 continue
             items.append(StagedItem(match, RawRecord(payload=row, reference_uri=None, line=line)))
         next_cursor = f"v1:{digest}:{end}" if end < len(rows) else None

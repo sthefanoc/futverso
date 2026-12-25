@@ -38,9 +38,10 @@ change the decision recorded in §2.
 | [ADR-019](ADR-019-point-adjustments.md) | Point adjustments as an immutable lineage in dataset releases | Accepted |
 | [ADR-020](ADR-020-transactional-outbox.md) | Transactional outbox in `core` (relay deferred) | Accepted |
 | [ADR-021](ADR-021-admin-cli-and-demo-seed.md) | Admin CLI and the synthetic demo seed | Accepted (amended by 03.3b) |
-| [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md) | Ingestion contract, runs and staging | Accepted |
+| [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md) | Ingestion contract, runs and staging | Accepted (amended by 03.7a) |
 | [ADR-023](ADR-023-reconciliation-and-quarantine.md) | Reconciliation and quarantine | Accepted (amended by 03.4a) |
 | [ADR-024](ADR-024-publication-of-ingested-records.md) | Publication of ingested records | Accepted |
 | [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted |
 | [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted |
-| [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted |
+| [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted (amended by 03.7a) |
+| [ADR-028](ADR-028-http-provider-harness-and-backfill.md) | HTTP provider harness and the backfill command | Accepted |

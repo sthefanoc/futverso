@@ -416,7 +416,9 @@ async def sync(
             )  # fmt: skip
         except ProviderError as exc:
             await _fail(session, run_id, started, exc.code)
-            raise IngestionSourceError(exc.code, exc.detail, retryable=exc.retryable) from None
+            raise IngestionSourceError(
+                exc.code, exc.detail, retryable=exc.retryable, retry_after_s=exc.retry_after_s
+            ) from None
         except _RunFailedError as exc:
             await _fail(session, run_id, started, exc.code)
             raise exc.error from None
