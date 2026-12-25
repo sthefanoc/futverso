@@ -65,11 +65,12 @@ def backoff_seconds(attempt: int) -> int:
     return min(MAX_BACKOFF_SECONDS, 30 * 2 ** (attempt - 1))
 
 
-def _ended(job: jobs.JobRun | None, status: str, **extra: Any) -> dict[str, Any]:
+def _ended(job: tuple[str, int] | None, status: str, **extra: Any) -> dict[str, Any]:
+    """The task's result: ``job`` is the job's (id, attempts), when it was recorded."""
     return {
-        "job_id": None if job is None else str(job.id),
+        "job_id": None if job is None else job[0],
         "status": status,
-        "attempts": None if job is None else job.attempts,
+        "attempts": None if job is None else job[1],
         "error_code": None,
         "run": None,
         "reconciliation": None,
@@ -104,16 +105,20 @@ async def execute(
         if job is None:  # a redelivery after the job ended: nothing to do
             stored = await jobs.by_task_id(session, task_id)
             await session.commit()
-            return _ended(stored, "duplicate" if stored is None else stored.status, duplicate=True)
+            assert stored is not None  # noqa: S101 - the upsert conflicted with this row
+            return _ended((str(stored.id), stored.attempts), stored.status, duplicate=True)
+        # Plain values from here on: a rollback expires the ORM object.
+        job_id, attempt = job.id, job.attempts
+        ref = (str(job_id), attempt)
         await session.commit()  # the attempt counts even if this worker dies now
-        extra = {"job_id": str(job.id), "job_key": key, "attempt": job.attempts}
+        extra = {"job_id": ref[0], "job_key": key, "attempt": attempt}
         logger.info("ingestion job started", extra=extra)
-        if job.attempts > max_attempts:  # a poison message: every delivery died mid-task
+        if attempt > max_attempts:  # a poison message: every delivery died mid-task
             await jobs.finish(
-                session, job.id, status=jobs.JobStatus.DEAD, error_code="ATTEMPTS_EXHAUSTED"
+                session, job_id, status=jobs.JobStatus.DEAD, error_code="ATTEMPTS_EXHAUSTED"
             )
             await session.commit()
-            return _ended(job, "dead", error_code="ATTEMPTS_EXHAUSTED")
+            return _ended(ref, "dead", error_code="ATTEMPTS_EXHAUSTED")
         try:
             synced = await scheduled.sync_scope(
                 session, settings=settings, source=scope.source, season_ref=scope.season_ref,
@@ -127,22 +132,22 @@ async def execute(
             )
             with contextlib.suppress(SQLAlchemyError, OSError):
                 await session.rollback()
-            if outcome.kind == "retry" and job.attempts < max_attempts:
+            if outcome.kind == "retry" and attempt < max_attempts:
                 # Best effort: if the database is down the retry still happens, and the
                 # next delivery counts its attempt.
                 with contextlib.suppress(SQLAlchemyError, OSError):
-                    await jobs.mark_retrying(session, job.id, error_code=outcome.error_code)
+                    await jobs.mark_retrying(session, job_id, error_code=outcome.error_code)
                     await session.commit()
                 return _ended(
-                    job, "retrying", error_code=outcome.error_code,
-                    retry_in_s=backoff_seconds(job.attempts),
+                    ref, "retrying", error_code=outcome.error_code,
+                    retry_in_s=backoff_seconds(attempt),
                 )  # fmt: skip
             status = jobs.JobStatus.SKIPPED if outcome.kind == "skipped" else jobs.JobStatus.DEAD
-            await jobs.finish(session, job.id, status=status, error_code=outcome.error_code)
+            await jobs.finish(session, job_id, status=status, error_code=outcome.error_code)
             await session.commit()
-            return _ended(job, status.value, error_code=outcome.error_code)
+            return _ended(ref, status.value, error_code=outcome.error_code)
         result = synced.as_dict()
-        await jobs.finish(session, job.id, status=jobs.JobStatus.SUCCEEDED, result=result)
+        await jobs.finish(session, job_id, status=jobs.JobStatus.SUCCEEDED, result=result)
         await session.commit()
         run = synced.run
         logger.info(
@@ -153,7 +158,7 @@ async def execute(
                 "records_rejected": run.records_rejected,
             },
         )  # fmt: skip
-        return _ended(job, "succeeded", **result)
+        return _ended(ref, "succeeded", **result)
 
 
 @shared_task(bind=True, name=SYNC_TASK, acks_late=True, ignore_result=False)

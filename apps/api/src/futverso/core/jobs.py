@@ -15,7 +15,17 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Index, Integer, String, func, select, update
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    String,
+    func,
+    null,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -171,7 +181,7 @@ async def finish(
         raise ValueError("finish takes a terminal status")
     return await _close(
         session, job_id, status, error_code,
-        result=None if result is None else dict(result), ended_at=func.now(),
+        result=null() if result is None else dict(result), ended_at=func.now(),
     )  # fmt: skip
 
 
