@@ -33,6 +33,7 @@ decisions N13 and N14 recorded in ADR-031.
 git switch staging && git pull --ff-only && git status --short   # expect no output
 export GIT_COMMIT_SHA="$(git rev-parse HEAD)"                     # names the User-Agent
 export POSTGRES_PORT=55432 REDIS_PORT=56379 API_PORT=58000 WEB_PORT=53000
+export RUN_JSON="$(mktemp)"                                       # outside the checkout
 dc() { docker compose -p futverso-openfootball-run -f compose.yaml "$@"; }  # not the dev project
 admin() { dc exec -T api python -m futverso.cli.admin "$@"; }
 sql() { dc exec -T postgres psql -U futverso -d futverso -v ON_ERROR_STOP=1 -tAc "$1"; }
@@ -79,16 +80,22 @@ CLI accepts at most 500.
 
 ```bash
 admin ingest backfill --source "$SLUG" --http --pin "$PIN" --season-ref 2025/br.1 \
-  --actor "$ACTOR" > run.json; echo "exit $?"
+  --actor "$ACTOR" > "$RUN_JSON"; echo "exit $?"
 jq -c '.result | [.provider, .requests, .complete, (.seasons[0] | .action, .run.status,
   .run.records_seen, .run.records_staged, .run.records_rejected,
-  .reconciliation.outcomes.unresolved)]' run.json
+  .reconciliation.outcomes.unresolved)]' "$RUN_JSON"
 # expected: ["openfootball",1,true,"synced","succeeded",380,380,0,380]
 ```
 
+If the run succeeds with other counts (for example rejected records, or `invalid_key`
+refs because a real round label or club name breaks a key rule), do not run it again:
+record the counts as they are, with the rejected locations and types from `ingest report`
+(never the values), and open a follow-up before 03.9. An error code stops the run (see the
+table below).
+
 There is no `--dry-run` for a real source (`DRY_RUN_FETCH_REFUSED`, N9): the request would
-go out while the rolled-back run would leave nothing for the daily limit. Keep `run.json`
-outside the repository and delete it after step 8.
+go out while the rolled-back run would leave nothing for the daily limit. `$RUN_JSON` holds
+counts and identifiers only; it is deleted in step 8.
 
 ## 5. Verify
 
@@ -152,7 +159,7 @@ when, the pin, the `staging` commit, the counts of steps 4–7, the records chec
 the run's `started_at`/`ended_at`, and the wall times. Then:
 
 ```bash
-dc down --volumes --remove-orphans && rm -f run.json
+dc down --volumes --remove-orphans && rm -f "$RUN_JSON"
 unset POSTGRES_PORT REDIS_PORT API_PORT WEB_PORT
 ```
 
@@ -172,6 +179,7 @@ usage error (exit 2). Error texts never contain the pin, a URL or a response.
 | `SOURCE_ERROR` / `SOURCE_RATE_LIMITED` | 429 | yes (1) | stop, do not retry within 24 h |
 | `SOURCE_ERROR` / `SOURCE_UNAVAILABLE`, `SOURCE_TIMEOUT` | 5xx, connection failure, timeout | yes (1) | stop, do not retry within 24 h |
 | `SOURCE_ERROR` / `UNEXPECTED_REDIRECT`, `RESPONSE_TOO_LARGE`, `SOURCE_UNAUTHORIZED`, `SOURCE_REJECTED_REQUEST` | 3xx, a body over 2 MiB, 401/403, another 4xx | yes (1) | stop, do not retry within 24 h; open a follow-up |
+| `INGESTION_CONFLICT` (run `error_code` `TOO_MANY_ISSUES`), `INTERNAL_ERROR` | over 1000 rejected or duplicate records in the run; an unexpected failure (exit 3) | yes (1) | stop, do not retry within 24 h; open a follow-up |
 | `UNKNOWN_SOURCE`, `SOURCE_USAGE_NOT_PERMITTED`, `SOURCE_NOT_ENABLED`, `PROVIDER_SOURCE_MISMATCH` | the source is missing, not approved with storage, not in `REAL_SOURCES`, or the wrong kind | no | fix the registration (step 3); stop if unsure |
 | `SEASON_NOT_OFFERED`, `DRY_RUN_FETCH_REFUSED`, `FILE_NOT_ALLOWED`, `PIN_NOT_APPLICABLE` | a command error, refused before any connection | no | fix the command |
 | `RUN_IN_PROGRESS` | another run holds the scope | no | wait for it; never run two at once |
