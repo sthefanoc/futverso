@@ -1,6 +1,9 @@
 """Admin CLI commands for ingestion and external mappings (ADR-021, ADR-023).
 
-``ingest sync`` stages a fictional CSV feed and reconciles it; ``ingest reconcile``
+``ingest sync`` stages a fictional CSV feed and reconciles it; ``ingest backfill`` does so
+for several seasons of a synthetic source, over the fictional HTTP feed (``--http``) or a
+CSV feed (``--file``), with ``--resume``, ``--limit`` and ``--max-pages`` (ADR-028);
+``ingest reconcile``
 re-runs the reconciliation (after a mapping was confirmed, say); ``ingest approve``
 publishes the reconciled records as one dataset release (ADR-024; preview it with
 ``--dry-run``, pin it with ``--expect-plan``); ``ingest report`` prints
@@ -17,10 +20,13 @@ mapping keys, codes), never source values.
 """
 
 import argparse
+import contextlib
 import re
 import uuid
+from collections.abc import Callable
 from typing import Any
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.cli.common import (
@@ -35,26 +41,47 @@ from futverso.cli.common import (
 )
 from futverso.core import jobs
 from futverso.core.config import Settings
+from futverso.core.logging import quiet_http_loggers
 from futverso.modules.catalog import public as catalog
 from futverso.modules.coverage.service import season_coverage
+from futverso.modules.ingestion import backfill, publish, queries, scheduled
 from futverso.modules.ingestion import public as ingestion_public
-from futverso.modules.ingestion import publish, queries, scheduled
 from futverso.modules.ingestion import reconcile as reconciliation
 from futverso.modules.ingestion import service as ingestion
+from futverso.modules.ingestion.contract import FootballProvider
 from futverso.modules.ingestion.errors import IngestionSourceError
 from futverso.modules.ingestion.feeds import DEFAULT_FEED_DIR as DEFAULT_FEED_DIR
 from futverso.modules.ingestion.feeds import feed_root as feed_root
 from futverso.modules.ingestion.feeds import resolve_feed as resolve_feed
+from futverso.modules.ingestion.fictional_http import FictionalHttpProvider
+from futverso.modules.ingestion.http_client import (
+    HttpFetcher,
+    HttpProviderNotConfiguredError,
+    http_policy,
+)
 from futverso.modules.ingestion.models import IssueResolution
+from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.models import MappingEntity, MappingStatus
 
 MAX_REPORT_ISSUES = 500
+MAX_SEASON_REFS = backfill.MAX_SEASON_REFS
 REPORT_JOBS = 5  # the scope's latest scheduled syncs (job_run, ADR-027)
 _CODE = pattern(re.compile(r"^[A-Z][A-Z0-9_]{0,39}$"), "issue code")
 _PLAN = pattern(re.compile(r"^[0-9a-f]{64}$"), "plan checksum")
-_SEASON_REF = pattern(re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$"), "season reference")
+_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$")
+_SEASON_REF = pattern(_REF, "season reference")
+_COMPETITION_REF = pattern(_REF, "competition reference")
+
+
+def _no_transport() -> httpx.AsyncBaseTransport | None:
+    return None
+
+
+# The backfill's HTTP transport (``None``: the network). A seam read on each call, so
+# tests swap in an ``ASGITransport`` of the fictional feed or a ``MockTransport``.
+http_transport: Callable[[], httpx.AsyncBaseTransport | None] = _no_transport
 
 
 def add_commands(commands: Any, writer: Any) -> None:
@@ -68,6 +95,16 @@ def add_commands(commands: Any, writer: Any) -> None:
         sub.add_argument("--season-ref", type=_SEASON_REF, required=True, help="source season")
         return sub
 
+    sub = writer(group, "backfill", "Sync and reconcile the seasons of a synthetic source.")
+    sub.add_argument("--source", type=slug, required=True)
+    feed = sub.add_mutually_exclusive_group(required=True)
+    feed.add_argument("--http", action="store_true", help="the INGEST_HTTP_* feed")
+    feed.add_argument("--file", metavar="FEED", help="a .csv file inside INGEST_FILES_DIR")
+    sub.add_argument("--competition-ref", type=_COMPETITION_REF, metavar="REF")
+    sub.add_argument("--season-ref", type=_SEASON_REF, action="append", default=[], metavar="REF")
+    sub.add_argument("--limit", type=positive_int, metavar="N", help="seasons to sync")
+    sub.add_argument("--max-pages", type=positive_int, metavar="N", help="pages per season")
+    sub.add_argument("--resume", action="store_true", help="skip done seasons, resume failed")
     sub = scoped("sync", "Stage a feed file of a synthetic source, then reconcile it.")
     sub.add_argument("file", help="a .csv file inside INGEST_FILES_DIR")
     sub.add_argument("--resume-run-id", type=parse_uuid, metavar="ID", help="failed run")
@@ -267,6 +304,58 @@ async def _ingest_sync(
     return synced.as_dict()
 
 
+def check_backfill_feed(args: argparse.Namespace, settings: Settings) -> None:
+    """The backfill's feed, checked before any connection: ``FILE_NOT_ALLOWED`` or
+    ``HTTP_NOT_CONFIGURED`` (a fixed text, no setting is echoed)."""
+    if not args.http:
+        resolve_feed(args.file, feed_root(settings))
+        return
+    try:
+        http_policy(settings)
+    except HttpProviderNotConfiguredError as exc:
+        raise CommandError(exc.code, exc.detail) from None
+
+
+async def _ingest_backfill(
+    args: argparse.Namespace, session: AsyncSession, settings: Settings
+) -> dict[str, Any]:
+    """``ingest backfill`` (ADR-028): the source is checked before any request."""
+    source_id = await _source_id(session, args.source)
+    summary = {"provider": "http" if args.http else "csv", "source": args.source}
+    async with contextlib.AsyncExitStack() as stack:
+        provider: FootballProvider
+        if args.http:
+            quiet_http_loggers()
+            fetcher = await stack.enter_async_context(  # closed whatever happens next
+                HttpFetcher(http_policy(settings), transport=http_transport())
+            )
+            provider = FictionalHttpProvider(fetcher, source_slug=args.source)
+        else:
+            feed = resolve_feed(args.file, feed_root(settings))
+            provider = SyntheticCsvProvider(feed, source_slug=args.source)
+        try:
+            report = await backfill.backfill(
+                session, provider=provider, source_id=source_id, actor=args.actor,
+                competition_ref=args.competition_ref, season_refs=args.season_ref,
+                resume=args.resume, limit=args.limit, max_pages=args.max_pages,
+            )  # fmt: skip
+        except backfill.BackfillFailedError as exc:
+            error = exc.error
+            failed = None
+            if exc.failed_season is not None:
+                scope = ingestion.season_scope(exc.failed_season)
+                failed = _run(await queries.latest_run(session, source_id, scope))
+            source_error = isinstance(error, IngestionSourceError)
+            raise CommandError(
+                error.code, error.detail, **summary, **exc.report.as_dict(),
+                failed_season=exc.failed_season, run=failed,
+                provider_code=error.provider_code if source_error else None,
+                retryable=error.retryable if source_error else False,
+                retry_after_s=error.retry_after_s if source_error else None,
+            ) from None  # fmt: skip
+    return {**summary, **report.as_dict()}
+
+
 async def _ingest_reconcile(
     args: argparse.Namespace, session: AsyncSession, settings: Settings
 ) -> dict[str, Any]:
@@ -386,6 +475,7 @@ async def _resolve_issue(
 
 
 HANDLERS: dict[str, Handler] = {
+    "ingest backfill": _ingest_backfill,
     "ingest sync": _ingest_sync,
     "ingest reconcile": _ingest_reconcile,
     "ingest approve": _ingest_approve,

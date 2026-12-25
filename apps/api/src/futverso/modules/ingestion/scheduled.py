@@ -78,9 +78,27 @@ async def sync_scope(
     """
     feed = resolve_feed(file, feed_root(settings))
     source_id = await source_id_for(session, source)
-    run = await service.sync(
+    return await sync_and_reconcile(
         session, provider=provider_factory(feed, source_slug=source), source_id=source_id,
         season_ref=season_ref, actor=actor, resume_run_id=resume_run_id, max_pages=max_pages,
+    )  # fmt: skip
+
+
+async def sync_and_reconcile(
+    session: AsyncSession,
+    *,
+    provider: FootballProvider,
+    source_id: uuid.UUID,
+    season_ref: str,
+    actor: str,
+    resume_run_id: uuid.UUID | None = None,
+    max_pages: int | None = None,
+) -> ScopeSyncResult:
+    """Stages the scope from any provider, then reconciles it if the run succeeded (the
+    provider-generic core of ``sync_scope`` and of the backfill, ADR-028)."""
+    run = await service.sync(
+        session, provider=provider, source_id=source_id, season_ref=season_ref, actor=actor,
+        resume_run_id=resume_run_id, max_pages=max_pages,
     )  # fmt: skip
     report = None
     if run.status == RunStatus.SUCCEEDED:

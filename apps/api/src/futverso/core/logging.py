@@ -105,5 +105,11 @@ def configure_logging(level: int | str = logging.INFO, stream: TextIO | None = N
         silenced.handlers.clear()
         silenced.propagate = False
 
+    quiet_http_loggers()
+
+
+def quiet_http_loggers() -> None:
+    """Raise the HTTP client loggers to WARNING: they log request URLs (ADR-028). Also
+    called by commands that send requests without ``configure_logging`` (the admin CLI)."""
     for name in _QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
