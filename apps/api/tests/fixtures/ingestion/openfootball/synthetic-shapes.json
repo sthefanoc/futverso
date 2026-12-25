@@ -1,0 +1,92 @@
+{
+  "name": "Liga Fictícia .example 2025",
+  "matches": [
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "16:00",
+      "team1": "Alfa.example EC",
+      "team2": "Beta.example FC",
+      "score": [2, 1],
+      "goals1": [{"name": "SENTINELA-JOGADOR.example", "minute": 12}],
+      "goals2": [{"name": "SENTINELA-JOGADOR.example", "minute": 80, "penalty": true}],
+      "ground": "SENTINELA-ESTADIO.example",
+      "unknown_key": "SENTINELA-CHAVE.example"
+    },
+    {
+      "round": " Matchday 1 ",
+      "date": "2025-03-29",
+      "time": "18:30",
+      "team1": "Gama.example SC",
+      "team2": "Delta.example AC",
+      "score": {"ft": [1, 1], "ht": [0, 1], "SENTINELA-PLACAR": [9, 9]}
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-30",
+      "team1": "Epsilon.example EC",
+      "team2": "Zeta.example FC",
+      "score": {"ft": [0, 0], "ht": [0, 0]}
+    },
+    {
+      "round": "Matchday 2",
+      "date": "2025-04-05",
+      "time": "21:00",
+      "team1": "Beta.example FC",
+      "team2": "Gama.example SC"
+    },
+    {
+      "round": "Matchday 2",
+      "date": "2025-04-05",
+      "time": "21:00",
+      "team1": 7,
+      "team2": "Alfa.example EC",
+      "goals1": [{"name": "SENTINELA-JOGADOR.example"}]
+    },
+    {
+      "round": "Matchday 2",
+      "date": "2025-02-30",
+      "time": "16:00",
+      "team1": "Delta.example AC",
+      "team2": "Epsilon.example EC"
+    },
+    {
+      "round": "Matchday 2",
+      "date": "2025-04-06",
+      "time": "16:00",
+      "team1": "Zeta.example FC",
+      "team2": "Alfa.example EC",
+      "score": {"ht": [1, 0]}
+    },
+    {
+      "round": "Matchday 1",
+      "date": "2025-03-29",
+      "time": "16:00",
+      "team1": "Alfa.example EC",
+      "team2": "Beta.example FC",
+      "score": [3, 1]
+    },
+    "SENTINELA-ITEM.example",
+    {
+      "round": "Final",
+      "date": "2025-12-07",
+      "time": "16:00",
+      "team1": "Gama.example SC",
+      "team2": "Zeta.example FC",
+      "score": {"ft": [1, 1], "et": [2, 2], "p": [4, 3]}
+    },
+    {
+      "round": "Matchday 3",
+      "team1": "Delta.example AC",
+      "team2": "Beta.example FC"
+    },
+    {
+      "round": "Matchday 3",
+      "date": "2025-04-12",
+      "time": "16:00",
+      "team1": "Epsilon.example EC",
+      "team2": "Gama.example SC",
+      "score": [1]
+    }
+  ]
+}

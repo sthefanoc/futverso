@@ -28,9 +28,15 @@ class IngestionConflictError(AppError):
 
 
 class SourceNotEnabledError(IngestionConflictError):
-    """Only synthetic sources until the Stage 03 licence gate (owner, 2026-12-23)."""
+    """A non-synthetic source that is not in ``providers.REAL_SOURCES`` (ADR-031)."""
 
     code: ClassVar[str] = "SOURCE_NOT_ENABLED"
+
+
+class FetchTooSoonError(IngestionConflictError):
+    """A real source's scope was fetched less than its interval ago (decision N8)."""
+
+    code: ClassVar[str] = "FETCH_TOO_SOON"
 
 
 class RunInProgressError(IngestionConflictError):

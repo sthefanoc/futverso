@@ -2,7 +2,9 @@
 
 ``ingest sync`` stages a fictional CSV feed and reconciles it; ``ingest backfill`` does so
 for several seasons of a synthetic source, over the fictional HTTP feed (``--http``) or a
-CSV feed (``--file``), with ``--resume``, ``--limit`` and ``--max-pages`` (ADR-028);
+CSV feed (``--file``), with ``--resume``, ``--limit`` and ``--max-pages`` (ADR-028), and of
+a real source of ``REAL_SOURCES`` over its pinned host only (``--http --pin SHA40``: no
+``--file`` and no ``--dry-run``, at most one fetch per scope a day, ADR-031);
 ``ingest reconcile``
 re-runs the reconciliation (after a mapping was confirmed, say); ``ingest approve``
 publishes the reconciled records as one dataset release (ADR-024; preview it with
@@ -60,6 +62,18 @@ from futverso.modules.ingestion.http_client import (
     http_policy,
 )
 from futverso.modules.ingestion.models import IssueResolution
+from futverso.modules.ingestion.openfootball import (
+    OPENFOOTBALL,
+    OpenfootballProvider,
+    SeasonNotOfferedError,
+    offered,
+)
+from futverso.modules.ingestion.providers import (
+    OPENFOOTBALL_SLUG,
+    PIN,
+    REAL_SOURCES,
+    pinned_policy,
+)
 from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
@@ -73,6 +87,7 @@ _PLAN = pattern(re.compile(r"^[0-9a-f]{64}$"), "plan checksum")
 _REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,110}$")
 _SEASON_REF = pattern(_REF, "season reference")
 _COMPETITION_REF = pattern(_REF, "competition reference")
+_PIN = pattern(PIN, "commit pin (40 lowercase hex characters)")
 
 
 def _no_transport() -> httpx.AsyncBaseTransport | None:
@@ -95,16 +110,17 @@ def add_commands(commands: Any, writer: Any) -> None:
         sub.add_argument("--season-ref", type=_SEASON_REF, required=True, help="source season")
         return sub
 
-    sub = writer(group, "backfill", "Sync and reconcile the seasons of a synthetic source.")
+    sub = writer(group, "backfill", "Sync and reconcile the seasons of a source.")
     sub.add_argument("--source", type=slug, required=True)
     feed = sub.add_mutually_exclusive_group(required=True)
-    feed.add_argument("--http", action="store_true", help="the INGEST_HTTP_* feed")
+    feed.add_argument("--http", action="store_true", help="the INGEST_HTTP_* or pinned feed")
     feed.add_argument("--file", metavar="FEED", help="a .csv file inside INGEST_FILES_DIR")
     sub.add_argument("--competition-ref", type=_COMPETITION_REF, metavar="REF")
     sub.add_argument("--season-ref", type=_SEASON_REF, action="append", default=[], metavar="REF")
     sub.add_argument("--limit", type=positive_int, metavar="N", help="seasons to sync")
     sub.add_argument("--max-pages", type=positive_int, metavar="N", help="pages per season")
     sub.add_argument("--resume", action="store_true", help="skip done seasons, resume failed")
+    sub.add_argument("--pin", type=_PIN, metavar="SHA40", help="a real source's commit")
     sub = scoped("sync", "Stage a feed file of a synthetic source, then reconcile it.")
     sub.add_argument("file", help="a .csv file inside INGEST_FILES_DIR")
     sub.add_argument("--resume-run-id", type=parse_uuid, metavar="ID", help="failed run")
@@ -304,9 +320,29 @@ async def _ingest_sync(
     return synced.as_dict()
 
 
+def _check_real_source(args: argparse.Namespace) -> None:
+    if not args.http:
+        raise CommandError("FILE_NOT_ALLOWED", "A real source is fetched over HTTP only.")
+    if args.dry_run:  # the request would go out though nothing is kept (decision N9)
+        raise CommandError("DRY_RUN_FETCH_REFUSED", "A real source cannot be fetched in a dry run.")
+    try:
+        if args.competition_ref is not None and args.competition_ref not in OPENFOOTBALL:
+            raise SeasonNotOfferedError("The competition is not offered by this source.")
+        for season_ref in args.season_ref:
+            offered(season_ref)
+    except SeasonNotOfferedError as exc:
+        raise CommandError(exc.code, exc.detail) from None
+
+
 def check_backfill_feed(args: argparse.Namespace, settings: Settings) -> None:
-    """The backfill's feed, checked before any connection: ``FILE_NOT_ALLOWED`` or
-    ``HTTP_NOT_CONFIGURED`` (a fixed text, no setting is echoed)."""
+    """The backfill's feed, checked before any connection: ``FILE_NOT_ALLOWED``,
+    ``HTTP_NOT_CONFIGURED`` (a fixed text, no setting is echoed), and for a real source
+    ``PIN_NOT_APPLICABLE``, ``DRY_RUN_FETCH_REFUSED`` or ``SEASON_NOT_OFFERED``."""
+    if args.source in REAL_SOURCES:
+        _check_real_source(args)
+        return
+    if args.pin is not None:
+        raise CommandError("PIN_NOT_APPLICABLE", "Only a real source takes a commit pin.")
     if not args.http:
         resolve_feed(args.file, feed_root(settings))
         return
@@ -316,15 +352,33 @@ def check_backfill_feed(args: argparse.Namespace, settings: Settings) -> None:
         raise CommandError(exc.code, exc.detail) from None
 
 
+def _planned_seasons(args: argparse.Namespace) -> int:
+    """The request budget of a real source: one request per planned season (N8)."""
+    if args.season_ref:
+        return len(args.season_ref)
+    return len(OPENFOOTBALL[args.competition_ref].seasons)
+
+
 async def _ingest_backfill(
     args: argparse.Namespace, session: AsyncSession, settings: Settings
 ) -> dict[str, Any]:
-    """``ingest backfill`` (ADR-028): the source is checked before any request."""
+    """``ingest backfill`` (ADR-028, ADR-031): the source is checked before any request."""
     source_id = await _source_id(session, args.source)
-    summary = {"provider": "http" if args.http else "csv", "source": args.source}
+    real = args.source == OPENFOOTBALL_SLUG
+    kind = "openfootball" if real else "http" if args.http else "csv"
+    summary: dict[str, Any] = {"provider": kind, "source": args.source}
+    if real:
+        summary["pin"] = args.pin
     async with contextlib.AsyncExitStack() as stack:
         provider: FootballProvider
-        if args.http:
+        if real:
+            quiet_http_loggers()
+            policy = pinned_policy(settings, args.source, args.pin, seasons=_planned_seasons(args))
+            fetcher = await stack.enter_async_context(
+                HttpFetcher(policy, transport=http_transport())
+            )
+            provider = OpenfootballProvider(fetcher, pin=args.pin)
+        elif args.http:
             quiet_http_loggers()
             fetcher = await stack.enter_async_context(  # closed whatever happens next
                 HttpFetcher(http_policy(settings), transport=http_transport())

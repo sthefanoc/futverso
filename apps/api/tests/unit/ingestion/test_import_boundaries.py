@@ -34,6 +34,7 @@ def test_ingestion_uses_the_matches_and_catalog_facades() -> None:
         "*": {"futverso.modules.matches.public"},
         "contract.py": enums,
         "synthetic_csv.py": enums,
+        "openfootball.py": enums,
         "models.py": enums,
         "reconciliation.py": enums,
         "publish.py": {*enums, "futverso.modules.matches.service"},
@@ -62,7 +63,8 @@ def _imports(name: str) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    "name", ["scheduled.py", "http_client.py", "fictional_http.py", "backfill.py"]
+    "name",
+    ["scheduled.py", "http_client.py", "fictional_http.py", "backfill.py", "providers.py"],
 )
 def test_sync_and_http_never_import_celery_workers_or_publication(name: str) -> None:
     imports = _imports(name)

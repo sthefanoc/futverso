@@ -43,6 +43,7 @@ from futverso.modules.ingestion.models import (
     StagingRecord,
     ValidationState,
 )
+from futverso.modules.ingestion.providers import REAL_SOURCES
 from futverso.modules.ingestion.reconcile import derive, reconcile_scope
 from futverso.modules.ingestion.reconciliation import Context, Verdict
 from futverso.modules.ingestion.service import lock_name, scope_lock, season_scope, transaction
@@ -175,11 +176,9 @@ async def _check_source(session: AsyncSession, source_id: uuid.UUID) -> str:
     await session.commit()
     if source is None:
         raise UnknownReferenceError("The source does not exist.")
-    if not source.is_synthetic:
-        raise SourceNotEnabledError(
-            "Only synthetic sources can be ingested until the Stage 03 licence gate."
-        )
-    return source.slug
+    if not source.is_synthetic and source.slug not in REAL_SOURCES:  # ADR-031
+        raise SourceNotEnabledError("This real source is not enabled for ingestion.")
+    return source.slug  # storage and display are checked by ``publish_release``
 
 
 async def _items(

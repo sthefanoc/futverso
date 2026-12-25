@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (G1 completed; 03.8 split into 03.8a–c; 03.8a in review, ADR-030 accepted).
+Last updated: 2026-12-25 (03.8a completed; 03.8b in review, ADR-031 accepted).
 
 ## Status legend
 
@@ -79,8 +79,8 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); production at `7e9294a` via [#57](https://github.com/sthefanoc/futverso/pull/57)) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | Completed (2026-12-25, merge commit `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339); production at `3a57e26` via [#61](https://github.com/sthefanoc/futverso/pull/61)) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
-| 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | In Review | [#62](https://github.com/sthefanoc/futverso/pull/62) |
-| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Planned | — |
+| 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992); production at `f3ca4fe` via [#63](https://github.com/sthefanoc/futverso/pull/63)) | [#62](https://github.com/sthefanoc/futverso/pull/62) |
+| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | In Review | [#64](https://github.com/sthefanoc/futverso/pull/64) |
 | 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
@@ -88,6 +88,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 **03.7 completed** (2026-12-25): 03.7a merged into `staging` (#56, `fa12ea6`) and was
 promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
 and was promoted to `production` (`b2a3e73` via #59).
+
+**03.8a completed** (2026-12-25): merged into `staging` (#62, `72c3542`) and promoted to
+`production` (`f3ca4fe` via #63).
 
 **G1 completed** (2026-12-25): merged into `staging` (#60, `71c12fc`) and promoted to
 `production` (`3a57e26` via #61).
@@ -174,7 +177,9 @@ merge; the orchestrator merges after its review.
 | [#59](https://github.com/sthefanoc/futverso/pull/59) | Build promote task 03.7b to production | `production` | Merged (2026-12-25; `production` at `b2a3e73`) |
 | [#60](https://github.com/sthefanoc/futverso/pull/60) | Docs add g1 licence gate decision | `staging` | Merged (2026-12-25, `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339)) |
 | [#61](https://github.com/sthefanoc/futverso/pull/61) | Build promote gate g1 to production | `production` | Merged (2026-12-25; `production` at `3a57e26`) |
-| [#62](https://github.com/sthefanoc/futverso/pull/62) | Feat add source takedown and staged payload purge | `staging` | In Review |
+| [#62](https://github.com/sthefanoc/futverso/pull/62) | Feat add source takedown and staged payload purge | `staging` | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992)) |
+| [#63](https://github.com/sthefanoc/futverso/pull/63) | Build promote task 03.8a to production | `production` | Merged (2026-12-25; `production` at `f3ca4fe`) |
+| [#64](https://github.com/sthefanoc/futverso/pull/64) | Feat add openfootball adapter | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -541,12 +546,12 @@ development agents schedule. Resolved items are listed separately below.
 | Workflow file name | The workflow is named "CI" but the file is still `api-ci.yml`. | Orchestrator | Deferred (keeps run history) |
 | Small tooling notes | `make test-all` is API-only; `API_INTERNAL_URL` is a Make variable, not read from `.env`; `make dev-web` and the web container share port 3000; `next start` warns about standalone output (works); npm prints an `allowScripts` warning when installing pnpm in the web image; Corepack is not bundled with Node 26; uvicorn `--reload` prints a few plain-text lines; `server-only` is not used. | Orchestrator | Accepted |
 | Deferred features | shadcn/ui and ECharts (ADR-004) until a screen needs them; an HTTP client in the lifespan (01-setup step 2) until a feature needs one. Since 03.7a httpx is a runtime dependency, but each HTTP provider still opens its own client (no lifespan client). | Orchestrator | Stage 03 / Stage 05 |
-| Shared HTTP quota | The HTTP request budget (`INGEST_HTTP_MAX_REQUESTS`) and spacing are per provider instance; there is no cross-process daily quota (Redis or database counter) ([ADR-028](adr/ADR-028-http-provider-harness-and-backfill.md), D6). | Orchestrator | 03.8 |
-| ETag / conditional fetch | No `If-None-Match` or response caching; checksum dedup already writes nothing for unchanged pages, and caching would store licensed bodies before G1 (D7). | Orchestrator | 03.8 |
-| Scheduled HTTP scopes | `INGEST_SYNC_SCOPES` stays CSV-only; the worker never builds an HTTP provider (D10). | Orchestrator | 03.8 |
+| Shared HTTP quota | Partly resolved in 03.8b: a real source's scope is fetched at most once per 24 h, checked in the database (`FETCH_TOO_SOON`, [ADR-031](adr/ADR-031-openfootball-adapter.md)). The fictional feed's budget and spacing are still per provider instance ([ADR-028](adr/ADR-028-http-provider-harness-and-backfill.md), D6). | Orchestrator | Before a second real HTTP source |
+| ETag / conditional fetch | Not needed while real URLs are pinned to a commit (03.8b, ADR-031): the content at a pin never changes. Revisit for an unpinned source (D7). | Orchestrator | Accepted while pinned |
+| Scheduled HTTP scopes | `INGEST_SYNC_SCOPES` stays CSV-only; the worker never builds an HTTP provider (D10), and since 03.8b its synthetic CSV provider refuses a real source (`PROVIDER_SOURCE_MISMATCH`). | Orchestrator | 03.9 |
 | Fictional feed in the API image | `futverso.seed.fictional_feed` ships in the API image; `create_app` refuses outside `local`/`test`, and only the Compose profile `fictional-feed` starts it (D11, 03.7b). | Orchestrator | First deployed environment |
 | Backfill resume semantics | `ingest backfill --resume` (03.7b) trusts the latest run of each scope, so a succeeded scheduled run counts as done (D9). A dry-run backfill holds one outer transaction across all its seasons (fine for fictional sizes). | Orchestrator | 03.9 |
-| HTTP retry layering | In-process attempts multiply with job attempts: at most 3 × 4 requests per page per tick; the budget and spacing bound one provider instance only. | Orchestrator | 03.8 |
+| HTTP retry layering | Resolved for real sources in 03.8b (one attempt per request, one request per planned season, no scheduled HTTP scope). For the fictional feed, in-process attempts still multiply with job attempts (at most 3 × 4 requests per page per tick). | Orchestrator | When scheduled HTTP scopes exist (03.9) |
 | Database encoding | `SQL_ASCII` clusters break psycopg 3 (text returned as bytes); Compose and CI initialize with `--encoding=UTF8`, and the README documents it. | Orchestrator | Accepted (documented) |
 
 ### Resolved during Stage 01
@@ -885,6 +890,42 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
    is closed: #6 and #14 were merged on 2026-12-23).
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
+
+## Validation results (task 03.8b)
+
+Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
+cluster; CI runs PostgreSQL 17) and Redis. **No real request:** every test serves the
+recorded fixtures through `httpx.MockTransport` (`text/plain; charset=utf-8`) with
+pytest-socket on. The real excerpt was captured once by the orchestrator (N12; provenance in
+`apps/api/tests/fixtures/ingestion/openfootball/PROVENANCE.md`). No sleeps; lists are
+compared in an explicit order or as sets.
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- `pytest --cov=futverso`: 1225 passed (PostgreSQL and Redis tests required); total
+  coverage 99%; `ingestion/openfootball.py`, `ingestion/providers.py`, `cli/ingest.py`,
+  `ingestion/backfill.py` and `ingestion/http_client.py` 100%.
+- The new and changed tests (`test_openfootball`, `test_http_client`,
+  `test_import_boundaries`, `test_openfootball_sync`, `test_openfootball_backfill`) ran
+  three times: 141 passed each time.
+- Review fixes: upstream `et` (the score after extra time) is stored as extra-time goals
+  (`et − ft`, ADR-008), and a kickoff in a DST gap is refused (`time_nonexistent`).
+- `uv lock --check` and `uv audit --locked` (uv 0.14.0): clean; the lock adds only
+  `tzdata` to the project's runtime dependencies (already locked at 2026.6).
+- The API image builds (local Docker, uncommitted sandbox build context); inside it, with
+  no network, `America/Sao_Paulo` resolves from `tzdata` 2026.6 and the User-Agent names
+  the build commit.
+- compose-smoke: not run; 03.8b changes no Compose file, smoke step or image layout.
+
+| Check | Transport calls |
+|---|---|
+| Pinned backfill of `2025/br.1` | 1 |
+| A second backfill at once (`--season-ref` or `--competition-ref`) | 0 (`FETCH_TOO_SOON`) |
+| `--resume` of the done season | 0 (skipped) |
+| `--dry-run`, `--file`, a season outside the registry, `--pin` on a fictional source | 0 (refused before any connection) |
+| Unknown, pending or rejected source; CSV or fictional provider on the real source; openfootball provider on a synthetic source | 0 |
+| A failed run (503), then retries 1 h and 23 h 59 min later | 1, 0, 0 (`FETCH_TOO_SOON`); 24 h later: 1 |
+| 404, 429, 503, redirect, `text/html`, oversized body | exactly 1 each (no retry) |
+| Paths outside the pinned prefix (`..`, encoded dot segments, another commit, another repo, `github.com`, `http`) | 0 |
 
 ## Validation results (task 03.8a)
 
@@ -1226,7 +1267,8 @@ cluster; CI runs PostgreSQL 17):
 ### 03.8 decisions (approved by the owner on 2026-12-25)
 
 Recorded in [ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md). **Approved by the
-owner on 2026-12-25** with the recommended defaults; N2–N6 are implemented in 03.8a.
+owner on 2026-12-25** with the recommended defaults; N2–N6 are implemented in 03.8a, and
+N7–N12 in 03.8b ([ADR-031](adr/ADR-031-openfootball-adapter.md); season reference `2025/br.1`).
 
 1. **N1 Publication of Série A 2025:** not in 03.8 (sync and reconcile only); the real
    catalog and publication move to 03.9.
@@ -1356,6 +1398,12 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.8c**: the Compose HTTP defaults fix, the D9 attribution in coverage, the openfootball
+runbook and the smoke steps. After it merges the orchestrator makes the first manual run of
+`2025/br.1.json` (stage and reconcile only, N1).
+
+### Previous recommendation (task 03.8a)
 
 **03.8a**: the staged-payload purge, the source takedown and the `source` CLI
 ([ADR-030](adr/ADR-030-takedown-staged-purge-and-source-cli.md)). After it merges,

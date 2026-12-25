@@ -14,6 +14,9 @@ Usage::
     python -m futverso.cli.admin ingest backfill --source SLUG (--http | --file FEED) \\
         (--competition-ref REF | --season-ref REF...) --actor HANDLE [--limit N] \\
         [--max-pages N] [--resume] [--dry-run]
+    python -m futverso.cli.admin ingest backfill --source openfootball-football-json \\
+        --http --pin SHA40 (--competition-ref br.1 | --season-ref 2025/br.1) \\
+        --actor HANDLE [--resume]
     python -m futverso.cli.admin ingest reconcile --source SLUG --season-ref REF --actor HANDLE
     python -m futverso.cli.admin ingest approve --source SLUG --season-ref REF --actor HANDLE \\
         [--run-id ID] [--expect-plan CHECKSUM] [--limit N] [--dry-run]
@@ -205,6 +208,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
             parser.error("ingest backfill takes at most 100 --season-ref")
         if len(set(args.season_ref)) != len(args.season_ref):
             parser.error("ingest backfill takes each --season-ref once")
+        if args.source in ingest.REAL_SOURCES and args.pin is None:
+            parser.error("ingest backfill of a real source needs --pin SHA40")
     if args.command == "add-adjustment":
         new = args.amends is None and args.revokes is None
         scope = (args.competition, args.season, args.stage, args.club)

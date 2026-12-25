@@ -144,6 +144,10 @@ class SyntheticCsvProvider:
     def source_slug(self) -> str:
         return self._slug
 
+    @property
+    def synthetic(self) -> bool:
+        return True
+
     def capabilities(self) -> Coverage:
         return Coverage(
             features=frozenset({Feature.FIXTURES, Feature.SCORES}),

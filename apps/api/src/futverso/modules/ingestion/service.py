@@ -5,8 +5,10 @@ provenance (idempotent by checksum), then the normalised rows, issues, counters 
 cursor commit together. The cursor therefore moves only once a page is fully staged, and
 a resumed run continues from the last committed page. Nothing is published here.
 
-Until the Stage 03 licence gate only approved synthetic sources with storage can be
-ingested (owner decision, 2026-12-23).
+A source is ingested only when approved with storage, by a provider of its own kind:
+synthetic providers for synthetic sources, and for a real source the provider of its
+``providers.REAL_SOURCES`` entry, at most once per scope and interval (ADR-031, which
+amends the synthetic-only rule of ADR-022).
 """
 
 import contextlib
@@ -14,7 +16,7 @@ import re
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -32,6 +34,7 @@ from futverso.modules.ingestion.contract import (
 )
 from futverso.modules.ingestion.errors import (
     CONSTRAINT_ERRORS,
+    FetchTooSoonError,
     IngestionConflictError,
     IngestionSourceError,
     IngestionValidationError,
@@ -50,6 +53,7 @@ from futverso.modules.ingestion.models import (
     StagingRecord,
     ValidationState,
 )
+from futverso.modules.ingestion.providers import REAL_SOURCES
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.errors import SourceUsageNotPermittedError
@@ -154,23 +158,44 @@ async def scope_lock(session: AsyncSession, lock_name: str) -> AsyncGenerator[No
 
 
 async def ensure_ingestible(
-    session: AsyncSession, source_id: uuid.UUID, *, provider_slug: str
+    session: AsyncSession, source_id: uuid.UUID, *, provider: FootballProvider
 ) -> None:
     """Refuses a source that cannot be ingested, before any provider call: an unknown
-    source, a provider of another source, a non-synthetic source (until the Stage 03
-    licence gate) or a licence without storage. ``sync`` and the backfill call it."""
+    source, a provider of another source or of the other kind (synthetic or real), a real
+    source with no ``REAL_SOURCES`` entry, or a licence without storage. ``sync`` and the
+    backfill call it."""
     source = await provenance.source_by_id(session, source_id)
     await session.commit()  # ends the read; unlike a rollback, keeps the caller's objects
     if source is None:
         raise UnknownReferenceError("The source does not exist.")
-    if provider_slug != source.slug:
+    if provider.source_slug != source.slug:
         raise ProviderSourceMismatchError("The provider does not belong to this source.")
-    if not source.is_synthetic:
-        raise SourceNotEnabledError(
-            "Only synthetic sources can be ingested until the Stage 03 licence gate."
-        )
+    if not source.is_synthetic and source.slug not in REAL_SOURCES:
+        raise SourceNotEnabledError("This real source is not enabled for ingestion.")
+    if provider.synthetic != source.is_synthetic:
+        raise ProviderSourceMismatchError("The provider does not belong to this source.")
     if not (source.licence_status == provenance.LicenceStatus.APPROVED and source.allows_storage):
         raise SourceUsageNotPermittedError("The source's licence does not allow storage.")
+
+
+async def ensure_fetch_allowed(
+    session: AsyncSession,
+    source_id: uuid.UUID,
+    scope: str,
+    *,
+    now: datetime,
+    interval: timedelta,
+) -> None:
+    """``FETCH_TOO_SOON`` if any run of the scope started after ``now - interval``, failed
+    runs included (decision N8): a real file is fetched at most once per interval."""
+    latest = await session.scalar(
+        select(func.max(IngestionRun.started_at)).where(
+            IngestionRun.source_id == source_id, IngestionRun.scope == scope
+        )
+    )
+    await session.commit()
+    if latest is not None and latest > now - interval:
+        raise FetchTooSoonError("This scope was fetched too recently; try again later.")
 
 
 async def _open_run(
@@ -394,17 +419,22 @@ async def sync(
 ) -> RunReport:
     """Stages one season of ``provider`` into ``source_id``; returns the run's report.
 
-    Refusals (unknown or non-synthetic source, licence, provider mismatch, a run in
-    progress) write nothing. A provider failure ends the run ``failed`` with its code and
-    raises ``IngestionSourceError``; ``max_pages`` ends it ``failed`` with
-    ``PAGE_LIMIT_REACHED``. A failed run resumes with ``resume_run_id``.
+    Refusals (unknown or not enabled source, licence, provider mismatch, a run in
+    progress, a real scope fetched too recently) write nothing. A provider failure ends
+    the run ``failed`` with its code and raises ``IngestionSourceError``; ``max_pages``
+    ends it ``failed`` with ``PAGE_LIMIT_REACHED``. A failed run resumes with ``resume_run_id``.
     """
     started = now or datetime.now(UTC)
     scope = season_scope(season_ref)
     if max_pages is not None and max_pages < 1:
         raise IngestionValidationError("A run fetches at least one page.")
-    await ensure_ingestible(session, source_id, provider_slug=provider.source_slug)
+    await ensure_ingestible(session, source_id, provider=provider)
+    target = None if provider.synthetic else REAL_SOURCES.get(provider.source_slug)
     async with scope_lock(session, lock_name(source_id, scope)):
+        if target is not None:  # under the lock: two runs cannot both pass the check
+            await ensure_fetch_allowed(
+                session, source_id, scope, now=started, interval=target.min_fetch_interval
+            )
         run = await _open_run(
             session,
             source_id=source_id,
