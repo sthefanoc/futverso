@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (03.8b merged; 03.8c in review, N13 and N14 pending owner confirmation).
+Last updated: 2026-12-25 (03.8b completed; 03.8c in review, N13 and N14 pending owner confirmation).
 
 ## Status legend
 
@@ -80,7 +80,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | Completed (2026-12-25, merge commit `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339); production at `3a57e26` via [#61](https://github.com/sthefanoc/futverso/pull/61)) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
 | 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992); production at `f3ca4fe` via [#63](https://github.com/sthefanoc/futverso/pull/63)) | [#62](https://github.com/sthefanoc/futverso/pull/62) |
-| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654); promotion [#65](https://github.com/sthefanoc/futverso/pull/65) open) | [#64](https://github.com/sthefanoc/futverso/pull/64) |
+| 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654); production at `843877f` via [#65](https://github.com/sthefanoc/futverso/pull/65)) | [#64](https://github.com/sthefanoc/futverso/pull/64) |
 | 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | In Review (the manual run: pending orchestrator, after merge) | [#66](https://github.com/sthefanoc/futverso/pull/66) |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
@@ -89,9 +89,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
 and was promoted to `production` (`b2a3e73` via #59).
 
-**03.8b merged** (2026-12-25): merged into `staging` (#64, `d1dbb9d`); its promotion to
-`production` ([#65](https://github.com/sthefanoc/futverso/pull/65)) is open. 03.8 is
-completed once 03.8c merges and the first manual run is recorded below.
+**03.8b completed** (2026-12-25): merged into `staging` (#64, `d1dbb9d`) and promoted to
+`production` (`843877f` via #65). 03.8 is completed once 03.8c merges and the first manual
+run is recorded below.
 
 **03.8a completed** (2026-12-25): merged into `staging` (#62, `72c3542`) and promoted to
 `production` (`f3ca4fe` via #63).
@@ -184,7 +184,7 @@ merge; the orchestrator merges after its review.
 | [#62](https://github.com/sthefanoc/futverso/pull/62) | Feat add source takedown and staged payload purge | `staging` | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992)) |
 | [#63](https://github.com/sthefanoc/futverso/pull/63) | Build promote task 03.8a to production | `production` | Merged (2026-12-25; `production` at `f3ca4fe`) |
 | [#64](https://github.com/sthefanoc/futverso/pull/64) | Feat add openfootball adapter | `staging` | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654)) |
-| [#65](https://github.com/sthefanoc/futverso/pull/65) | Build promote task 03.8b to production | `production` | Open |
+| [#65](https://github.com/sthefanoc/futverso/pull/65) | Build promote task 03.8b to production | `production` | Merged (2026-12-25; `production` at `843877f`) |
 | [#66](https://github.com/sthefanoc/futverso/pull/66) | Feat add openfootball first run procedure | `staging` | In Review |
 
 ## Validation results (task 01.1)
@@ -907,14 +907,18 @@ pytest-socket on, and the smoke refuses the real source before any connection.
 - `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
 - The new and changed tests (`test_ingest_http_config`, `coverage/test_coverage_api`,
   `test_openapi_export`): 64 passed.
-- `pytest --cov=futverso` (the whole suite): running; recorded in a follow-up commit.
+- `pytest --cov=futverso` with `FUTVERSO_REQUIRE_DB=1` and `FUTVERSO_REQUIRE_REDIS=1`:
+  1228 passed; total coverage 99%; `coverage/schemas.py` and `coverage/service.py` 100%.
+- Review fixes: the smoke also requires 0 `ingestion_run` rows for the refused real
+  source; the runbook covers a succeeded run with other counts, `TOO_MANY_ISSUES` and
+  `INTERNAL_ERROR`, and keeps the run's output outside the checkout.
 - `make openapi` and the client generator: `CoverageSource` gains `attribution`
   (nullable); `--check` up to date after regeneration.
 - `make ingest-backfill` (fictional feed, `--dry-run`) on a throwaway Compose project:
   exit 0, 3 requests; the key is not in its output.
-- compose-smoke (local Docker, uncommitted sandbox build override): all 57 checks passed
-  (52 before, plus 5 new); images built in 26 s (cold), stack healthy in 17 s. New and
-  changed steps:
+- compose-smoke (local Docker, uncommitted sandbox build override), last on `a367465`: all
+  57 checks passed (52 before, plus 5 new); images built in 26 s (cold), stack healthy in
+  16 s. New and changed steps:
 
 | Step | Result | Time |
 |---|---|---|
@@ -922,9 +926,9 @@ pytest-socket on, and the smoke refuses the real source before any connection.
 | certify 2031 (changed) | API `complete/certified/0/12`, `sources[0].attribution` not null | 3 s |
 | backfill dry run / over http / resume / unauthorized (changed: per-command feed settings) | unchanged results | 2 s each |
 | backfill without the feed settings | exit 1, `HTTP_NOT_CONFIGURED` | <1 s |
-| real source unregistered | exit 1, `UNKNOWN_SOURCE`, no request | 2 s |
-| real source pending | exit 1, `SOURCE_USAGE_NOT_PERMITTED`, no request (`requests` null) | 4 s |
-| real source host never reached | no `raw.githubusercontent.com` or `openfootball/football.json` in the output or any log | <1 s |
+| real source unregistered | exit 1, `UNKNOWN_SOURCE`, no request | 1 s |
+| real source pending | exit 1, `SOURCE_USAGE_NOT_PERMITTED`, no request (`requests` null) | 3 s |
+| real source host never reached | 0 `ingestion_run` rows for the source; no `raw.githubusercontent.com` or `openfootball/football.json` in the output or any log | <1 s |
 
 ### First openfootball run: evidence
 
