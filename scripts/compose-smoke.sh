@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Full-stack Docker Compose smoke test (task 01.5b, ADR-014/ADR-015).
 #
-# Builds the images, starts every service (worker and beat included) in a DEDICATED
+# Builds the images, starts every service (worker, beat and the fictional HTTP feed
+# included) in a DEDICATED
 # Compose project, probes the stack end to end and always removes that project's
 # containers, networks and volumes on exit. It never touches the `futverso` development
 # project or its data volumes.
@@ -39,7 +40,7 @@ if [[ -n "${COMPOSE_SMOKE_FILES:-}" ]]; then
     [[ -n "$file" ]] && compose_args+=(-f "$file")
   done
 fi
-compose_args+=(--profile workers)
+compose_args+=(--profile workers --profile fictional-feed)
 
 dc() { docker compose "${compose_args[@]}" "$@"; }
 
@@ -127,6 +128,7 @@ WEB_PORT="$(cfg '.services.web.ports[0].published')" || fail "no published web p
 PG_USER="$(cfg '.services.postgres.environment.POSTGRES_USER')" || fail "no POSTGRES_USER"
 PG_DB="$(cfg '.services.postgres.environment.POSTGRES_DB')" || fail "no POSTGRES_DB"
 PG_PASSWORD="$(cfg '.services.postgres.environment.POSTGRES_PASSWORD')" || fail "no POSTGRES_PASSWORD"
+FEED_KEY="$(cfg '.services["fictional-feed"].environment.FICTIONAL_FEED_API_KEY')" || fail "no FICTIONAL_FEED_API_KEY"
 API="http://127.0.0.1:${API_PORT}"
 WEB="http://127.0.0.1:${WEB_PORT}"
 pass "web :${WEB_PORT}, api :${API_PORT}, database ${PG_DB} as ${PG_USER}"
@@ -526,12 +528,71 @@ grep -q '"ingestion job dead-lettered"' < <(dc logs --no-color worker 2>/dev/nul
   || fail "no \"ingestion job dead-lettered\" log line"
 pass "exit 1, ${got} in $(( ($(now_ms) - t0) / 1000 ))s, logged"
 
+# Backfill over HTTP (ADR-028): the api container walks the seasons of the fictional feed
+# service (feed.futverso.example, on the Compose network only). Both scopes were staged
+# above (2033 also published), and the HTTP rows are checksum-identical to the CSV ones, so
+# nothing is staged. After the job steps: their report reads the scope's latest run.
+backfill_args=(ingest backfill --source futverso-demo --http --competition-ref liga-ficticia-demo
+  --actor smoke:backfill)
+backfill() { dc exec -T api python -m futverso.cli.admin "${backfill_args[@]}" "$@"; }
+seasons='([.result.seasons[] | [.season_ref, .action, (.run.records_staged // "-"),
+  (.run.records_unchanged // "-")] | map(tostring) | join("/")] | join(","))'
+
+current="backfill dry run"
+t0=$(now_ms)
+backfill --dry-run > "$tmp/backfill-dry.json" \
+  || fail "dry-run backfill failed: $(head -c 300 "$tmp/backfill-dry.json")"
+got="$(jq -r "[.dry_run, .result.complete, ${seasons}] | map(tostring) | join(\" \")" \
+  "$tmp/backfill-dry.json")"
+[[ "$got" == "true true 2032/synced/0/6,2033/synced/0/10" ]] || fail "unexpected ${got}"
+pass "${got} in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="backfill over http"
+t0=$(now_ms)
+backfill > "$tmp/backfill.json" || fail "backfill failed: $(head -c 300 "$tmp/backfill.json")"
+got="$(jq -r "[.result.provider, .result.complete, ${seasons}] | map(tostring) | join(\" \")" \
+  "$tmp/backfill.json")"
+[[ "$got" == "http true 2032/synced/0/6,2033/synced/0/10" ]] || fail "unexpected ${got}"
+pass "${got}, $(jq -r .result.requests "$tmp/backfill.json") requests in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="backfill resume"
+t0=$(now_ms)
+backfill --resume > "$tmp/backfill-resume.json" \
+  || fail "resumed backfill failed: $(head -c 300 "$tmp/backfill-resume.json")"
+got="$(jq -r "[.result.requests, ${seasons}] | map(tostring) | join(\" \")" \
+  "$tmp/backfill-resume.json")"
+[[ "$got" == "1 2032/skipped/-/-,2033/skipped/-/-" ]] || fail "unexpected ${got}"
+pass "${got} in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="backfill unauthorized"
+t0=$(now_ms)
+if dc exec -T -e INGEST_HTTP_API_KEY=wrong-key api python -m futverso.cli.admin \
+  "${backfill_args[@]}" > "$tmp/backfill-401.json" 2> "$tmp/backfill-401.err"; then
+  fail "a wrong key was accepted"
+fi
+got="$(jq -r '[.error.code, .provider_code, .retryable, .requests] | map(tostring) | join("/")' \
+  "$tmp/backfill-401.json")" || fail "no JSON output: $(head -c 300 "$tmp/backfill-401.json")"
+[[ "$got" == "SOURCE_ERROR/SOURCE_UNAUTHORIZED/false/1" ]] || fail "unexpected ${got}"
+! grep -qF -e wrong-key -e feed.futverso.example "$tmp/backfill-401.json" "$tmp/backfill-401.err" \
+  || fail "the key or the feed host was printed"
+pass "exit 1, ${got} in $(( ($(now_ms) - t0) / 1000 ))s; no key or host printed"
+
+current="backfill never publishes"
+code="$(http_status "${WEB}/api/v1/matches?limit=1" "$tmp/after-backfill.json")"
+[[ "$code" == "200" ]] || fail "GET /api/v1/matches returned ${code}"
+version="$(jq -r '.meta.dataset_version' "$tmp/after-backfill.json")"
+[[ "$version" == "13" ]] || fail "the backfill moved dataset_version to ${version}"
+pass "dataset_version still 13"
+
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
 if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then
   fail "the database password appears in the service logs"
 fi
-pass "database password absent from all service logs"
+if grep -qF -e "$FEED_KEY" -e wrong-key "$tmp/all.log"; then
+  fail "the fictional feed key appears in the service logs"
+fi
+pass "database password and feed keys absent from all service logs"
 
 current=""
 log "all checks passed"

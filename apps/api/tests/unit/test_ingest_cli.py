@@ -168,3 +168,67 @@ def test_a_validation_error_after_the_settings_is_internal() -> None:
     assert (code, json.loads(out)["error"]["code"]) == (3, "INTERNAL_ERROR")
     assert "db.invalid" not in out + err
     assert json.loads(err.splitlines()[-1])["error_type"] == "ValidationError"
+
+
+BACKFILL = ["ingest", "backfill", "--source", "feed", "--actor", "cli:ops"]
+REFS = [arg for n in range(101) for arg in ("--season-ref", f"s{n}")]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [*BACKFILL, "--competition-ref", "liga"],  # neither --http nor --file
+        [*BACKFILL, "--http", "--file", "f.csv", "--competition-ref", "liga"],
+        [*BACKFILL, "--http"],  # neither --competition-ref nor --season-ref
+        [*BACKFILL, "--http", "--competition-ref", " liga"],
+        [*BACKFILL, "--http", "--season-ref", "2033", "--limit", "0"],
+        [*BACKFILL, "--http", "--season-ref", "2033", "--max-pages", "-1"],
+        [*BACKFILL, "--http", "--season-ref", "2033", "--season-ref", "2033"],
+        [*BACKFILL, "--http", *REFS],
+        ["ingest", "backfill", "--source", "feed", "--http", "--season-ref", "2033"],  # no actor
+    ],
+)
+def test_backfill_bad_usage_exits_two(argv: list[str]) -> None:
+    code, out, err = _run(argv, engine_factory=_no_engine)
+    assert (code, out) == (2, "")
+    assert json.loads(err.splitlines()[-1])["exit_code"] == 2
+
+
+def test_backfill_parses_its_options() -> None:
+    args = admin.parse_args(
+        [*BACKFILL, "--file", "f.csv", "--competition-ref", "liga", "--season-ref", "2032",
+         "--season-ref", "2033", "--limit", "1", "--max-pages", "2", "--resume", "--dry-run"]
+    )  # fmt: skip
+    assert args.command == "ingest backfill"
+    assert (args.http, args.file, args.competition_ref) == (False, "f.csv", "liga")
+    assert (args.season_ref, args.limit, args.max_pages) == (["2032", "2033"], 1, 2)
+    assert (args.resume, args.dry_run) == (True, True)
+
+
+def test_backfill_without_http_settings_stops_before_any_connection() -> None:
+    code, out, err = _run(
+        [*BACKFILL, "--http", "--competition-ref", "liga"],
+        settings_factory=lambda: _settings(Path("/")),
+        engine_factory=_no_engine,
+    )
+    assert code == 1
+    assert json.loads(out)["error"] == {
+        "code": "HTTP_NOT_CONFIGURED",
+        "detail": "The HTTP provider is not configured.",
+    }
+    assert json.loads(err.splitlines()[-1])["error_type"] == "HTTP_NOT_CONFIGURED"
+
+
+def test_backfill_refuses_a_feed_outside_the_root_before_any_connection(tmp_path: Path) -> None:
+    root, outside = _tree(tmp_path)
+    code, out, err = _run(
+        [*BACKFILL, "--file", str(outside / f"{MARKER}.csv"), "--season-ref", "2033"],
+        settings_factory=lambda: _settings(root),
+        engine_factory=_no_engine,
+    )
+    assert (code, json.loads(out)["error"]["code"]) == (1, "FILE_NOT_ALLOWED")
+    assert MARKER not in out + err
+
+
+def test_the_backfill_transport_seam_defaults_to_the_network() -> None:
+    assert ingest.http_transport() is None

@@ -61,7 +61,9 @@ def _imports(name: str) -> set[str]:
     return imports
 
 
-@pytest.mark.parametrize("name", ["scheduled.py", "http_client.py", "fictional_http.py"])
+@pytest.mark.parametrize(
+    "name", ["scheduled.py", "http_client.py", "fictional_http.py", "backfill.py"]
+)
 def test_sync_and_http_never_import_celery_workers_or_publication(name: str) -> None:
     imports = _imports(name)
     forbidden = ("celery", "futverso.workers", "futverso.modules.matches")

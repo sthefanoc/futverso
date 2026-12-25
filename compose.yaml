@@ -7,7 +7,8 @@
 # Values come from the root .env through Compose interpolation only (never `env_file`):
 # the host-oriented URLs in .env (localhost) must not reach the containers. Every variable
 # has a default, so the stack also starts without a .env file. Ports are published on
-# 127.0.0.1 only. The Celery worker and beat are optional (profile "workers", ADR-005).
+# 127.0.0.1 only. The Celery worker and beat are optional (profile "workers", ADR-005), and
+# so is the fictional HTTP feed (profile "fictional-feed", ADR-028).
 
 name: futverso
 
@@ -109,6 +110,12 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3000}
       READINESS_TIMEOUT_SECONDS: ${READINESS_TIMEOUT_SECONDS:-2.0}
+      # The fictional HTTP feed (`ingest backfill --http`, ADR-028); plain http is valid only
+      # while APP_ENV is local or test. Its service runs in profile "fictional-feed".
+      INGEST_HTTP_BASE_URL: ${INGEST_HTTP_BASE_URL:-http://feed.futverso.example:8080/v1}
+      INGEST_HTTP_ALLOWED_HOSTS: ${INGEST_HTTP_ALLOWED_HOSTS:-feed.futverso.example}
+      INGEST_HTTP_API_KEY: ${FICTIONAL_FEED_API_KEY:-fictional-key}
+      INGEST_HTTP_MIN_INTERVAL_SECONDS: ${INGEST_HTTP_MIN_INTERVAL_SECONDS:-0}
       # GIT_COMMIT_SHA is baked into the image at build time; do not set it here.
     depends_on:
       postgres:
@@ -135,6 +142,29 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    restart: unless-stopped
+
+  fictional-feed:
+    # The fictional JSON feed over the packaged demo CSVs (ADR-028), for `ingest backfill
+    # --http`. Optional (profile "fictional-feed"); reachable only on the Compose network
+    # as feed.futverso.example (a reserved .example name): no port is published.
+    image: futverso-api:local
+    pull_policy: never
+    profiles: ["fictional-feed"]
+    command: ["uvicorn", "--factory", "futverso.seed.fictional_feed:create_app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      FICTIONAL_FEED_API_KEY: ${FICTIONAL_FEED_API_KEY:-fictional-key}
+    networks:
+      default:
+        aliases: [feed.futverso.example]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
     restart: unless-stopped
 
   worker:
