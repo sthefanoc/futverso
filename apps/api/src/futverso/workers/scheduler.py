@@ -5,6 +5,7 @@ from typing import Any
 from futverso.core.config import Settings
 
 HEARTBEAT_TASK = "futverso.system.heartbeat"
+SYNC_TASK = "futverso.ingestion.sync_scope"
 
 
 def build_beat_schedule(settings: Settings) -> dict[str, dict[str, Any]]:

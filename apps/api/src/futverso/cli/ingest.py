@@ -36,15 +36,14 @@ from futverso.core.config import Settings
 from futverso.modules.catalog import public as catalog
 from futverso.modules.coverage.service import season_coverage
 from futverso.modules.ingestion import public as ingestion_public
-from futverso.modules.ingestion import publish, queries
+from futverso.modules.ingestion import publish, queries, scheduled
 from futverso.modules.ingestion import reconcile as reconciliation
 from futverso.modules.ingestion import service as ingestion
 from futverso.modules.ingestion.errors import IngestionSourceError
 from futverso.modules.ingestion.feeds import DEFAULT_FEED_DIR as DEFAULT_FEED_DIR
 from futverso.modules.ingestion.feeds import feed_root as feed_root
 from futverso.modules.ingestion.feeds import resolve_feed as resolve_feed
-from futverso.modules.ingestion.models import IssueResolution, RunStatus
-from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
+from futverso.modules.ingestion.models import IssueResolution
 from futverso.modules.provenance import public as provenance
 from futverso.modules.provenance import service as provenance_service
 from futverso.modules.provenance.models import MappingEntity, MappingStatus
@@ -248,27 +247,21 @@ async def _review_mapping(
 async def _ingest_sync(
     args: argparse.Namespace, session: AsyncSession, settings: Settings
 ) -> dict[str, Any]:
-    feed = resolve_feed(args.file, feed_root(settings))
-    source_id = await _source_id(session, args.source)
-    provider = SyntheticCsvProvider(feed, source_slug=args.source)
     try:
-        run = await ingestion.sync(
-            session, provider=provider, source_id=source_id, season_ref=args.season_ref,
-            actor=args.actor, resume_run_id=args.resume_run_id, max_pages=args.max_pages,
+        synced = await scheduled.sync_scope(
+            session, settings=settings, source=args.source, season_ref=args.season_ref,
+            file=args.file, actor=args.actor, resume_run_id=args.resume_run_id,
+            max_pages=args.max_pages,
         )  # fmt: skip
     except IngestionSourceError as exc:
+        source_id = await _source_id(session, args.source)
         latest = await queries.latest_run(
             session, source_id, ingestion.season_scope(args.season_ref)
         )
         raise CommandError(
             exc.code, exc.detail, provider_code=exc.provider_code, run=_run(latest)
         ) from None
-    report = None
-    if run.status == RunStatus.SUCCEEDED:
-        report = await reconciliation.reconcile(
-            session, source_id=source_id, season_ref=args.season_ref, actor=args.actor
-        )
-    return {"run": run.as_dict(), "reconciliation": None if report is None else report.as_dict()}
+    return synced.as_dict()
 
 
 async def _ingest_reconcile(

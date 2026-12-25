@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from futverso.core.db import Base
 
 MAX_ATTEMPTS = 11
+ACTOR = re.compile(r"[a-z][a-z0-9._:-]{0,79}")  # the actor_format check
 _ERROR_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 
 
