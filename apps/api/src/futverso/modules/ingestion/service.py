@@ -153,14 +153,17 @@ async def scope_lock(session: AsyncSession, lock_name: str) -> AsyncGenerator[No
                 await connection.commit()
 
 
-async def _check_source(
-    session: AsyncSession, provider: FootballProvider, source_id: uuid.UUID
+async def ensure_ingestible(
+    session: AsyncSession, source_id: uuid.UUID, *, provider_slug: str
 ) -> None:
+    """Refuses a source that cannot be ingested, before any provider call: an unknown
+    source, a provider of another source, a non-synthetic source (until the Stage 03
+    licence gate) or a licence without storage. ``sync`` and the backfill call it."""
     source = await provenance.source_by_id(session, source_id)
     await session.commit()  # ends the read; unlike a rollback, keeps the caller's objects
     if source is None:
         raise UnknownReferenceError("The source does not exist.")
-    if provider.source_slug != source.slug:
+    if provider_slug != source.slug:
         raise ProviderSourceMismatchError("The provider does not belong to this source.")
     if not source.is_synthetic:
         raise SourceNotEnabledError(
@@ -398,7 +401,7 @@ async def sync(
     scope = season_scope(season_ref)
     if max_pages is not None and max_pages < 1:
         raise IngestionValidationError("A run fetches at least one page.")
-    await _check_source(session, provider, source_id)
+    await ensure_ingestible(session, source_id, provider_slug=provider.source_slug)
     async with scope_lock(session, lock_name(source_id, scope)):
         run = await _open_run(
             session,
