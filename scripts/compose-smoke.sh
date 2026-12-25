@@ -584,6 +584,75 @@ version="$(jq -r '.meta.dataset_version' "$tmp/after-backfill.json")"
 [[ "$version" == "13" ]] || fail "the backfill moved dataset_version to ${version}"
 pass "dataset_version still 13"
 
+# Source admin (ADR-030): review, register, a purge dry run, then a season takedown of the
+# synthetic demo source read through the web proxy, and its reinstatement. Nothing is real.
+source_cmd() { dc exec -T api python -m futverso.cli.admin source "$@"; }
+season_2033="$(dc exec -T api python -m futverso.cli.admin coverage show \
+  --season liga-ficticia-demo/2033 | jq -r .result.season.id)"
+states() {
+  http_status "${WEB}/api/v1/matches?season_id=${season_2033}&limit=100$1" "$tmp/states.json" \
+    > /dev/null
+  jq -r '[.items | length, (map(.result_state) | unique | join("+"))] | map(tostring)
+    | join("/")' "$tmp/states.json"
+}
+
+current="source show"
+source_cmd show --source futverso-demo > "$tmp/source-show.json" || fail "source show failed"
+got="$(jq -r '[.result.licence_status, (.result.withholds | length)] | map(tostring)
+  | join("/")' "$tmp/source-show.json")"
+[[ "$got" == "approved/0" ]] || fail "unexpected ${got}"
+pass "${got}"
+
+current="source register and review"
+t0=$(now_ms)
+source_cmd register --slug smoke-real-source --name "Smoke source" --kind dataset \
+  --actor smoke:source > "$tmp/register.json" || fail "register failed: $(head -c 300 "$tmp/register.json")"
+source_cmd review --source smoke-real-source --status approved --uses storage,display \
+  --terms-url https://smoke.futverso.example/terms --note "Smoke review" \
+  --reviewed-on 2026-12-25 --actor smoke:source > "$tmp/review.json" \
+  || fail "review failed: $(head -c 300 "$tmp/review.json")"
+got="$(jq -r .result.licence_status "$tmp/register.json")/$(jq -r \
+  '[.result.licence_status, (.result.uses | join("+"))] | join("/")' "$tmp/review.json")"
+[[ "$got" == "pending/approved/storage+display" ]] || fail "unexpected ${got}"
+pass "${got} in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="source purge dry run"
+before="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+for run in 1 2; do
+  source_cmd purge --source futverso-demo --before "$before" --staged --actor smoke:source \
+    --dry-run > "$tmp/purge-${run}.json" || fail "purge failed: $(head -c 300 "$tmp/purge-${run}.json")"
+done
+got="$(jq -r '[.dry_run, .result.staged_purged, .result.raw_purged] | map(tostring)
+  | join("/")' "$tmp/purge-1.json")"
+[[ "$got" == "true/"*"/null" && "$(jq -r .result.staged_purged "$tmp/purge-1.json")" -gt 0 ]] \
+  || fail "unexpected ${got}"
+cmp -s "$tmp/purge-1.json" "$tmp/purge-2.json" || fail "the dry run kept something"
+pass "${got}; a second dry run purges the same records"
+
+current="source takedown"
+t0=$(now_ms)
+available="$(states "")"
+[[ "$available" == *"/available" && "$available" != "0/"* ]] || fail "unexpected ${available}"
+source_cmd takedown --source futverso-demo --season liga-ficticia-demo/2033 --reason smoke \
+  --actor smoke:source > "$tmp/takedown.json" || fail "takedown failed: $(head -c 300 "$tmp/takedown.json")"
+withdrawn="$(states "")"
+[[ "$withdrawn" == "${available%%/*}/withdrawn" ]] || fail "unexpected ${withdrawn}"
+[[ "$(jq '[.items[] | .status, .score, .extra_time, .penalties | select(. != null)] | length' \
+  "$tmp/states.json")" == "0" ]] || fail "a withheld status or score leaked"
+filtered="$(states "&status=finished")"
+[[ "$filtered" == "0/" ]] || fail "a withheld match matched ?status=: ${filtered}"
+pass "${available} -> ${withdrawn}; ?status=finished ${filtered} in $(( ($(now_ms) - t0) / 1000 ))s"
+
+current="source reinstate"
+source_cmd reinstate --source futverso-demo --season liga-ficticia-demo/2033 --reason smoke \
+  --actor smoke:source > "$tmp/reinstate.json" || fail "reinstate failed"
+got="$(states "")"
+[[ "$got" == "$available" ]] || fail "unexpected ${got}"
+http_status "${WEB}/api/v1/matches?limit=1" "$tmp/after-takedown.json" > /dev/null
+[[ "$(jq -r .meta.dataset_version "$tmp/after-takedown.json")" == "13" ]] \
+  || fail "a takedown moved dataset_version"
+pass "${got}; dataset_version still 13"
+
 current="no secrets in logs"
 dc logs --no-color > "$tmp/all.log" 2>&1
 if grep -qF -- "$PG_PASSWORD" "$tmp/all.log"; then

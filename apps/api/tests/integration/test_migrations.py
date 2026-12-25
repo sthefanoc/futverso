@@ -106,6 +106,8 @@ COVERAGE_ROUTINES = (
 )
 COVERAGE = "fe4cac80754b"
 JOB_ROUTINES = ({"trg_job_run_guard"}, {"core_job_run_guard"})
+JOB = "17eccb739232"
+TAKEDOWN_ROUTINES = ({"trg_source_takedown_guard"}, {"provenance_source_takedown_guard"})
 
 
 def _insert_job(url: str) -> None:
@@ -206,6 +208,7 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         *RECONCILIATION_TABLES,
         *COVERAGE_TABLES,
         "job_run",
+        "source_takedown",
     }
     assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
     adjustment_routines = (
@@ -229,15 +232,22 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         reconciliation_routines[0] | COVERAGE_ROUTINES[0],
         reconciliation_routines[1] | COVERAGE_ROUTINES[1],
     )
+    job_routines = (coverage_routines[0] | JOB_ROUTINES[0], coverage_routines[1] | JOB_ROUTINES[1])
     assert _routines(fresh_database_url) == (
-        coverage_routines[0] | JOB_ROUTINES[0],
-        coverage_routines[1] | JOB_ROUTINES[1],
+        job_routines[0] | TAKEDOWN_ROUTINES[0],
+        job_routines[1] | TAKEDOWN_ROUTINES[1],
     )
+    assert "normalized_payload_purged_at" in _columns(fresh_database_url, "staging_record")
     assert "source_id" in _columns(fresh_database_url, "club_alias")
     assert "source_record_id" in _columns(fresh_database_url, "match_revision")
     assert "uq_source_record_id_source_id" in _unique_constraints(fresh_database_url)
 
     command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, JOB)
+    assert "source_takedown" not in _tables(fresh_database_url)
+    assert "normalized_payload_purged_at" not in _columns(fresh_database_url, "staging_record")
+    assert _routines(fresh_database_url) == job_routines
 
     _insert_job(fresh_database_url)  # the downgrade drops the table with its rows
     command.downgrade(config, COVERAGE)

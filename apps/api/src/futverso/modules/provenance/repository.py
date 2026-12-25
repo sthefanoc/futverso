@@ -9,7 +9,13 @@ from sqlalchemy import Row, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from futverso.modules.provenance.models import ExternalMapping, MappingStatus, Source, SourceRecord
+from futverso.modules.provenance.models import (
+    ExternalMapping,
+    MappingStatus,
+    Source,
+    SourceRecord,
+    SourceTakedown,
+)
 
 
 async def lock_source(session: AsyncSession, source_id: uuid.UUID, *, share: bool) -> Source | None:
@@ -166,3 +172,20 @@ async def list_display_sources(
         query = query.where(tuple_(Source.slug, Source.id) > tuple_(*after))
     result = await session.scalars(query.order_by(Source.slug, Source.id).limit(fetch))
     return result.all()
+
+
+async def latest_takedown(
+    session: AsyncSession, source_id: uuid.UUID, season_id: uuid.UUID | None
+) -> SourceTakedown | None:
+    """The latest takedown row of exactly this scope (``season_id`` None: the source)."""
+    season = (
+        SourceTakedown.season_id.is_(None)
+        if season_id is None
+        else SourceTakedown.season_id == season_id
+    )
+    return await session.scalar(
+        select(SourceTakedown)
+        .where(SourceTakedown.source_id == source_id, season)
+        .order_by(SourceTakedown.effective_at.desc(), SourceTakedown.seq.desc())
+        .limit(1)
+    )

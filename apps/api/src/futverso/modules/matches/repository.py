@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from sqlalchemy import (
+    ColumnElement,
     Integer,
     Row,
     Select,
@@ -162,6 +163,8 @@ class MatchFilters:
     status: str | None = None
     date_from: date | None = None
     date_to: date | None = None
+    # Rows matching it are left out (with ``status``: withheld results, ADR-030).
+    hidden: ColumnElement[bool] | None = None
 
 
 type MatchRow = Row[Match, MatchRevision, datetime]
@@ -206,6 +209,8 @@ async def list_matches(
         )
     if filters.status is not None:
         query = query.where(Match.status == filters.status)
+    if filters.hidden is not None:
+        query = query.where(~filters.hidden)
     if filters.date_from is not None or filters.date_to is not None:
         # Range on ``sort_on`` (equal to ``local_date`` when it is known) so the
         # ``(sort_on, sort_at, id)`` indexes serve it; undated matches never match a range,

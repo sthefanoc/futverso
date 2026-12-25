@@ -23,7 +23,7 @@ CATALOG_TABLES = {
     "round",
 }
 MATCH_TABLES = {"dataset_release", "match", "match_revision", "point_adjustment"}
-PROVENANCE_TABLES = {"source", "source_record", "external_mapping"}
+PROVENANCE_TABLES = {"source", "source_record", "external_mapping", "source_takedown"}
 CORE_TABLES = {"outbox_event", "job_run"}
 INGESTION_TABLES = {
     "ingestion_run",
@@ -48,6 +48,8 @@ NO_UPDATED_AT_TABLES = {
     # Certifications (03.5b): append-only.
     "season_certification",
     "source_coverage",
+    # Takedowns (03.8a): append-only.
+    "source_takedown",
 }
 COVERAGE_TABLES = {"season_certification", "source_coverage"}
 POSTGRES_MAX_IDENTIFIER = 63

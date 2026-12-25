@@ -248,11 +248,13 @@ async def _stage_page(
                 rejected += 1
                 continue
             # Reconciled or quarantined records are still the latest observation (ADR-023);
-            # a blocked one (a conflicting duplicate) is staged again.
+            # a blocked one (a conflicting duplicate) or a purged one (ADR-030) is staged
+            # again.
             if (
                 previous is not None
                 and previous.checksum == checksum
                 and previous.validation_state != ValidationState.BLOCKED
+                and previous.normalized_payload_purged_at is None
             ):
                 seen_in_run[external_id] = (checksum, None)
                 unchanged += 1

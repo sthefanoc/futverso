@@ -72,6 +72,7 @@ class ApproveReport:
                 "quarantined",
                 "blocked",
                 "published",
+                "purged",
                 "pending_run",
                 "other_run",
             )
@@ -202,6 +203,8 @@ async def _items(
                     report.skipped["blocked"] += 1
                 elif state == ValidationState.PUBLISHED:
                     report.skipped["published"] += 1
+                elif record.normalized_payload_purged_at is not None:
+                    report.skipped["purged"] += 1
                 elif run_status != RunStatus.SUCCEEDED:
                     report.skipped["pending_run"] += 1
                 elif run_id is not None and record.run_id != run_id:

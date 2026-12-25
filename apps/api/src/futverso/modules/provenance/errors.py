@@ -18,6 +18,10 @@ class InvalidMappingTransitionError(ProvenanceValidationError):
     code: ClassVar[str] = "INVALID_MAPPING_TRANSITION"
 
 
+class TakedownSeasonUnknownError(ProvenanceValidationError):
+    code: ClassVar[str] = "TAKEDOWN_SEASON_UNKNOWN"
+
+
 class ProvenanceConflictError(AppError):
     status: ClassVar[int] = 409
     code: ClassVar[str] = "PROVENANCE_CONFLICT"
@@ -39,6 +43,12 @@ class MappingConflictError(ProvenanceConflictError):
     code: ClassVar[str] = "MAPPING_CONFLICT"
 
 
+class TakedownNotActiveError(ProvenanceConflictError):
+    """A reinstate with no withhold in effect to lift (ADR-030)."""
+
+    code: ClassVar[str] = "TAKEDOWN_NOT_ACTIVE"
+
+
 # Constraint (or unique index) name -> domain error; a unit test checks every unique and
 # foreign-key constraint is listed. ``ck_*`` violations become ProvenanceValidationError.
 CONSTRAINT_ERRORS: dict[str, AppError] = {
@@ -51,6 +61,7 @@ CONSTRAINT_ERRORS: dict[str, AppError] = {
     ),
     "fk_source_record_source_id_source": UnknownReferenceError("The source does not exist."),
     "fk_external_mapping_source_id_source": UnknownReferenceError("The source does not exist."),
+    "fk_source_takedown_source_id_source": UnknownReferenceError("The source does not exist."),
     "fk_external_mapping_source_record_id_source_record": UnknownReferenceError(
         "The source record does not exist."
     ),

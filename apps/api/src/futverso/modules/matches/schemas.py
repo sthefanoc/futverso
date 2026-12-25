@@ -8,6 +8,7 @@ are serialized in UTC.
 
 import uuid
 from datetime import UTC, date, datetime
+from enum import StrEnum
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -86,6 +87,11 @@ class SourceRef(BaseModel):
         )
 
 
+class ResultState(StrEnum):
+    AVAILABLE = "available"
+    WITHDRAWN = "withdrawn"  # a source takedown withholds the result (ADR-030)
+
+
 def _utc(value: datetime | None) -> datetime | None:
     return None if value is None else value.astimezone(UTC)
 
@@ -102,7 +108,11 @@ class Match(BaseModel):
     leg: int | None
     home: MatchSide
     away: MatchSide
-    status: MatchStatus
+    result_state: ResultState = Field(
+        description="`withdrawn` when a source takedown withholds the result: then "
+        "`status`, `score`, `extra_time` and `penalties` are null and `counted` is false."
+    )
+    status: MatchStatus | None = Field(description="Null when the result is withdrawn.")
     kickoff: Kickoff
     venue_id: uuid.UUID | None
     neutral_venue: bool
@@ -119,6 +129,11 @@ class Match(BaseModel):
     @classmethod
     def build(cls, view: MatchView) -> "Match":
         match, revision = view.match, view.revision
+        shown = not view.result_withheld
+
+        def result(home: int | None, away: int | None) -> ScorePair | None:
+            return _pair(home, away) if shown else None
+
         return cls(
             id=match.id,
             season_id=match.season_id,
@@ -127,7 +142,8 @@ class Match(BaseModel):
             leg=match.leg,
             home=MatchSide(participation_id=match.home_participation_id, club_id=view.home_club_id),
             away=MatchSide(participation_id=match.away_participation_id, club_id=view.away_club_id),
-            status=MatchStatus(revision.status),
+            result_state=ResultState.AVAILABLE if shown else ResultState.WITHDRAWN,
+            status=MatchStatus(revision.status) if shown else None,
             kickoff=Kickoff(
                 precision=TimePrecision(revision.time_precision),
                 local_date=revision.local_date,
@@ -135,10 +151,10 @@ class Match(BaseModel):
             ),
             venue_id=revision.venue_id,
             neutral_venue=revision.neutral_venue,
-            score=_pair(revision.home_goals, revision.away_goals),
-            extra_time=_pair(revision.home_extra_time_goals, revision.away_extra_time_goals),
-            penalties=_pair(revision.home_penalties, revision.away_penalties),
-            counted=revision.counted,
+            score=result(revision.home_goals, revision.away_goals),
+            extra_time=result(revision.home_extra_time_goals, revision.away_extra_time_goals),
+            penalties=result(revision.home_penalties, revision.away_penalties),
+            counted=revision.counted and shown,
             revision=RevisionRef(
                 version=revision.version,
                 dataset_version=revision.dataset_version,

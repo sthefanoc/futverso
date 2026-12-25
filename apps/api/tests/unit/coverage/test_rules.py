@@ -347,3 +347,13 @@ def test_certification_state(
     action: str | None, version: int | None, ready: bool, state: CertificationState
 ) -> None:
     assert certification_state(action, version, 6, ready=ready) == state
+
+
+def test_withheld_results_block_and_lapse_a_certification() -> None:
+    stage, matches = round_robin(4, 2)
+    result = assess(SeasonInputs(completed=True, stages=[stage], matches=matches, withheld=2))
+    assert codes(result.reasons)[C.RESULTS_WITHHELD] == 2
+    assert severity(C.RESULTS_WITHHELD) == Severity.BLOCKING
+    assert (result.status, result.ready_for_certification) == (CoverageStatus.BLOCKED, False)
+    lapsed = certification_state("certify", 7, 7, ready=result.ready_for_certification)
+    assert lapsed == CertificationState.LAPSED
