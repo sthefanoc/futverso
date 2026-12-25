@@ -1,7 +1,7 @@
 # ADR-029: G1 licence gate and the first real sources
 
-- Status: **Proposed (pending owner approval)**. Nothing real is ingested or published
-  until the owner approves the decisions below.
+- Status: **Accepted**. The owner approved decisions D1–D11 below, with their defaults, on
+  2026-12-25. Nothing real is ingested until the 03.8 prerequisites are merged.
 - Date: 2026-12-25
 - Scope: gate G1. It chooses the first real source for 03.8 and lists the work 03.8 needs
   first. It changes no code and amends no ADR.
@@ -175,7 +175,7 @@ forbids that. Do not register it (D8).
 | Cost | 0 | 0 | 0 |
 | **Verdict** | **Approve (first source)** | Defer (metadata later) | Reject |
 
-## Decision (proposed)
+## Decision
 
 ### First source for 03.8: `openfootball/football.json`
 
@@ -273,7 +273,7 @@ synthetic-only guard for approved sources.
 No paid API. **Budget: 0.** A paid source needs a new owner decision with an approved
 budget.
 
-## Open owner decisions
+## Owner decisions (approved by the owner on 2026-12-25)
 
 1. **D1 First source:** approve `openfootball/football.json` with the `source` row above.
    *Default: approve.*

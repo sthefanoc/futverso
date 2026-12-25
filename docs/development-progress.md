@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (gate G1, licence gate decision, ADR-029 proposed).
+Last updated: 2026-12-25 (gate G1, licence gate decision, ADR-029 accepted).
 
 ## Status legend
 
@@ -78,7 +78,7 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432); production at `74cdc9e` via [#55](https://github.com/sthefanoc/futverso/pull/55)) | [#54](https://github.com/sthefanoc/futverso/pull/54) |
 | 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); production at `7e9294a` via [#57](https://github.com/sthefanoc/futverso/pull/57)) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
 | 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
-| G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 proposed | 03.1 | In Review (owner decisions D1–D11) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
+| G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | In Review | [#60](https://github.com/sthefanoc/futverso/pull/60) |
 | 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
@@ -87,9 +87,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
 and was promoted to `production` (`b2a3e73` via #59).
 
-**G1 in review** (2026-12-25): [ADR-029](adr/ADR-029-g1-licence-gate-and-first-sources.md)
-proposes openfootball `football.json` (CC0 1.0) as the first source, defers Wikidata and
-rejects StatsBomb Open Data. Owner decisions D1–D11 are open. The staged-payload purge, the
+**G1 approved** (2026-12-25): [ADR-029](adr/ADR-029-g1-licence-gate-and-first-sources.md)
+selects openfootball `football.json` (CC0 1.0) as the first source, defers Wikidata and
+rejects StatsBomb Open Data. The owner approved decisions D1–D11 with their defaults on 2026-12-25. The staged-payload purge, the
 takedown suppression and the source CLI are 03.8 prerequisites.
 
 **03.6 completed** (2026-12-25): merged into `staging` (#54, `ef771f7`) and promoted to
