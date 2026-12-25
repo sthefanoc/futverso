@@ -38,6 +38,6 @@ never reach a stored payload, an issue or a DTO. One item each for:
 | 6 | `ht` without `ft` | rejected `score.ft` / `missing` |
 | 7 | the pair of item 0 again, with another score | `CONFLICTING_DUPLICATE` |
 | 8 | not an object | rejected `item` / `dict_type` |
-| 9 | `ft`, `et` and `p` | staged with extra time and penalties |
+| 9 | `ft`, `et` and `p` | staged; extra-time goals are `et − ft` (upstream `et` is the score after extra time) |
 | 10 | no `date` and no `time` | staged as `unknown` |
 | 11 | a one-element score list | rejected `score` / `score_pair` |

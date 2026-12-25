@@ -14,6 +14,7 @@ import httpx
 import pytest
 
 from futverso.cli import ingest
+from futverso.modules.ingestion import openfootball
 from futverso.modules.ingestion.contract import (
     FieldError,
     IssueCode,
@@ -24,6 +25,7 @@ from futverso.modules.ingestion.contract import (
 from futverso.modules.ingestion.http_client import HttpFetcher
 from futverso.modules.ingestion.openfootball import (
     PAYLOAD_KEYS,
+    Competition,
     OpenfootballProvider,
     SeasonNotOfferedError,
 )
@@ -139,7 +141,7 @@ async def test_the_shapes_fixture(make_settings: SettingsFactory) -> None:
     assert final == {
         "status": MatchStatus.FINISHED,
         "regular": {"home": 1, "away": 1},
-        "extra_time": {"home": 2, "away": 2},
+        "extra_time": {"home": 1, "away": 1},  # et [2, 2] after ft [1, 1]
         "penalties": {"home": 4, "away": 3},
     }
     assert (by_line[11].time_precision, by_line[11].local_date) == (TimePrecision.UNKNOWN, None)
@@ -311,6 +313,7 @@ BASE_ITEM = {"team1": "Alfa.example EC", "team2": "Beta.example FC"}
         ({"score": [True, 0]}, {("score", "score_pair")}),
         ({"score": {"ft": [1, 0, 0]}}, {("score.ft", "score_pair")}),
         ({"score": {"ft": "1-0"}}, {("score.ft", "score_pair")}),
+        ({"score": {"ft": [2, 1], "et": [1, 1]}}, {("score.et", "score_order")}),
         ({"team1": "A" * 201}, {("team1", "string_too_long")}),
         ({"team1": " "}, {("team1", "missing")}),
         ({"team2": None}, {("team2", "missing")}),
@@ -338,3 +341,26 @@ async def test_the_capabilities(make_settings: SettingsFactory) -> None:
     async with provider(make_settings, Recorder()) as source:
         coverage = source.capabilities()
     assert (coverage.supports_updated_since, coverage.max_page_size) == (False, 500)
+
+
+async def test_a_kickoff_in_a_dst_gap_is_refused(
+    make_settings: SettingsFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fictional competition in a DST zone: 01:30 on 2025-03-30 never happened in London,
+    and 01:30 on 2025-10-26 happened twice (its first instant, BST, is kept)."""
+    zoned = Competition("Liga .example", "Europe/London", ("2025",))
+    monkeypatch.setitem(openfootball.OPENFOOTBALL, "xx.1", zoned)
+    items = [
+        {**BASE_ITEM, "date": "2025-03-30", "time": "01:30"},
+        {"team1": "Beta.example FC", "team2": "Alfa.example EC", "date": "2025-10-26",
+         "time": "01:30"},
+    ]  # fmt: skip
+    body = json.dumps({"matches": items}).encode()
+    recorder = Recorder(httpx.Response(200, content=body, headers=PLAIN))
+    async with provider(make_settings, recorder) as source:
+        page = await source.fetch_matches("2025/xx.1", None, None)
+    assert [(row.record_ref, row.fields) for row in page.rejected] == [
+        ("item:0", (FieldError("time", "time_nonexistent"),))
+    ]
+    (item,) = page.items
+    assert item.match.scheduled_at == datetime(2025, 10, 26, 0, 30, tzinfo=UTC)

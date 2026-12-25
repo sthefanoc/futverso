@@ -75,11 +75,12 @@ accepts `.example` hosts only (ADR-028 D3).
   | `round_ref` | `round`, trimmed |
   | `home_ref` / `away_ref` | `team1` / `team2`, trimmed |
   | `status`, `regular` | `finished` and `ft` with a full-time score, else `scheduled` |
-  | `extra_time`, `penalties` | `et`, `p` when present |
-  | kickoff | date and time: `exact`, the local time in the registry zone converted to UTC (N10); date only: `date_only`; neither: `unknown` |
+  | `extra_time` | `et − ft`: upstream `et` is the score after extra time, while ADR-008 stores extra-time goals only (an `et` below `ft` is refused) |
+  | `penalties` | `p` when present |
+  | kickoff | date and time: `exact`, the local time in the registry zone converted to UTC (N10); a time in a DST gap is refused, an ambiguous one takes its first instant; date only: `date_only`; neither: `unknown` |
 
-  `ht` stays in the raw payload only. A score without `ft`, a time without a date, a bad
-  date, time or pair, a non-string text or a non-object item becomes a rejected row with
+  `ht` stays in the raw payload only (the raw `score_et` keeps the upstream cumulative
+  value). A score without `ft`, a time without a date, a bad date, time or pair, a non-string text or a non-object item becomes a rejected row with
   locations and types only. A pair repeated in one file takes the existing
   `CONFLICTING_DUPLICATE` path.
 

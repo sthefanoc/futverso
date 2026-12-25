@@ -12,7 +12,7 @@ Kickoff times are local to the competition's IANA zone (decision N10).
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from typing import Self, cast
 from zoneinfo import ZoneInfo
 
@@ -96,7 +96,8 @@ def _pair(value: object, loc: str) -> Pair:
 
 def _scores(value: object) -> dict[str, Pair]:
     """A bare ``[h, a]`` is the full-time score; an object keeps ``ft``/``ht``/``et``/``p``
-    only. A score without ``ft`` is refused (a match is either unplayed or finished)."""
+    only. A score without ``ft`` is refused (a match is either unplayed or finished), and
+    so is an ``et`` below ``ft``: upstream ``et`` is the score after extra time."""
     if value is None:
         return {}
     if isinstance(value, list):
@@ -107,6 +108,8 @@ def _scores(value: object) -> dict[str, Pair]:
     pairs = {key: _pair(data[key], f"score.{key}") for key in SCORE_KEYS if key in data}
     if pairs and "ft" not in pairs:
         raise _ItemError("score.ft", "missing")
+    if "et" in pairs and any(e < f for e, f in zip(pairs["et"], pairs["ft"], strict=True)):
+        raise _ItemError("score.et", "score_order")
     return pairs
 
 
@@ -142,11 +145,12 @@ def _kickoff(texts: dict[str, str | None], zone: ZoneInfo) -> dict[str, object]:
         clock = time.fromisoformat(raw_time)
     except ValueError:
         raise _ItemError("time", "time_parsing") from None
-    return {
-        "time_precision": TimePrecision.EXACT,
-        "local_date": local,
-        "scheduled_at": datetime.combine(local, clock, tzinfo=zone),
-    }
+    scheduled = datetime.combine(local, clock, tzinfo=zone)
+    if scheduled.astimezone(UTC).astimezone(zone).replace(tzinfo=None) != scheduled.replace(
+        tzinfo=None
+    ):  # a local time in a DST gap never happened (an ambiguous one takes its first instant)
+        raise _ItemError("time", "time_nonexistent")
+    return {"time_precision": TimePrecision.EXACT, "local_date": local, "scheduled_at": scheduled}
 
 
 def project(item: object) -> tuple[dict[str, str | None], dict[str, Pair]]:
@@ -174,6 +178,9 @@ def to_match(
         if not (texts[key] or "").strip():
             raise _ItemError(key, "missing")
     home, away = (texts["team1"] or "").strip(), (texts["team2"] or "").strip()
+    if "et" in scores:  # ADR-008 stores the goals of extra time only
+        ft, et = scores["ft"], scores["et"]
+        scores = {**scores, "et": (et[0] - ft[0], et[1] - ft[1])}
     score = {
         field: {"home": scores[key][0], "away": scores[key][1]}
         for field, key in (("regular", "ft"), ("extra_time", "et"), ("penalties", "p"))
