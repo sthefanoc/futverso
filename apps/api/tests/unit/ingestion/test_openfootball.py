@@ -298,3 +298,43 @@ def test_the_ingest_http_settings_stay_example_only(make_settings: SettingsFacto
         make_settings(
             INGEST_HTTP_BASE_URL=PREFIX, INGEST_HTTP_ALLOWED_HOSTS="raw.githubusercontent.com"
         )
+
+
+BASE_ITEM = {"team1": "Alfa.example EC", "team2": "Beta.example FC"}
+
+
+@pytest.mark.parametrize(
+    ("item", "fields"),
+    [
+        ({"score": "2-1"}, {("score", "score_type")}),
+        ({"score": [-1, 0]}, {("score", "score_pair")}),
+        ({"score": [True, 0]}, {("score", "score_pair")}),
+        ({"score": {"ft": [1, 0, 0]}}, {("score.ft", "score_pair")}),
+        ({"score": {"ft": "1-0"}}, {("score.ft", "score_pair")}),
+        ({"team1": "A" * 201}, {("team1", "string_too_long")}),
+        ({"team1": " "}, {("team1", "missing")}),
+        ({"team2": None}, {("team2", "missing")}),
+        ({"time": "16:00"}, {("date", "missing")}),
+        ({"date": "29/03/2025"}, {("date", "date_parsing")}),
+        ({"date": "2025-03-29", "time": "4pm"}, {("time", "time_parsing")}),
+        ({"date": "2025-03-29", "time": "25:00"}, {("time", "time_parsing")}),
+        ({"team2": "Alfa.example EC"}, {("match", "value_error")}),
+        ({"score": {"ft": [1, 1], "p": [3, 3]}}, {("match", "value_error")}),
+        ({"team1": "Alfa\u0001"}, {("external_id", "value_error"), ("home_ref", "value_error")}),
+    ],
+)
+async def test_one_bad_item_is_one_rejected_row(
+    make_settings: SettingsFactory, item: dict[str, object], fields: set[tuple[str, str]]
+) -> None:
+    body = json.dumps({"matches": [{**BASE_ITEM, **item}]}).encode()
+    page, _ = await fetch(make_settings, httpx.Response(200, content=body, headers=PLAIN))
+    assert page.items == []
+    (row,) = page.rejected
+    assert {(error.loc, error.type) for error in row.fields} == fields
+    assert row.record_ref == "item:0"
+
+
+async def test_the_capabilities(make_settings: SettingsFactory) -> None:
+    async with provider(make_settings, Recorder()) as source:
+        coverage = source.capabilities()
+    assert (coverage.supports_updated_since, coverage.max_page_size) == (False, 500)
