@@ -33,6 +33,17 @@ _ENV_VARS = (
     "INGEST_SYNC_SCOPES",
     "INGEST_SYNC_INTERVAL_SECONDS",
     "INGEST_SYNC_MAX_RETRIES",
+    "INGEST_HTTP_BASE_URL",
+    "INGEST_HTTP_ALLOWED_HOSTS",
+    "INGEST_HTTP_API_KEY",
+    "INGEST_HTTP_API_KEY_HEADER",
+    "INGEST_HTTP_TIMEOUT_SECONDS",
+    "INGEST_HTTP_MAX_ATTEMPTS",
+    "INGEST_HTTP_MAX_RETRY_WAIT_SECONDS",
+    "INGEST_HTTP_MIN_INTERVAL_SECONDS",
+    "INGEST_HTTP_MAX_REQUESTS",
+    "INGEST_HTTP_MAX_RESPONSE_BYTES",
+    "FICTIONAL_FEED_API_KEY",
 )
 
 
@@ -87,8 +98,11 @@ def restore_root_logger() -> Iterator[None]:
     trace = logging.getLogger("celery.app.trace")
     handlers, level, access_propagate = list(root.handlers), root.level, access.propagate
     trace_level = trace.level
+    quiet = {name: logging.getLogger(name).level for name in ("httpx", "httpcore")}
     yield
     root.handlers[:] = handlers
     root.setLevel(level)
     access.propagate = access_propagate
     trace.setLevel(trace_level)
+    for name, quiet_level in quiet.items():
+        logging.getLogger(name).setLevel(quiet_level)
