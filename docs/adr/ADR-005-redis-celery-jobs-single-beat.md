@@ -6,7 +6,7 @@
 ## Amended by 03.6
 
 [ADR-027](ADR-027-scheduled-ingestion-jobs.md) (scheduled ingestion, 2026-12-25; its
-decisions are pending owner confirmation before merge; the `asyncio.run()` rule itself was
+decisions were approved by the owner on 2026-12-25; the `asyncio.run()` rule itself was
 approved by the owner on 2026-12-24) changes three points below:
 
 - **Databases in workers** is replaced by: a task that needs PostgreSQL runs its async work

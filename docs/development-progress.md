@@ -1093,10 +1093,10 @@ cluster; CI runs PostgreSQL 17):
 
 ## Owner decisions in Stage 03
 
-### 03.6 decisions (pending owner confirmation before merge)
+### 03.6 decisions (approved by the owner on 2026-12-25)
 
 Implemented in 03.6 with the plan's recommended defaults and recorded in
-[ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md). The owner has not confirmed them yet:
+[ADR-027](adr/ADR-027-scheduled-ingestion-jobs.md). The owner approved them on 2026-12-25:
 
 1. **Dead letter** in a generic `job_run` table in `core` (no foreign keys), not only in
    `ingestion_run` and the logs.

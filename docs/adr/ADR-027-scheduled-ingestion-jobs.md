@@ -1,7 +1,7 @@
 # ADR-027: Scheduled ingestion jobs: job_run, finite retries and the dead letter
 
-- Status: Accepted. The ten decisions below are pending owner confirmation before merge
-  (implemented with the recommended defaults of the 03.6 plan).
+- Status: Accepted. The ten decisions below were approved by the owner on 2026-12-25
+  (the recommended defaults of the 03.6 plan).
 - Date: 2026-12-25
 
 ## Context
@@ -18,7 +18,7 @@ database session and does not wait for migrations, and the "synchronous SQLAlche
 
 ## Decision
 
-### Owner decisions (pending owner confirmation before merge)
+### Owner decisions (approved by the owner on 2026-12-25)
 
 1. **Dead letter in a generic `job_run` table** in `core/jobs.py`, with no foreign key to
    module tables (like the outbox, ADR-020). It is the "Stage 03 jobs table" of ADR-005 and

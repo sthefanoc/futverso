@@ -43,4 +43,4 @@ change the decision recorded in §2.
 | [ADR-024](ADR-024-publication-of-ingested-records.md) | Publication of ingested records | Accepted |
 | [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted |
 | [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted |
-| [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted (decisions pending owner confirmation) |
+| [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted |
