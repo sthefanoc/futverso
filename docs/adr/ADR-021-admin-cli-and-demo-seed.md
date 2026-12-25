@@ -1,7 +1,15 @@
 # ADR-021: Admin CLI and the synthetic demo seed
 
-- Status: Accepted (amended by 03.3b, 03.7b and 03.8a)
+- Status: Accepted (amended by 03.3b, 03.7b, 03.8a and 03.8b)
 - Date: 2026-12-23
+
+## Amended by 03.8b
+
+[ADR-031](ADR-031-openfootball-adapter.md): `ingest backfill` of a real source takes
+`--http --pin SHA40` (required, 40 lowercase hex characters, echoed in the result) and
+refuses `--file` (`FILE_NOT_ALLOWED`), `--dry-run` (`DRY_RUN_FETCH_REFUSED`) and a season
+outside its registry (`SEASON_NOT_OFFERED`) before any connection; `--pin` on another
+source is `PIN_NOT_APPLICABLE`.
 
 ## Amended by 03.8a
 

@@ -1,8 +1,14 @@
 # ADR-027: Scheduled ingestion jobs: job_run, finite retries and the dead letter
 
-- Status: Accepted (amended by 03.7a). The ten decisions below were approved by the owner on 2026-12-25
+- Status: Accepted (amended by 03.7a and 03.8b). The ten decisions below were approved by the owner on 2026-12-25
   (the recommended defaults of the 03.6 plan).
 - Date: 2026-12-25
+
+## Amended by 03.8b
+
+[ADR-031](ADR-031-openfootball-adapter.md): the worker stays synthetic. Its CSV provider
+declares `synthetic`, so a real source in `INGEST_SYNC_SCOPES` is refused before any read
+(`PROVIDER_SOURCE_MISMATCH`, dead-lettered after one attempt).
 
 ## Amended by 03.7a
 
