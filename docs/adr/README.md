@@ -45,3 +45,4 @@ change the decision recorded in §2.
 | [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted |
 | [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted (amended by 03.7a) |
 | [ADR-028](ADR-028-http-provider-harness-and-backfill.md) | HTTP provider harness and the backfill command | Accepted |
+| [ADR-029](ADR-029-g1-licence-gate-and-first-sources.md) | G1 licence gate and the first real sources | Proposed (pending owner approval) |
