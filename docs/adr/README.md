@@ -34,15 +34,16 @@ change the decision recorded in §2.
 | [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted |
 | [ADR-016](ADR-016-list-pagination-contract.md) | List pagination contract (keyset cursors) | Accepted |
 | [ADR-017](ADR-017-competition-structure.md) | Competition structure: stages, groups, participations and rounds | Accepted |
-| [ADR-018](ADR-018-source-provenance-and-licence-gate.md) | Source provenance and the licence gate | Accepted |
+| [ADR-018](ADR-018-source-provenance-and-licence-gate.md) | Source provenance and the licence gate | Accepted (amended by 03.8a) |
 | [ADR-019](ADR-019-point-adjustments.md) | Point adjustments as an immutable lineage in dataset releases | Accepted |
 | [ADR-020](ADR-020-transactional-outbox.md) | Transactional outbox in `core` (relay deferred) | Accepted |
-| [ADR-021](ADR-021-admin-cli-and-demo-seed.md) | Admin CLI and the synthetic demo seed | Accepted (amended by 03.3b and 03.7b) |
+| [ADR-021](ADR-021-admin-cli-and-demo-seed.md) | Admin CLI and the synthetic demo seed | Accepted (amended by 03.3b, 03.7b and 03.8a) |
 | [ADR-022](ADR-022-ingestion-contract-runs-and-staging.md) | Ingestion contract, runs and staging | Accepted (amended by 03.7a and 03.7b) |
 | [ADR-023](ADR-023-reconciliation-and-quarantine.md) | Reconciliation and quarantine | Accepted (amended by 03.4a) |
 | [ADR-024](ADR-024-publication-of-ingested-records.md) | Publication of ingested records | Accepted |
-| [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted |
-| [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted |
+| [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted (amended by 03.8a) |
+| [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted (amended by 03.8a) |
 | [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted (amended by 03.7a) |
 | [ADR-028](ADR-028-http-provider-harness-and-backfill.md) | HTTP provider harness and the backfill command | Accepted |
 | [ADR-029](ADR-029-g1-licence-gate-and-first-sources.md) | G1 licence gate and the first real sources | Accepted |
+| [ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md) | Source takedown, staged-payload purge and the source CLI | Accepted |

@@ -4,6 +4,7 @@ Not exposed over HTTP; ingestion (Stage 03) and the admin CLI (02.5) call it. Ev
 function commits (or rolls back) its own transaction.
 """
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, fields
@@ -13,6 +14,7 @@ from typing import Any
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from futverso.core import events
 from futverso.core.errors import AppError
 from futverso.modules.catalog import public as catalog
 from futverso.modules.matches import public as matches
@@ -23,6 +25,8 @@ from futverso.modules.provenance.errors import (
     MappingConflictError,
     ProvenanceValidationError,
     SourceUsageNotPermittedError,
+    TakedownNotActiveError,
+    TakedownSeasonUnknownError,
     UnknownReferenceError,
 )
 from futverso.modules.provenance.models import (
@@ -33,9 +37,13 @@ from futverso.modules.provenance.models import (
     Source,
     SourceKind,
     SourceRecord,
+    SourceTakedown,
+    TakedownAction,
 )
 from futverso.modules.provenance.rules import is_checksum, is_fictional_url, payload_checksum
 
+# What the CHECK on source_takedown.reason refuses as [[:cntrl:]].
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _INVALID = "The provenance data does not satisfy the provenance rules."
 _UNKNOWN_SOURCE = "The source does not exist."
 _MAX_CLOCK_SKEW = timedelta(minutes=5)
@@ -319,6 +327,66 @@ async def purge_payloads(
     async def work() -> int:
         await _source(session, source_id, share=True)
         return await repository.purge_payloads(session, source_id, acquired_before, purged_at)
+
+    return await _transaction(session, work)
+
+
+async def record_takedown(
+    session: AsyncSession,
+    *,
+    source_id: uuid.UUID,
+    action: TakedownAction,
+    reason: str,
+    actor: str,
+    season_id: uuid.UUID | None = None,
+    effective_at: datetime | None = None,
+    now: datetime | None = None,
+) -> SourceTakedown:
+    """Appends a ``withhold`` or ``reinstate`` row for the source or one of its seasons
+    (ADR-030) and announces it (``data.changed``). No revision is ever deleted: reads hide
+    the results of withheld matches.
+
+    The source is locked ``FOR UPDATE``, as a review is: a publication in flight finishes
+    first. A reinstate needs a withhold of the same scope as its latest row, and no row
+    may take effect before the scope's latest one.
+    """
+    effective = effective_at or _now(now)
+    if effective.utcoffset() is None:
+        raise ProvenanceValidationError("Datetimes must include a time zone.")
+    if not reason.strip() or len(reason) > 500 or _CONTROL.search(reason):
+        raise ProvenanceValidationError(
+            "A takedown reason is 1 to 500 characters, without control characters."
+        )
+
+    async def work() -> SourceTakedown:
+        await _source(session, source_id, share=False)
+        if season_id is not None and not await catalog.existing_ids(
+            session, MappingEntity.SEASON, [season_id]
+        ):
+            raise TakedownSeasonUnknownError("The season does not exist.")
+        latest = await repository.latest_takedown(session, source_id, season_id)
+        if action == TakedownAction.REINSTATE and (
+            latest is None or latest.action != TakedownAction.WITHHOLD
+        ):
+            raise TakedownNotActiveError("There is no takedown of this scope to lift.")
+        if latest is not None and effective < latest.effective_at:
+            # It would sort before the latest row and never take effect.
+            raise ProvenanceValidationError(
+                "effective_at must not precede the scope's latest takedown row."
+            )
+        row = SourceTakedown(
+            source_id=source_id, season_id=season_id, action=action, reason=reason,
+            actor=actor, effective_at=effective,
+        )  # fmt: skip
+        session.add(row)
+        await session.flush()
+        await events.enqueue(
+            session, event_type=events.DATA_CHANGED, aggregate_type="source",
+            aggregate_id=str(source_id),
+            payload={"reason": "takedown", "action": action.value,
+                     "season_id": None if season_id is None else str(season_id)},
+        )  # fmt: skip
+        return row
 
     return await _transaction(session, work)
 

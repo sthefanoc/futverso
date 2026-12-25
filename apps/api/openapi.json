@@ -834,6 +834,10 @@
             ],
             "description": "Shoot-out; never counted as goals."
           },
+          "result_state": {
+            "$ref": "#/components/schemas/ResultState",
+            "description": "`withdrawn` when a source takedown withholds the result: then `status`, `score`, `extra_time` and `penalties` are null and `counted` is false."
+          },
           "revision": {
             "$ref": "#/components/schemas/RevisionRef"
           },
@@ -879,7 +883,15 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/MatchStatus"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result is withdrawn."
           },
           "venue_id": {
             "anyOf": [
@@ -902,6 +914,7 @@
           "leg",
           "home",
           "away",
+          "result_state",
           "status",
           "kickoff",
           "venue_id",
@@ -1185,6 +1198,7 @@
           "SOURCE_NOT_APPROVED",
           "OPEN_INGESTION_ERRORS",
           "QUARANTINED_RECORDS",
+          "RESULTS_WITHHELD",
           "SEASON_NOT_COMPLETED",
           "SEASON_WITHOUT_STAGES",
           "STAGE_WITHOUT_MEMBERS",
@@ -1200,6 +1214,14 @@
           "NOT_CERTIFIED"
         ],
         "title": "ReasonCode",
+        "type": "string"
+      },
+      "ResultState": {
+        "enum": [
+          "available",
+          "withdrawn"
+        ],
+        "title": "ResultState",
         "type": "string"
       },
       "RevisionRef": {

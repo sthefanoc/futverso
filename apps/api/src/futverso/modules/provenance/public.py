@@ -9,7 +9,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import (
+    ColumnElement,
+    ColumnExpressionArgument,
+    Subquery,
+    Uuid,
+    column,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    values,
+)
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from futverso.modules.provenance import repository
@@ -21,6 +34,8 @@ from futverso.modules.provenance.models import (
     MappingStatus,
     Source,
     SourceRecord,
+    SourceTakedown,
+    TakedownAction,
 )
 from futverso.modules.provenance.rules import payload_checksum
 
@@ -35,14 +50,18 @@ __all__ = [
     "SourceSummary",
     "SourceUsageNotPermittedError",
     "active_mappings",
+    "active_withholds",
     "confirmed_mappings",
     "displayable_match_records",
     "lock_publishable_records",
+    "lock_source_share",
     "payload_checksum",
     "record_sources",
     "records_acquired_at",
     "source_by_id",
     "source_by_slug",
+    "withheld_clause",
+    "withheld_records",
 ]
 
 
@@ -254,3 +273,77 @@ async def confirmed_mappings(
         query.order_by(ExternalMapping.source_id, ExternalMapping.external_id)
     )
     return [ConfirmedMapping(source, external, canonical) for source, external, canonical in rows]
+
+
+async def lock_source_share(session: AsyncSession, source_id: uuid.UUID) -> bool:
+    """Share-locks the source until the caller's transaction ends; False when unknown."""
+    return await repository.lock_source(session, source_id, share=True) is not None
+
+
+# Takedowns (task 03.8a, ADR-030).
+
+
+def _latest_takedowns(at: ColumnElement[datetime]) -> Subquery:
+    """The latest row in effect at ``at`` of each (source, season) takedown scope."""
+    return (
+        select(SourceTakedown.source_id, SourceTakedown.season_id, SourceTakedown.action,
+               SourceTakedown.effective_at)
+        .ext(distinct_on(SourceTakedown.source_id, SourceTakedown.season_id))
+        .where(SourceTakedown.effective_at <= at)
+        .order_by(SourceTakedown.source_id, SourceTakedown.season_id)
+        .order_by(SourceTakedown.effective_at.desc(), SourceTakedown.seq.desc())
+        .subquery("latest_takedown")
+    )  # fmt: skip
+
+
+async def active_withholds(
+    session: AsyncSession, source_id: uuid.UUID
+) -> list[tuple[uuid.UUID | None, datetime]]:
+    """``(season id or None for the whole source, effective at)`` of the source's withholds
+    in effect now, the whole source first, then by season id."""
+    latest = _latest_takedowns(func.now())
+    rows = await session.execute(
+        select(latest.c.season_id, latest.c.effective_at)
+        .where(latest.c.source_id == source_id, latest.c.action == TakedownAction.WITHHOLD)
+        .order_by(latest.c.season_id.asc().nulls_first())
+    )
+    return [(season_id, effective_at) for season_id, effective_at in rows]
+
+
+def withheld_clause(
+    record_id: ColumnExpressionArgument[uuid.UUID | None],
+    season_id: ColumnExpressionArgument[uuid.UUID],
+    *,
+    now: datetime | None = None,
+) -> ColumnElement[bool]:
+    """True when the record's source withholds the season's results at ``now`` (the
+    transaction time by default): the latest row in effect of the whole source, or of the
+    season, is a ``withhold``. Correlates with the caller's query through ``record_id``
+    and ``season_id``."""
+    latest = _latest_takedowns(func.now() if now is None else literal(now))
+    return exists().where(
+        SourceRecord.id == record_id,
+        latest.c.source_id == SourceRecord.source_id,
+        latest.c.action == TakedownAction.WITHHOLD,
+        or_(latest.c.season_id.is_(None), latest.c.season_id == season_id),
+    )
+
+
+async def withheld_records(
+    session: AsyncSession,
+    keys: Sequence[tuple[uuid.UUID, uuid.UUID]],
+    *,
+    now: datetime | None = None,
+) -> set[tuple[uuid.UUID, uuid.UUID]]:
+    """The ``(record id, season id)`` pairs among ``keys`` whose results are withheld."""
+    if not keys:
+        return set()
+    bound = values(
+        column("record_id", Uuid()), column("season_id", Uuid()), name="withheld_key"
+    ).data(sorted(set(keys), key=str))
+    rows = await session.execute(
+        select(bound.c.record_id, bound.c.season_id).where(
+            withheld_clause(bound.c.record_id, bound.c.season_id, now=now)
+        )
+    )
+    return {(record_id, season_id) for record_id, season_id in rows}

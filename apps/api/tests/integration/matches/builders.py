@@ -69,8 +69,8 @@ async def make_cup_fixtures(session: AsyncSession) -> Cup:
     )
 
 
-async def make_league(session: AsyncSession, clubs: int = 4) -> League:
-    season = await make_season(session, config=league_config(clubs, relegated=1))
+async def make_league(session: AsyncSession, clubs: int = 4, label: str = "2031") -> League:
+    season = await make_season(session, config=league_config(clubs, relegated=1), label=label)
     stage = await catalog_service.create_stage(
         session, season_id=season.id, slug="pontos-corridos", name="Pontos corridos",
         type=StageType.LEAGUE, sequence=1,

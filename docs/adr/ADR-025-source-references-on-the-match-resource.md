@@ -3,6 +3,12 @@
 - Status: Accepted; the decisions marked below were approved by the owner on 2026-12-24
 - Date: 2026-12-24
 
+## Amended by 03.8a
+
+[ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md): `source_refs` omits the references of a source that withholds the match's season,
+and a match whose current revision it backs reads `result_state: withdrawn` with no status
+or result.
+
 ## Context
 
 The 02-domain "API/CLI" section lists `source_refs` on the match resource, and Stage 03 asks
