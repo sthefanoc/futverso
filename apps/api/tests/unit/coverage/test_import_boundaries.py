@@ -1,6 +1,7 @@
 """Module boundaries around coverage (architecture §3, ADR-026).
 
-- coverage reads every other module only through its ``public`` facade;
+- coverage reads every other module only through its ``public`` facade, and imports the
+  catalog and provenance models only in ``models.py`` (foreign-key registration, 03.5b);
 - no module imports coverage (the admin CLI does).
 """
 
@@ -12,6 +13,8 @@ OTHERS = ("catalog", "matches", "provenance", "ingestion")
 def test_coverage_reads_other_modules_through_their_facades() -> None:
     for other in OTHERS:
         allowed = {"*": {f"futverso.modules.{other}.public"}}
+        if other in {"catalog", "provenance"}:
+            allowed["models.py"] = {f"futverso.modules.{other}.models"}
         assert _offending("coverage", other, allowed) == set()
 
 

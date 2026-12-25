@@ -253,7 +253,9 @@ container) writes through the domain services; there is no write API
 | `ingest report --source SLUG --season-ref REF [--limit N] [--code CODE]` | Latest run, counts, open issues, unmapped keys and the coverage of the mapped seasons (read-only). |
 | `ingest approve --source SLUG --season-ref REF --actor HANDLE [--expect-plan CHECKSUM] [--run-id ID] [--limit N]` | Publish the reconciled `new` and `changed` records as one `ingestion` release, or nothing if the plan is stale ([ADR-024](docs/adr/ADR-024-publication-of-ingested-records.md)). |
 | `ingest resolve-issue ID --resolution resolved\|ignored --note TEXT --actor HANDLE` | Record a decision on one issue. |
-| `coverage show --season COMPETITION/LABEL` | Print a season's coverage report: expected and observed fixtures and scores, reasons, status and readiness for certification (read-only, [ADR-026](docs/adr/ADR-026-coverage-quality-and-edition-certification.md)). |
+| `coverage show --season COMPETITION/LABEL` | Print a season's coverage report: expected and observed fixtures and scores, reasons, status, readiness and certification (read-only, [ADR-026](docs/adr/ADR-026-coverage-quality-and-edition-certification.md)). |
+| `coverage certify --season COMPETITION/LABEL --expect-report CHECKSUM --note TEXT --actor HANDLE` | Certify a ready season as of the report whose `report_checksum` was read; it lapses with the next release of the season. |
+| `coverage revoke --season COMPETITION/LABEL --note TEXT --actor HANDLE` | Withdraw a season's latest certification. |
 | `add-adjustment ... --actor HANDLE` | Publish a point adjustment, `--amends ID` or `--revokes ID`, as one dataset release. |
 | `seed-demo [--actor HANDLE]` | Load the fictional demo dataset (local/test only). |
 
@@ -326,7 +328,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
-| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), no password in the logs; logs dumped on failure, project always removed |
+| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), no password in the logs; logs dumped on failure, project always removed |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
 | `ci-ok` | Fails unless all nine jobs succeeded. This is the single check to require in branch protection. |

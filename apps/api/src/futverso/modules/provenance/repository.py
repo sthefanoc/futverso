@@ -155,3 +155,14 @@ async def lock_active_mappings(
         .with_for_update()
     )
     return {mapping.external_id: mapping for mapping in rows}
+
+
+async def list_display_sources(
+    session: AsyncSession, *, after: tuple[str, uuid.UUID] | None, fetch: int
+) -> Sequence[Source]:
+    """Sources approved for display, ordered by ``(slug, id)`` ascending (task 03.5b)."""
+    query = select(Source).where(Source.allows_display.is_(True))
+    if after is not None:
+        query = query.where(tuple_(Source.slug, Source.id) > tuple_(*after))
+    result = await session.scalars(query.order_by(Source.slug, Source.id).limit(fetch))
+    return result.all()

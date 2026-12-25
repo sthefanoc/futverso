@@ -18,6 +18,10 @@ Usage::
     python -m futverso.cli.admin ingest resolve-issue ID --resolution resolved|ignored \\
         --note TEXT --actor HANDLE [--dry-run]
     python -m futverso.cli.admin coverage show --season COMPETITION/LABEL
+    python -m futverso.cli.admin coverage certify --season COMPETITION/LABEL \\
+        --expect-report CHECKSUM --note TEXT --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin coverage revoke --season COMPETITION/LABEL --note TEXT \\
+        --actor HANDLE [--dry-run]
     python -m futverso.cli.admin add-adjustment --competition SLUG --season LABEL \\
         --stage SLUG --club SLUG --points N --reason TEXT --effective-on DATE \\
         --actor HANDLE [--round SEQUENCE] [--decision-uri URI] [--slot SLOT] [--dry-run]
@@ -162,7 +166,7 @@ def _parser() -> argparse.ArgumentParser:
         actor_required=False,
     )  # fmt: skip
     ingest.add_commands(commands, writer)
-    coverage.add_commands(commands)
+    coverage.add_commands(commands, writer)
     return parser
 
 

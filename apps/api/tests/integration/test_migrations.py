@@ -94,6 +94,16 @@ RECONCILIATION_ROUTINES = (
     {"trg_staging_reconciliation_guard"},
     {"ingestion_reconciliation_guard"},
 )
+PUBLICATION = "31242df169d0"
+COVERAGE_TABLES = {"season_certification", "source_coverage"}
+COVERAGE_ROUTINES = (
+    {
+        "trg_season_certification_immutable",
+        "trg_source_coverage_immutable",
+        "trg_source_coverage_of_certify",
+    },
+    {"coverage_row_immutable", "coverage_snapshot_of_certify"},
+)
 
 
 def _columns(url: str, table: str) -> set[str]:
@@ -140,7 +150,7 @@ def _routines(url: str) -> tuple[set[str], set[str]]:
                         "SELECT proname FROM pg_proc"
                         " WHERE proname LIKE 'catalog\\_%' OR proname LIKE 'matches\\_%'"
                         " OR proname LIKE 'provenance\\_%' OR proname LIKE 'core\\_%'"
-                        " OR proname LIKE 'ingestion\\_%'"
+                        " OR proname LIKE 'ingestion\\_%' OR proname LIKE 'coverage\\_%'"
                     )
                 )
             )
@@ -176,6 +186,7 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         *ADJUSTMENT_TABLES,
         *INGESTION_TABLES,
         *RECONCILIATION_TABLES,
+        *COVERAGE_TABLES,
     }
     assert "uq_season_id_competition_id" in _season_unique_constraints(fresh_database_url)
     adjustment_routines = (
@@ -191,15 +202,23 @@ def test_upgrade_downgrade_upgrade_round_trip(fresh_database_url: str) -> None:
         adjustment_routines[0] | INGESTION_TRIGGERS,
         adjustment_routines[1] | INGESTION_FUNCTIONS,
     )
-    assert _routines(fresh_database_url) == (
+    reconciliation_routines = (
         ingestion_routines[0] | RECONCILIATION_ROUTINES[0],
         ingestion_routines[1] | RECONCILIATION_ROUTINES[1],
+    )
+    assert _routines(fresh_database_url) == (
+        reconciliation_routines[0] | COVERAGE_ROUTINES[0],
+        reconciliation_routines[1] | COVERAGE_ROUTINES[1],
     )
     assert "source_id" in _columns(fresh_database_url, "club_alias")
     assert "source_record_id" in _columns(fresh_database_url, "match_revision")
     assert "uq_source_record_id_source_id" in _unique_constraints(fresh_database_url)
 
     command.check(config)  # raises if models and schema drift
+
+    command.downgrade(config, PUBLICATION)
+    assert not _tables(fresh_database_url) & COVERAGE_TABLES
+    assert _routines(fresh_database_url) == reconciliation_routines
 
     command.downgrade(config, INGESTION)
     assert not _tables(fresh_database_url) & RECONCILIATION_TABLES

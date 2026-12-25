@@ -585,6 +585,44 @@ read by the `coverage` module from the catalog, matches, provenance and ingestio
 | `data_version` | the last `dataset_version` of the season's revisions and adjustments |
 | `report_checksum` | SHA-256 of the canonical JSON of the other fields |
 
+## Certification (task 03.5b, revision `fe4cac80754b`)
+
+Two append-only tables of the `coverage` module
+([ADR-026](adr/ADR-026-coverage-quality-and-edition-certification.md)). Guard triggers
+(SQLSTATE 23000): `coverage_row_immutable` refuses every UPDATE and DELETE of both
+tables; `coverage_snapshot_of_certify` refuses a `source_coverage` row whose
+certification is a `revoke`. The downgrade drops both tables with their rows.
+
+### season_certification (immutable)
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | uuid | no | PK |
+| `seq` | bigint | no | `GENERATED ALWAYS AS IDENTITY`; the order of the rows; index `(season_id, seq)` |
+| `season_id` | uuid | no | FK `season` RESTRICT |
+| `action` | varchar(8) | no | `certify` or `revoke` |
+| `data_version` | bigint | no | ≥ 0; the season's data version when the row was recorded |
+| `report_checksum` | char(64) | yes | lowercase hex; set exactly for `certify` (`ck_season_certification_checksum_iff_certify`) |
+| `note` | varchar(500) | no | not blank |
+| `actor` | varchar(80) | no | handle (`^[a-z][a-z0-9._:-]{0,79}$`) |
+| `created_at` | timestamptz | no | `now()` |
+
+A season's certification state comes from its latest row: none, `revoked` (a `revoke`
+row), `certified` (a `certify` row of the current data version while the season is still
+ready) or `lapsed` (any other `certify` row).
+
+### source_coverage (immutable)
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `certification_id` | uuid | no | PK part; FK `season_certification` RESTRICT; a `certify` row only |
+| `source_id` | uuid | no | PK part; FK `source` RESTRICT; indexed |
+| `licence_status` | varchar(16) | no | the source's licence status at certification |
+| `fixtures_observed` | integer | no | ≥ 0 |
+| `scores_observed` | integer | no | ≥ 0 |
+| `last_published_at` | timestamptz | no | the source's last publication in the season |
+| `created_at` | timestamptz | no | `now()` |
+
 ### API mapping (task 02.1b)
 
 Read-only endpoints under `/api/v1` (pagination contract:
@@ -652,6 +690,24 @@ Only `source_record` rows with `record_type = 'match'` linked by a revision of t
 `allows_display = true`. Sorted by `source`, then `external_id`; `[]` when nothing
 qualifies. Two batched statements per page, in the page's snapshot. Never exposed:
 payloads, checksums, record ids, licence notes and terms URLs.
+
+### API mapping (task 03.5b)
+
+| Endpoint | Source | Sort | Notes |
+|---|---|---|---|
+| `GET /seasons/{season_id}/coverage` | the coverage report (computed on read) and the season's latest `season_certification` row | | `{data, meta {dataset_version, generated_at}}` from one `REPEATABLE READ` snapshot; unknown season is 404 |
+| `GET /sources` | `source` with `allows_display = true` | `slug, id` | `limit` 1 to 100 (default 25), cursor bound to the endpoint |
+
+Coverage `data`: the season (id, competition slug, label, status), `status` (`complete`
+only while certified), `ready_for_certification`, `data_version`, `reasons` (without
+`NOT_CERTIFIED` while certified), `features`, `stages`, `sources` (display-approved
+sources only: slug, `licence_state` `approved` when the source may also be stored,
+otherwise `restricted`, fixtures and scores observed, last publication) and
+`certification` (`state`, `data_version` and `recorded_at` of the latest row). Never
+exposed: the report checksum, the ingestion scopes and health, the certification's actor
+and note, and the licence review of a source (terms, reviewer, note, uses, retention).
+
+A source: `id`, `slug`, `name`, `kind`, `homepage_url`, `attribution`, `is_synthetic`.
 
 ## Specification deviations
 

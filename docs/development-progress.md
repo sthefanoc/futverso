@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-24 (task 03.5a, coverage and quality checks).
+Last updated: 2026-12-24 (task 03.5b, edition certification and coverage API).
 
 ## Status legend
 
@@ -73,8 +73,8 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.3b | Admin CLI `ingest sync`/`reconcile`/`report`/`resolve-issue`, `map-*` mapping commands (including `map-match`) and `review-mapping`, `INGEST_FILES_DIR`, the CLI traceback debt, compose-smoke ingestion steps | 03.3a | Merged (2026-12-24, `74297cc`, [staging run 51570120524](https://github.com/sthefanoc/futverso/actions/runs/51570120524); production at `655cf3a` via [#44](https://github.com/sthefanoc/futverso/pull/44)) | [#43](https://github.com/sthefanoc/futverso/pull/43) |
 | 03.4a | Publication: `ingest approve` → one `publish_release(cause=ingestion)` per batch, verdicts re-derived (`PLAN_STALE` refuses the batch), `--expect-plan`, `--dry-run`; auto-confirmed match mappings; `published` state with `published_version`; recovery after an interrupted approval; `ing-` slots reserved; structure check report; ADR-024 | 03.3b | Merged (2026-12-24, `aaa8b45`, [staging run 51578158509](https://github.com/sthefanoc/futverso/actions/runs/51578158509)) | [#45](https://github.com/sthefanoc/futverso/pull/45) |
 | 03.4b | `source_refs` on the match API from published revisions, display-approved sources only (OpenAPI and client); the structure-only 2033 demo season and its packaged feed; the compose-smoke approval and source-refs steps; ADR-025 | 03.4a | Merged (2026-12-24, `bdaf8b4`, [staging run 51656072911](https://github.com/sthefanoc/futverso/actions/runs/51656072911); production at `0a9d8b7` via [#49](https://github.com/sthefanoc/futverso/pull/49)) | [#48](https://github.com/sthefanoc/futverso/pull/48) |
-| 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | In Review | [#50](https://github.com/sthefanoc/futverso/pull/50) |
-| 03.5b | Certification (`coverage certify`/`revoke`, `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Planned | — |
+| 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | Merged | [#50](https://github.com/sthefanoc/futverso/pull/50) |
+| 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | In Review | PR03.5B |
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Planned | — |
 | 03.7 | HTTP provider harness against a fictional `.example` provider: timeouts, retries with jitter, `Retry-After`; `backfill` CLI | 03.4 | Planned | — |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API | 03.1 | Blocked (owner decision) | — |
@@ -135,7 +135,9 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | [#47](https://github.com/sthefanoc/futverso/pull/47) | Fix flaky reconciliation index test | `staging` | Merged (2026-12-24, `23338c3`, [staging run 51580402885](https://github.com/sthefanoc/futverso/actions/runs/51580402885)) |
 | [#48](https://github.com/sthefanoc/futverso/pull/48) | Feat add source refs to the match api | `staging` | Merged (2026-12-24, `bdaf8b4`, [staging run 51656072911](https://github.com/sthefanoc/futverso/actions/runs/51656072911)) |
 | [#49](https://github.com/sthefanoc/futverso/pull/49) | Build promote task 03.4b to production | `production` | Merged (2026-12-24; `production` at `0a9d8b7`) |
-| [#50](https://github.com/sthefanoc/futverso/pull/50) | Feat add coverage and quality checks | `staging` | In Review |
+| [#50](https://github.com/sthefanoc/futverso/pull/50) | Feat add coverage and quality checks | `staging` | Merged (2026-12-24, `5ebb6a5`, [staging run 51686497865](https://github.com/sthefanoc/futverso/actions/runs/51686497865)) |
+| [#51](https://github.com/sthefanoc/futverso/pull/51) | Build promote task 03.5a to production | `production` | Merged (2026-12-24; `production` at `387efac`) |
+PRROW03.5B
 
 ## Validation results (task 01.1)
 
@@ -833,6 +835,43 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
 
+## Validation results (task 03.5b)
+
+Run locally on 2026-12-24 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
+cluster; CI runs PostgreSQL 17) and Node 26:
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- `pytest --cov=futverso`: 860 of 861 passed (the Redis tests included); the OpenAPI path
+  test failed until it listed the two new paths, then `tests/api` passed (114, with the new
+  checks on the coverage and source schemas); total coverage 98.9%;
+  `modules/coverage` 100% except `certification.py` 97% (the re-raise of an unmapped
+  integrity error); the new provenance `queries`, `router` and `schemas` 100%.
+- Migration `fe4cac80754b`: `alembic check` clean; the full upgrade, downgrade, upgrade
+  round trip passes, and a round trip with a certification and a revocation present drops
+  and recreates both tables.
+- Certification: a stale checksum is `REPORT_STALE`; 2031 certifies (data version 6, one
+  `source_coverage` row, 380/380) and reads `complete` without `NOT_CERTIFIED`, with the
+  same checksum; a second run records nothing; two concurrent runs record one row; 2033 is
+  `COVERAGE_NOT_CERTIFIABLE` (`SEASON_NOT_COMPLETED`, `FIXTURES_INCOMPLETE`,
+  `SCORES_INCOMPLETE`); a rejected licence or a points deduction lapses it; revoke works on
+  a lapsed certification and a second revoke is `NOT_CERTIFIED`; every update or delete of
+  both tables and a snapshot of a `revoke` row fail with SQLSTATE 23000.
+- API: `GET /api/v1/seasons/{id}/coverage` returns `{data, meta}` with no report checksum,
+  ingestion block, actor or note; a source not approved for display is hidden;
+  `GET /api/v1/sources` pages by slug with a bound cursor (`INVALID_CURSOR` 400, `limit`
+  out of range 422).
+- Statements: `season_coverage` runs 10 for 2031 and 10 for 2032 (one more than 03.5a, the
+  latest certification row); `coverage show` 17 for 2033 and 17 for 2031 with one linked
+  scope. Timing: 20 to 27 ms (warm) on the local cluster.
+- `openapi.json` and the TypeScript client regenerated; `make openapi-check`,
+  `make client-check` and `make lint-web` clean.
+- `scripts/compose-smoke.sh` end to end (with an uncommitted local override for this
+  sandbox's registry and TLS): every check passed in 2 min 8 s. New steps:
+  `GET /api/v1/sources` through the web proxy lists `futverso-demo`; `certify 2031` pinned to
+  the shown checksum records it and the API reads `complete/certified/0/12`, a second run is
+  `already_certified` (3 s for both, mostly `docker compose exec`); `certify 2033` exits 1
+  with `COVERAGE_NOT_CERTIFIABLE` and the API reads `partial/none/10/380/13`.
+
 ## Validation results (task 03.5a)
 
 Run locally on 2026-12-24 with Python 3.13 and uv 0.14.0, and PostgreSQL 16 (a throwaway
@@ -1075,6 +1114,12 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.6 scheduled ingestion**: a Celery sync task for the synthetic provider with one
+`asyncio.run()` per invocation (ADR-005 amendment), finite retries and a dead letter, a
+worker database session and `depends_on: migrate`, beat windows off by default.
+
+### Previous recommendation (task 03.5a)
 
 **03.5b certification and public coverage**: `coverage certify` and `coverage revoke` with
 a `source_coverage` snapshot that lapses with the data version, `GET /seasons/{id}/coverage`
