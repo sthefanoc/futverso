@@ -25,6 +25,19 @@ Usage::
         --expect-report CHECKSUM --note TEXT --actor HANDLE [--dry-run]
     python -m futverso.cli.admin coverage revoke --season COMPETITION/LABEL --note TEXT \\
         --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin source register --slug SLUG --name TEXT \\
+        --kind api|dataset|official|manual [--homepage-url URL] [--terms-url URL] \\
+        [--attribution TEXT] [--raw-retention-days N] --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin source review --source SLUG \\
+        --status approved|rejected|pending [--uses all|storage,display,...] \\
+        [--terms-url URL] [--attribution TEXT] [--raw-retention-days N] --note TEXT \\
+        --reviewed-on YYYY-MM-DD --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin source purge --source SLUG --before ISO-DATETIME \\
+        [--raw] [--staged] --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin source takedown|reinstate --source SLUG \\
+        [--season COMPETITION/LABEL] --reason TEXT [--effective-at ISO-DATETIME] \\
+        --actor HANDLE [--dry-run]
+    python -m futverso.cli.admin source show --source SLUG
     python -m futverso.cli.admin add-adjustment --competition SLUG --season LABEL \\
         --stage SLUG --club SLUG --points N --reason TEXT --effective-on DATE \\
         --actor HANDLE [--round SEQUENCE] [--decision-uri URI] [--slot SLOT] [--dry-run]
@@ -66,7 +79,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from futverso.cli import coverage, ingest
+from futverso.cli import coverage, ingest, source
 from futverso.cli.common import (
     EXIT_ENVIRONMENT,
     EXIT_OK,
@@ -170,6 +183,7 @@ def _parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     ingest.add_commands(commands, writer)
     coverage.add_commands(commands, writer)
+    source.add_commands(commands, writer)
     return parser
 
 
@@ -180,6 +194,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         args.command = f"ingest {args.ingest_command}"
     if args.command == "coverage":
         args.command = f"coverage {args.coverage_command}"
+    if args.command == "source":
+        args.command = f"source {args.source_command}"
     if args.command == "validate-rules" and args.file is None and args.season is None:
         parser.error("validate-rules needs FILE, --season or both")
     if args.command == "ingest backfill":
@@ -370,6 +386,7 @@ HANDLERS: dict[str, Handler] = {
     "seed-demo": _seed_demo,
     **ingest.HANDLERS,
     **coverage.HANDLERS,
+    **source.HANDLERS,
 }
 
 
@@ -415,7 +432,7 @@ async def _dispatch(
         ingest.resolve_feed(args.file, ingest.feed_root(settings))
     if args.command == "ingest backfill":  # likewise a refused feed or a missing HTTP setup
         ingest.check_backfill_feed(args, settings)
-    read_only = args.command in ingest.READ_ONLY | coverage.READ_ONLY
+    read_only = args.command in ingest.READ_ONLY | coverage.READ_ONLY | source.READ_ONLY
     engine = engine_factory(settings)
     try:
         async with admin_session(engine, dry_run=read_only or args.dry_run) as session:
