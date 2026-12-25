@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (task 03.6, scheduled ingestion sync).
+Last updated: 2026-12-25 (task 03.7a, HTTP provider harness).
 
 ## Status legend
 
@@ -75,12 +75,16 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.4b | `source_refs` on the match API from published revisions, display-approved sources only (OpenAPI and client); the structure-only 2033 demo season and its packaged feed; the compose-smoke approval and source-refs steps; ADR-025 | 03.4a | Merged (2026-12-24, `bdaf8b4`, [staging run 51656072911](https://github.com/sthefanoc/futverso/actions/runs/51656072911); production at `0a9d8b7` via [#49](https://github.com/sthefanoc/futverso/pull/49)) | [#48](https://github.com/sthefanoc/futverso/pull/48) |
 | 03.5a | Coverage computed on read: expected fixtures from `scheduled_games_expected`, pair, home/away, round and count checks, source and ingestion health, `partial`/`blocked` with reasons and `ready_for_certification`; `coverage show`; coverage in `ingest report` and `ingest approve`; ADR-026 (decisions approved by the owner, 2026-12-24) | 03.4 | Merged (2026-12-24, `5ebb6a5`, [staging run 51686497865](https://github.com/sthefanoc/futverso/actions/runs/51686497865); production at `387efac` via [#51](https://github.com/sthefanoc/futverso/pull/51)) | [#50](https://github.com/sthefanoc/futverso/pull/50) |
 | 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882); production at `d7b7e6e` via [#53](https://github.com/sthefanoc/futverso/pull/53)) | [#52](https://github.com/sthefanoc/futverso/pull/52) |
-| 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | In Review | [#54](https://github.com/sthefanoc/futverso/pull/54) |
-| 03.7 | HTTP provider harness against a fictional `.example` provider: timeouts, retries with jitter, `Retry-After`; `backfill` CLI | 03.4 | Planned | — |
+| 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432); production at `74cdc9e` via [#55](https://github.com/sthefanoc/futverso/pull/55)) | [#54](https://github.com/sthefanoc/futverso/pull/54) |
+| 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 pending owner confirmation) | 03.4 | In Review | [#56](https://github.com/sthefanoc/futverso/pull/56) |
+| 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Planned | — |
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API | 03.1 | Blocked (owner decision) | — |
-| 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7 | Planned | — |
+| 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
-| 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7 if G1 keeps the product synthetic) | Planned | — |
+| 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
+
+**03.6 completed** (2026-12-25): merged into `staging` (#54, `ef771f7`) and promoted to
+`production` (`74cdc9e` via #55).
 
 **03.5 completed** (2026-12-24): 03.5a and 03.5b are merged into `staging` and promoted to
 `production` (`d7b7e6e`).
@@ -148,7 +152,9 @@ merge; the orchestrator merges after its review.
 | [#51](https://github.com/sthefanoc/futverso/pull/51) | Build promote task 03.5a to production | `production` | Merged (2026-12-24; `production` at `387efac`) |
 | [#52](https://github.com/sthefanoc/futverso/pull/52) | Feat add edition certification and coverage api | `staging` | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882)) |
 | [#53](https://github.com/sthefanoc/futverso/pull/53) | Build promote task 03.5b to production | `production` | Merged (2026-12-24; `production` at `d7b7e6e`) |
-| [#54](https://github.com/sthefanoc/futverso/pull/54) | Feat add scheduled ingestion sync | `staging` | In Review |
+| [#54](https://github.com/sthefanoc/futverso/pull/54) | Feat add scheduled ingestion sync | `staging` | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432)) |
+| [#55](https://github.com/sthefanoc/futverso/pull/55) | Build promote task 03.6 to production | `production` | Merged (2026-12-25; `production` at `74cdc9e`) |
+| [#56](https://github.com/sthefanoc/futverso/pull/56) | Feat add http provider harness | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -511,7 +517,13 @@ development agents schedule. Resolved items are listed separately below.
 | Docs layout | Specs live at `docs/NN-*.md`, while 00 §4 shows `docs/{adr,architecture,stages,blog}/`. | Orchestrator | Deferred |
 | Workflow file name | The workflow is named "CI" but the file is still `api-ci.yml`. | Orchestrator | Deferred (keeps run history) |
 | Small tooling notes | `make test-all` is API-only; `API_INTERNAL_URL` is a Make variable, not read from `.env`; `make dev-web` and the web container share port 3000; `next start` warns about standalone output (works); npm prints an `allowScripts` warning when installing pnpm in the web image; Corepack is not bundled with Node 26; uvicorn `--reload` prints a few plain-text lines; `server-only` is not used. | Orchestrator | Accepted |
-| Deferred features | shadcn/ui and ECharts (ADR-004) until a screen needs them; an HTTP client in the lifespan (01-setup step 2) until a feature needs one. | Orchestrator | Stage 03 / Stage 05 |
+| Deferred features | shadcn/ui and ECharts (ADR-004) until a screen needs them; an HTTP client in the lifespan (01-setup step 2) until a feature needs one. Since 03.7a httpx is a runtime dependency, but each HTTP provider still opens its own client (no lifespan client). | Orchestrator | Stage 03 / Stage 05 |
+| Shared HTTP quota | The HTTP request budget (`INGEST_HTTP_MAX_REQUESTS`) and spacing are per provider instance; there is no cross-process daily quota (Redis or database counter) ([ADR-028](adr/ADR-028-http-provider-harness-and-backfill.md), D6). | Orchestrator | 03.8 |
+| ETag / conditional fetch | No `If-None-Match` or response caching; checksum dedup already writes nothing for unchanged pages, and caching would store licensed bodies before G1 (D7). | Orchestrator | 03.8 |
+| Scheduled HTTP scopes | `INGEST_SYNC_SCOPES` stays CSV-only; the worker never builds an HTTP provider (D10). | Orchestrator | 03.8 |
+| Fictional feed in the API image | `futverso.seed.fictional_feed` ships in the API image; `create_app` refuses outside `local`/`test` and nothing starts it by default (D11). | Orchestrator | First deployed environment |
+| Backfill resume semantics | Backfill resume (03.7b) will trust the latest run of each scope, so a succeeded scheduled run counts as done (D9). | Orchestrator | 03.9 |
+| HTTP retry layering | In-process attempts multiply with job attempts: at most 3 × 4 requests per page per tick; the budget and spacing bound one provider instance only. | Orchestrator | 03.8 |
 | Database encoding | `SQL_ASCII` clusters break psycopg 3 (text returned as bytes); Compose and CI initialize with `--encoding=UTF8`, and the README documents it. | Orchestrator | Accepted (documented) |
 
 ### Resolved during Stage 01
@@ -850,6 +862,31 @@ Stage 02 tasks and their merges on `staging` (all CI runs succeeded):
 3. **Domain scope, when a regulation needs it:** season- or competition-wide sanctions and
    nullable `competition.country_code` for continental competitions (debt table).
 
+## Validation results (task 03.7a)
+
+Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
+cluster; CI runs PostgreSQL 17) and Redis. No test opens a socket to a non-local host
+(`pytest-socket` stays on; `httpx.MockTransport` and `ASGITransport` only):
+
+- `ruff check .`, `ruff format --check .`: clean. `pyright`: 0 errors.
+- `pytest --cov=futverso`: 1105 passed (PostgreSQL and Redis tests required); total
+  coverage 99%; `modules/ingestion/http_client.py`, `modules/ingestion/fictional_http.py`,
+  `seed/fictional_feed.py`, `workers/ingestion.py`, `core/logging.py` and
+  `modules/ingestion/synthetic_csv.py` 100%.
+- The new and changed tests (`test_http_client`, `test_fictional_http`,
+  `test_fictional_feed`, `test_ingest_http_config`, `test_worker_ingestion`,
+  `test_logging`, `test_import_boundaries`, `test_scheduled_sync`) ran three times: 181
+  passed each time. Waits go through a fake clock and a seeded RNG; nothing sleeps.
+- `alembic check`: clean (no migration). OpenAPI export check: unchanged.
+  `uv lock --check`: in sync. `uv audit`: no known vulnerabilities.
+- `uv.lock`: httpx moved from the dev group to the runtime dependencies, no version change
+  (httpx 0.29.0, httpcore 1.0.9); uv 0.14.0 rewrote the lock header to `revision = 5`.
+- API image built locally with `uv sync --locked --no-dev`: httpx 0.29.0 and httpcore
+  1.0.9 import; the fictional feed answers `/healthz`, needs its key (401 without it) and
+  refuses to start with `APP_ENV=production`.
+- gitleaks 8.30.1 (`make secrets-scan`): no leaks.
+- compose-smoke: not run; 03.7a changes no Compose file or smoke step (03.7b adds them).
+
 ## Validation results (task 03.6)
 
 Run locally on 2026-12-25 with Python 3.13 and uv 0.14.0, PostgreSQL 16 (a throwaway
@@ -1093,6 +1130,34 @@ cluster; CI runs PostgreSQL 17):
 
 ## Owner decisions in Stage 03
 
+### 03.7 decisions (pending owner confirmation before merge)
+
+Implemented in 03.7a with the plan's recommended defaults and recorded in
+[ADR-028](adr/ADR-028-http-provider-harness-and-backfill.md). **Pending owner confirmation
+before merge**; D8, D9 and D13 take effect in 03.7b.
+
+1. **D1 Split:** 03.7a harness; 03.7b backfill, Compose feed service and smoke steps.
+2. **D2 httpx at runtime:** moved from the dev group to the project dependencies (lock
+   stays at 0.29.0).
+3. **D3 Pre-G1 host rule:** `.example` hosts only, the base URL host listed, no userinfo,
+   query or fragment; `https`, or `http` only in `local`/`test`.
+4. **D4 In-process retries:** 3 attempts, full jitter capped at 30 s; 408, 429, 5xx,
+   timeouts and transport errors only; `Retry-After` honoured up to the cap, a longer one
+   raised with `retry_after_s`.
+5. **D5 `Retry-After` in the job countdown:** `min(600, max(backoff, ceil(retry_after_s)))`
+   (ADR-027 amendment).
+6. **D6 Spacing and budget:** 1.0 s between requests and 500 requests per provider
+   instance; a shared daily quota is debt.
+7. **D7 No ETag** in 03.7 (debt).
+8. **D8** `ingest backfill` as an admin CLI subcommand (03.7b).
+9. **D9** Backfill resume from the latest `ingestion_run` of each season scope (03.7b).
+10. **D10 No scheduled HTTP scopes:** the worker stays CSV-only.
+11. **D11 Fictional feed** in `futverso/seed/fictional_feed.py`, `local`/`test` only; its
+    Compose service in 03.7b.
+12. **D12 ADR-028,** amending ADR-027 and ADR-022 (ADR-021 in 03.7b).
+13. **D13** Backfill with `--http` or `--file` (03.7b).
+14. **D14 Strictly sequential:** one request in flight per provider.
+
 ### 03.6 decisions (approved by the owner on 2026-12-25)
 
 Implemented in 03.6 with the plan's recommended defaults and recorded in
@@ -1175,6 +1240,14 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.7b ingestion backfill** after 03.7a: `ingest backfill` over the HTTP harness or a CSV
+feed (discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), the public
+`ensure_ingestible` check before any request, the Compose `fictional-feed` service and the
+smoke steps. After 03.7b: G1 (owner), then 03.8, or 03.10 if G1 keeps the product
+synthetic.
+
+### Previous recommendation (task 03.6)
 
 **03.7 HTTP provider harness**: an HTTP `FootballProvider` against a fictional `.example`
 provider with timeouts, retries with jitter and `Retry-After`, its retryable errors fed to
