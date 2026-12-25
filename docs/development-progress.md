@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (task 03.7b, ingestion backfill).
+Last updated: 2026-12-25 (gate G1, licence gate decision, ADR-029 accepted).
 
 ## Status legend
 
@@ -77,15 +77,20 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | 03.5b | Certification (`coverage certify`/`revoke`, `season_certification` and the `source_coverage` snapshot, lapses with the data version), `GET /seasons/{id}/coverage`, `GET /sources`, OpenAPI and client | 03.5a | Merged (2026-12-24, `6e3a0fc`, [staging run 51694278882](https://github.com/sthefanoc/futverso/actions/runs/51694278882); production at `d7b7e6e` via [#53](https://github.com/sthefanoc/futverso/pull/53)) | [#52](https://github.com/sthefanoc/futverso/pull/52) |
 | 03.6 | Scheduled jobs: Celery sync task (synthetic provider), finite retries and dead letter, worker DB session, beat windows off by default | 03.4 | Merged (2026-12-25, `ef771f7`, [staging run 51705291432](https://github.com/sthefanoc/futverso/actions/runs/51705291432); production at `74cdc9e` via [#55](https://github.com/sthefanoc/futverso/pull/55)) | [#54](https://github.com/sthefanoc/futverso/pull/54) |
 | 03.7a | HTTP provider harness against a fictional `.example` feed: `HttpFetcher` (timeouts and deadline, retries with full jitter, `Retry-After`, spacing, request budget, size cap, host allow-list, key in a header), `FictionalHttpProvider`, the fictional feed app, `Retry-After` in the job countdown; ADR-028 (D1–D14 approved by the owner, 2026-12-25) | 03.4 | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233); production at `7e9294a` via [#57](https://github.com/sthefanoc/futverso/pull/57)) | [#56](https://github.com/sthefanoc/futverso/pull/56) |
-| 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | In Review (03.7 completes when it merges) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
-| G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API | 03.1 | Blocked (owner decision) | — |
+| 03.7b | `ingest backfill` (`--http`/`--file`, discovery, `--resume`, `--limit`, `--max-pages`, `--dry-run`), `ensure_ingestible`, the Compose `fictional-feed` service and the smoke steps | 03.7a | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248); production at `b2a3e73` via [#59](https://github.com/sthefanoc/futverso/pull/59)) | [#58](https://github.com/sthefanoc/futverso/pull/58) |
+| G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | In Review | [#60](https://github.com/sthefanoc/futverso/pull/60) |
 | 03.8 | First real adapter for one approved source; lift the synthetic-only guard by ADR amendment | G1, 03.7b | Planned | — |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
 
-**03.7a merged** (2026-12-25): `fa12ea6` on `staging` (#56), promoted to `production`
-(`7e9294a` via #57).
-**03.7** completes when 03.7b (#58) merges.
+**03.7 completed** (2026-12-25): 03.7a merged into `staging` (#56, `fa12ea6`) and was
+promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
+and was promoted to `production` (`b2a3e73` via #59).
+
+**G1 approved** (2026-12-25): [ADR-029](adr/ADR-029-g1-licence-gate-and-first-sources.md)
+selects openfootball `football.json` (CC0 1.0) as the first source, defers Wikidata and
+rejects StatsBomb Open Data. The owner approved decisions D1–D11 with their defaults on 2026-12-25. The staged-payload purge, the
+takedown suppression and the source CLI are 03.8 prerequisites.
 
 **03.6 completed** (2026-12-25): merged into `staging` (#54, `ef771f7`) and promoted to
 `production` (`74cdc9e` via #55).
@@ -160,7 +165,9 @@ merge; the orchestrator merges after its review.
 | [#55](https://github.com/sthefanoc/futverso/pull/55) | Build promote task 03.6 to production | `production` | Merged (2026-12-25; `production` at `74cdc9e`) |
 | [#56](https://github.com/sthefanoc/futverso/pull/56) | Feat add http provider harness | `staging` | Merged (2026-12-25, `fa12ea6`, [staging run 51732653233](https://github.com/sthefanoc/futverso/actions/runs/51732653233)) |
 | [#57](https://github.com/sthefanoc/futverso/pull/57) | Build promote task 03.7a to production | `production` | Merged (2026-12-25; `production` at `7e9294a`) |
-| [#58](https://github.com/sthefanoc/futverso/pull/58) | Feat add ingestion backfill command | `staging` | In Review |
+| [#58](https://github.com/sthefanoc/futverso/pull/58) | Feat add ingestion backfill command | `staging` | Merged (2026-12-25, `37e16c1`, [staging run 51739843248](https://github.com/sthefanoc/futverso/actions/runs/51739843248)) |
+| [#59](https://github.com/sthefanoc/futverso/pull/59) | Build promote task 03.7b to production | `production` | Merged (2026-12-25; `production` at `b2a3e73`) |
+| [#60](https://github.com/sthefanoc/futverso/pull/60) | Docs add g1 licence gate decision | `staging` | In Review |
 
 ## Validation results (task 01.1)
 
@@ -492,7 +499,9 @@ development agents schedule. Resolved items are listed separately below.
 | Cards and player statistics | The coverage report lists `cards` and `player_stats` as `not_collected`; a ruleset whose tie-breakers need cards can never be ready for certification until they are ingested. | Orchestrator | When a source provides them (after G1) |
 | Coverage of withdrawn clubs | An inactive participation among a stage's members is `INACTIVE_PARTICIPANT` (incomplete): whether its matches count is a regulation rule (see "Withdrawn and excluded clubs"). | Orchestrator | Stage 04 |
 | `source_refs` on the match resource | Closed by 03.4b: derived from published revisions, display-approved sources only ([ADR-025](adr/ADR-025-source-references-on-the-match-resource.md)). | Orchestrator | Closed (03.4b) |
-| Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. | Owner | G1 (before 03.8) |
+| Staged payloads and purge | `staging_record.normalized_payload` is a normalised copy of licensed data; ADR-018's `purge_payloads` covers only `source_record`. A purge of staged copies must exist before the first real source. ADR-029 makes it a 03.8 prerequisite, with the takedown suppression and the source CLI. | Orchestrator | 03.8 (prerequisite) |
+| Raw retention not enforced | `source.raw_retention_days` is recorded but no job purges payloads older than it (ADR-029 proposes 365 for openfootball). | Orchestrator | 03.9 |
+| Compose HTTP defaults outside local | The Compose `api` service defaults `INGEST_HTTP_BASE_URL` to a plain `http` URL, so with `APP_ENV` other than `local` or `test` settings validation refuses it and the API does not start. Fix: set the HTTP defaults only with the `fictional-feed` profile, or document the override. | Orchestrator | 03.8 |
 | Unlinked duplicate issues block until resolved | An open unlinked `CONFLICTING_DUPLICATE` issue holds every record of that external id in the source (verdict `held`) until a reviewer resolves it; there is no automatic release. | Orchestrator | 03.9 (review the volume at backfill scale) |
 | Reconcile issue volume at backfill scale | One issue per quarantined record: a season without mappings opens one `UNRESOLVED_REFERENCES` per match (552 for a 24-club season). Reports group them by code and unmapped key; grouping storage may be needed for a full backfill. | Orchestrator | 03.9 |
 | Ingestion run lock | A run holds a session-level advisory lock on a dedicated pooled connection for its whole duration (one extra connection per running run). Since 03.6 the scheduled task reuses it (a busy scope is `skipped`), the Compose worker runs `--concurrency=1`, and each task opens its own engine, so a task costs two connections while it runs. | Orchestrator | Revisit with more workers or scopes |
@@ -1280,6 +1289,20 @@ Implemented in 03.3a and recorded in ADR-023:
 4. **A missing `stage_ref` goes to quarantine.**
 
 ## Next recommended task
+
+**03.8, pending G1 approval** ([ADR-029](adr/ADR-029-g1-licence-gate-and-first-sources.md),
+decisions D1–D11). 03.8 starts with its prerequisites:
+
+- the staged-payload purge;
+- the takedown suppression of public reads;
+- `source register`, `source review` and `source purge`.
+
+It then writes the openfootball `football.json` adapter on the 03.7 harness, amends ADR-022
+(the synthetic-only guard) and ADR-028 (the host rule), and fixes the Compose HTTP defaults
+debt. **Fallback:** if the owner rejects D1 or keeps the product synthetic, **03.10** closes
+Stage 03.
+
+### Previous recommendation (task 03.7b)
 
 **G1 licence gate (owner decision)**, before 03.8: which real sources, the terms review of
 each, the takedown procedure, the staged-payload purge, what the product shows without
