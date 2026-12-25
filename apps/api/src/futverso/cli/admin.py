@@ -11,6 +11,9 @@ Usage::
     python -m futverso.cli.admin review-mapping ID --decision confirm|reject --actor HANDLE
     python -m futverso.cli.admin ingest sync FILE --source SLUG --season-ref REF \\
         --actor HANDLE [--resume-run-id ID] [--max-pages N] [--dry-run]
+    python -m futverso.cli.admin ingest backfill --source SLUG (--http | --file FEED) \\
+        (--competition-ref REF | --season-ref REF...) --actor HANDLE [--limit N] \\
+        [--max-pages N] [--resume] [--dry-run]
     python -m futverso.cli.admin ingest reconcile --source SLUG --season-ref REF --actor HANDLE
     python -m futverso.cli.admin ingest approve --source SLUG --season-ref REF --actor HANDLE \\
         [--run-id ID] [--expect-plan CHECKSUM] [--limit N] [--dry-run]
@@ -179,6 +182,13 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         args.command = f"coverage {args.coverage_command}"
     if args.command == "validate-rules" and args.file is None and args.season is None:
         parser.error("validate-rules needs FILE, --season or both")
+    if args.command == "ingest backfill":
+        if args.competition_ref is None and not args.season_ref:
+            parser.error("ingest backfill needs --competition-ref, --season-ref or both")
+        if len(args.season_ref) > ingest.MAX_SEASON_REFS:
+            parser.error("ingest backfill takes at most 100 --season-ref")
+        if len(set(args.season_ref)) != len(args.season_ref):
+            parser.error("ingest backfill takes each --season-ref once")
     if args.command == "add-adjustment":
         new = args.amends is None and args.revokes is None
         scope = (args.competition, args.season, args.stage, args.club)
@@ -403,6 +413,8 @@ async def _dispatch(
         raise SeedRefusedError("The demo seed runs only in the local and test environments.")
     if args.command == "ingest sync":  # before any connection: a refused path costs nothing
         ingest.resolve_feed(args.file, ingest.feed_root(settings))
+    if args.command == "ingest backfill":  # likewise a refused feed or a missing HTTP setup
+        ingest.check_backfill_feed(args, settings)
     read_only = args.command in ingest.READ_ONLY | coverage.READ_ONLY
     engine = engine_factory(settings)
     try:
