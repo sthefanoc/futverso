@@ -48,6 +48,8 @@ _DELEGATED_LOGGERS = ("uvicorn", "uvicorn.error")
 # Replaced by RequestContextMiddleware's access line (which omits query strings and client
 # addresses), so it is silenced even if uvicorn is started without --no-access-log.
 _SILENCED_LOGGERS = ("uvicorn.access",)
+# The HTTP client libraries log request URLs at INFO and DEBUG (ADR-028).
+_QUIET_LOGGERS = ("httpx", "httpcore")
 
 
 class JsonFormatter(logging.Formatter):
@@ -102,3 +104,6 @@ def configure_logging(level: int | str = logging.INFO, stream: TextIO | None = N
         silenced = logging.getLogger(name)
         silenced.handlers.clear()
         silenced.propagate = False
+
+    for name in _QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)

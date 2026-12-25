@@ -157,6 +157,10 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **An ingestion job is `dead` with `UNKNOWN_SOURCE`:** the source is not in the database
   yet. Run `make seed-demo` (or the Compose equivalent) first, then trigger the job again;
   dead jobs are never retried on their own.
+- **An HTTP sync fails with `HTTP_NOT_CONFIGURED` or `SOURCE_UNAUTHORIZED`:** set
+  `INGEST_HTTP_BASE_URL` and `INGEST_HTTP_ALLOWED_HOSTS` (`.example` hosts only before the
+  licence gate), and check that `INGEST_HTTP_API_KEY` matches the feed's key. Neither the
+  key nor the URL is ever printed, so compare the values in your environment.
 - **Worker logs `Connection to broker lost`:** Redis stopped or restarted; the worker
   retries and resumes on its own (`make ps`, `make logs SERVICE=redis`).
 - **The reported commit is stale:** the image records `HEAD` at build time, not uncommitted
@@ -340,6 +344,30 @@ admin ingest approve --source futverso-demo --season-ref 2033 --actor cli:you \
 
 The ten published matches carry `source_refs` naming `futverso-demo` and their feed ids
 ([ADR-025](docs/adr/ADR-025-source-references-on-the-match-resource.md)).
+
+### HTTP harness
+
+Task 03.7a adds the generic HTTP harness the first real source will use
+([ADR-028](docs/adr/ADR-028-http-provider-harness-and-backfill.md)): timeouts and a total
+deadline, bounded retries with full jitter and `Retry-After`, request spacing, a request
+budget, a response size cap, a host allow-list, no redirects, no proxy variables, and an
+API key sent in a header only and never logged. Until the licence gate it only reaches
+`.example` hosts, through these settings (see [.env.example](.env.example)):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `INGEST_HTTP_BASE_URL` | unset | Feed base URL: https, or http in `local`/`test`; a listed host; no credentials, query or fragment |
+| `INGEST_HTTP_ALLOWED_HOSTS` | empty | Comma-separated hosts, each `example` or `*.example`; at most 10 |
+| `INGEST_HTTP_API_KEY` / `INGEST_HTTP_API_KEY_HEADER` | unset / `X-Api-Key` | The key and the header it is sent in |
+| `INGEST_HTTP_TIMEOUT_SECONDS` | 10 | Per-operation timeout; each attempt has a 3× total deadline |
+| `INGEST_HTTP_MAX_ATTEMPTS` / `INGEST_HTTP_MAX_RETRY_WAIT_SECONDS` | 3 / 30 | Attempts per request; longest jitter or `Retry-After` waited in process |
+| `INGEST_HTTP_MIN_INTERVAL_SECONDS` / `INGEST_HTTP_MAX_REQUESTS` | 1.0 / 500 | Spacing between requests and the request budget of one provider instance |
+| `INGEST_HTTP_MAX_RESPONSE_BYTES` | 5242880 | Largest response body (decoded) |
+
+The fictional feed it is tested against serves the packaged CSVs as JSON
+(`uvicorn --factory futverso.seed.fictional_feed:create_app`, `local` and `test` only;
+`FICTIONAL_FEED_API_KEY` makes it require the key). The `ingest backfill` command and a
+Compose service for the feed come in 03.7b.
 
 ## Continuous integration
 

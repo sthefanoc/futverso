@@ -19,9 +19,10 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from futverso.cli import admin
-from futverso.core.config import get_settings
+from futverso.core.config import ScheduledScope, get_settings
 from futverso.modules.ingestion import service
 from futverso.modules.ingestion.contract import ProviderUnavailableError
+from futverso.modules.ingestion.http_client import SourceRateLimitedError
 from futverso.modules.ingestion.synthetic_csv import SyntheticCsvProvider
 from futverso.workers import ingestion
 from tests.integration.ingestion.builders import (
@@ -143,6 +144,32 @@ def test_a_transient_failure_is_retried_then_dead_lettered(
         ("failed", "SOURCE_UNAVAILABLE", 3)
     ]
     assert db("SELECT status, attempts, max_attempts FROM job_run") == [("dead", 3, 3)]
+
+
+@pytest.mark.parametrize(("retry_after", "countdown"), [(300, 300), (5000, 600), (None, 30)])
+def test_a_rate_limited_source_stretches_the_retry_countdown(
+    db: Callable[[str], list[tuple[Any, ...]]],
+    migrated_database_url: str,
+    retry_after: float | None,
+    countdown: int,
+) -> None:
+    """The source's ``Retry-After`` reaches the job countdown, capped at 600 s (ADR-028)."""
+    _source(migrated_database_url)
+    error = SourceRateLimitedError("slow down", retry_after_s=retry_after)
+
+    def limited(path: Path, /, *, source_slug: str) -> FailingProvider:
+        return FailingProvider(SyntheticCsvProvider(path, source_slug=source_slug), 1, error)
+
+    work = ingestion.execute(
+        get_settings(), task_id="task-rate-limited", scope=ScheduledScope(**SCOPE),
+        actor="worker:test", max_attempts=4, factory=limited,
+    )  # fmt: skip
+    result = asyncio.run(work)
+    assert (result["status"], result["error_code"], result["attempts"]) == (
+        "retrying", "SOURCE_RATE_LIMITED", 1,
+    )  # fmt: skip
+    assert result["retry_in_s"] == countdown
+    assert db("SELECT status, error_code FROM ingestion_run") == [("failed", "SOURCE_RATE_LIMITED")]
 
 
 @pytest.mark.parametrize(
