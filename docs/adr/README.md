@@ -31,7 +31,7 @@ change the decision recorded in §2.
 | ADR-012 | No mandatory ML provider dependency | In 00 §2; formalized in Stage 07/09 |
 | [ADR-013](ADR-013-openapi-contract-artifact.md) | OpenAPI contract as a committed, deterministic artifact | Accepted |
 | [ADR-014](ADR-014-ci-pipeline-github-actions.md) | CI pipeline on GitHub Actions | Accepted |
-| [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted |
+| [ADR-015](ADR-015-container-images-and-local-stack.md) | Container images and the Docker Compose local stack | Accepted (03.8c note: Compose HTTP defaults) |
 | [ADR-016](ADR-016-list-pagination-contract.md) | List pagination contract (keyset cursors) | Accepted |
 | [ADR-017](ADR-017-competition-structure.md) | Competition structure: stages, groups, participations and rounds | Accepted |
 | [ADR-018](ADR-018-source-provenance-and-licence-gate.md) | Source provenance and the licence gate | Accepted (amended by 03.8a) |
@@ -42,9 +42,9 @@ change the decision recorded in §2.
 | [ADR-023](ADR-023-reconciliation-and-quarantine.md) | Reconciliation and quarantine | Accepted (amended by 03.4a) |
 | [ADR-024](ADR-024-publication-of-ingested-records.md) | Publication of ingested records | Accepted |
 | [ADR-025](ADR-025-source-references-on-the-match-resource.md) | Source references on the match resource | Accepted (amended by 03.8a) |
-| [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted (amended by 03.8a) |
+| [ADR-026](ADR-026-coverage-quality-and-edition-certification.md) | Coverage, quality checks and edition certification | Accepted (amended by 03.8a and 03.8c) |
 | [ADR-027](ADR-027-scheduled-ingestion-jobs.md) | Scheduled ingestion jobs: `job_run`, finite retries and the dead letter | Accepted (amended by 03.7a and 03.8b) |
 | [ADR-028](ADR-028-http-provider-harness-and-backfill.md) | HTTP provider harness and the backfill command | Accepted (D3 amended by 03.8b) |
 | [ADR-029](ADR-029-g1-licence-gate-and-first-sources.md) | G1 licence gate and the first real sources | Accepted |
 | [ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md) | Source takedown, staged-payload purge and the source CLI | Accepted |
-| [ADR-031](ADR-031-openfootball-adapter.md) | openfootball adapter: pinned host, guard and daily limit | Accepted |
+| [ADR-031](ADR-031-openfootball-adapter.md) | openfootball adapter: pinned host, guard and daily limit | Accepted (amended by 03.8c: first run procedure; N13 and N14 approved by the owner on 2026-12-26) |

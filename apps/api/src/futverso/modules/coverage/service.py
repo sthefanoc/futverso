@@ -46,6 +46,7 @@ class _SourceUse:
     licence_status: str
     publishable: bool
     displayable: bool  # approved for display: the only sources the public API shows
+    attribution: str | None  # shown by the public API only (not in the report checksum)
     fixtures: set[uuid.UUID]
     scores: set[uuid.UUID]
     last_published_at: datetime
@@ -199,7 +200,8 @@ async def _sources(
         if use is None:
             use = uses[source.id] = _SourceUse(
                 source.id, source.slug, source.licence_status.value, source.publishable,
-                source.allows_display, set(), set(), revision.last_published_at,
+                source.allows_display, source.attribution, set(), set(),
+                revision.last_published_at,
             )  # fmt: skip
         use.fixtures.add(revision.match_id)
         if revision.counted and revision.match_id not in withheld:
