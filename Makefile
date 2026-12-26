@@ -234,6 +234,15 @@ ingest-job: ## Run one scheduled ingestion sync on the Compose worker (INGEST_AR
 #   make ingest-backfill INGEST_ARGS="--source futverso-demo --http \
 #     --competition-ref liga-ficticia-demo --actor cli:you [--resume] [--dry-run]"
 # Starts the fictional-feed service (profile "fictional-feed", no published port) first.
+# The api service has no INGEST_HTTP_* defaults (ADR-015): the fictional feed's values are
+# passed to this one command only. Its key is read from the feed container (the same .env
+# interpolation) and handed over through the environment, never on the command line.
+FICTIONAL_FEED_ENV := -e INGEST_HTTP_BASE_URL=http://feed.futverso.example:8080/v1 \
+	-e INGEST_HTTP_ALLOWED_HOSTS=feed.futverso.example -e INGEST_HTTP_MIN_INTERVAL_SECONDS=0 \
+	-e INGEST_HTTP_API_KEY
 ingest-backfill: ## Backfill a synthetic source's seasons on the Compose api (INGEST_ARGS=...)
 	$(COMPOSE) --profile fictional-feed up --detach --wait --wait-timeout 60 fictional-feed
-	$(COMPOSE) exec -T api python -m futverso.cli.admin ingest backfill $(INGEST_ARGS)
+	@key="$$($(COMPOSE) --profile fictional-feed exec -T fictional-feed \
+		printenv FICTIONAL_FEED_API_KEY)" && \
+	INGEST_HTTP_API_KEY="$$key" $(COMPOSE) exec -T $(FICTIONAL_FEED_ENV) api \
+		python -m futverso.cli.admin ingest backfill $(INGEST_ARGS)

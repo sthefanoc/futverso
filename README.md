@@ -70,9 +70,11 @@ make down                   # stops the worker and beat too
 
 The fictional HTTP feed ([ADR-028](docs/adr/ADR-028-http-provider-harness-and-backfill.md))
 is in the Compose profile `fictional-feed`: `make ingest-backfill` starts it. It is reachable
-only on the Compose network as `feed.futverso.example` (no published port), and the `api`
-service's `INGEST_HTTP_*` defaults point at it with the fictional key `fictional-key`
-(`FICTIONAL_FEED_API_KEY` overrides both sides).
+only on the Compose network as `feed.futverso.example` (no published port). The `api`
+service has no `INGEST_HTTP_*` defaults (blank: the harness is off, so the API also starts
+with `APP_ENV=staging`); `make ingest-backfill` passes the feed's URL, host and key to its
+own command only, reading the key (`FICTIONAL_FEED_API_KEY`, default `fictional-key`) back
+from the feed container.
 
 Beat sends `futverso.system.heartbeat` every `WORKER_HEARTBEAT_SECONDS` (default 300; set
 `WORKER_HEARTBEAT_SECONDS=5` in `.env` to see it quickly). Run exactly one beat. The API's
@@ -166,7 +168,9 @@ docker compose exec -T postgres psql -U futverso -d postgres < backup.sql
 - **An HTTP sync or `ingest backfill --http` fails with `HTTP_NOT_CONFIGURED` or
   `SOURCE_UNAUTHORIZED`:** set
   `INGEST_HTTP_BASE_URL` and `INGEST_HTTP_ALLOWED_HOSTS` (`.example` hosts only before the
-  licence gate), and check that `INGEST_HTTP_API_KEY` matches the feed's key. Neither the
+  licence gate), and check that `INGEST_HTTP_API_KEY` matches the feed's key. In Compose,
+  use `make ingest-backfill` (a plain `docker compose exec api ... ingest backfill --http`
+  has no feed settings). Neither the
   key nor the URL is ever printed, so compare the values in your environment.
 - **Worker logs `Connection to broker lost`:** Redis stopped or restarted; the worker
   retries and resumes on its own (`make ps`, `make logs SERVICE=redis`).
@@ -400,6 +404,11 @@ make ingest-backfill INGEST_ARGS="--source futverso-demo --http \
 `--file FEED` backfills from a packaged CSV feed instead (the same feed allow-list as
 `ingest sync`).
 
+The first fetch of the real openfootball source (`2025/br.1`, staged and reconciled, never
+published) is a manual procedure: [docs/runbooks/openfootball.md](docs/runbooks/openfootball.md)
+(the pin, the exact source row, the verification queries, the takedown drill and the error
+codes; any error stops the run, with no retry within 24 h).
+
 ## Continuous integration
 
 The `CI` workflow ([.github/workflows/api-ci.yml](.github/workflows/api-ci.yml),
@@ -416,7 +425,7 @@ not. The workflow only has `contents: read` and uses no secrets.
 | `secrets` | Checksum-verified gitleaks binary; `make secrets-scan` over the full history |
 | `container` | hadolint on `apps/api/Dockerfile`, `docker compose config`, `docker build` of the API image, non-root/import/migrations/commit checks |
 | `web-container` | hadolint on `apps/web/Dockerfile`, `docker build` of the web image from the repository root, non-root check, smoke test (healthcheck, `/` in pt-BR, `/api` proxy answers 502 with no API) |
-| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), the scheduled ingestion job (no beat entry by default, a job on the worker through `ingest_job`, `jobs` in `ingest report`, nothing published, a dead letter for an unknown source), `ingest backfill --http` against the `fictional-feed` service (dry run, a backfill that stages nothing new, `--resume` skipping both seasons, a wrong key refused, nothing published), no password or feed key in the logs; logs dumped on failure, project always removed |
+| `compose-smoke` | `make compose-smoke`: the whole Compose stack with the workers profile; homepage, readiness and version through the web proxy, migrations at head, worker ping, beat heartbeat, a short Redis outage, data kept across `down`/`up`, the demo seed (12 releases, `GET /api/v1/matches` through the proxy, an idempotent second run), coverage and certification (`coverage certify` of 2031, `GET /api/v1/seasons/{id}/coverage` and `GET /api/v1/sources` through the proxy), the scheduled ingestion job (no beat entry by default, a job on the worker through `ingest_job`, `jobs` in `ingest report`, nothing published, a dead letter for an unknown source), `ingest backfill --http` against the `fictional-feed` service (dry run, a backfill that stages nothing new, `--resume` skipping both seasons, a wrong key refused, `HTTP_NOT_CONFIGURED` without the per-command feed settings, nothing published), the `api` settings with `APP_ENV=staging` and blank `INGEST_HTTP_*` defaults (with and without `.env`), the source attribution in the coverage API, the real openfootball source refused before any request while unregistered or pending (its host never in the output or logs), no password or feed key in the logs; logs dumped on failure, project always removed |
 | `web` | `make setup-web`, `make client-check`, `make lint-web`, `make test-web`, `make build-web`, `make audit-web` |
 | `web-e2e` | `make setup-web`, Playwright Chromium install, `make e2e-web` (report uploaded on failure) |
 | `ci-ok` | Fails unless all nine jobs succeeded. This is the single check to require in branch protection. |

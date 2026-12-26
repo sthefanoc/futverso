@@ -4,7 +4,8 @@
   defaults, on 2026-12-25 (recorded in [ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md)
   and in `development-progress.md`); N7–N12 are implemented here.
 - Date: 2026-12-25
-- Scope: task 03.8b. Amends ADR-021, ADR-022, ADR-027 and ADR-028 D3.
+- Scope: task 03.8b. Amends ADR-021, ADR-022, ADR-027 and ADR-028 D3. Amended by 03.8c (the
+  first run procedure; N13 and N14 approved by the owner on 2026-12-26).
 
 ## Context
 
@@ -132,6 +133,40 @@ never contain the pin, a URL or a response.
 - **ADR-021:** `ingest backfill` gains `--pin`.
 - **ADR-027:** the worker stays synthetic. Its CSV provider is synthetic, so the kind
   match refuses a real source there (`PROVIDER_SOURCE_MISMATCH`, dead-lettered).
+
+## Amended by 03.8c: the first run
+
+The first fetch of `2025/br.1.json` is a manual procedure, the runbook
+[`docs/runbooks/openfootball.md`](../runbooks/openfootball.md):
+
+1. preconditions (03.8a, 03.8b and 03.8c merged; `staging` HEAD; `APP_ENV=local`);
+2. the pin: `d2e7f3a19cc33c927bc094a6206e6251475cfa20`, the commit of the ADR-029 licence
+   review and of the test excerpt (a newer commit needs a new licence check);
+3. `source register` and `source review` with the exact ADR-029 row;
+4. one `ingest backfill --http --pin` of `2025/br.1` (stage and reconcile only, N1);
+5. verification: the counts, no player field stored, every `reference_uri` names the pin,
+   the User-Agent and media types read from the code;
+6. a second run the same day refused with `FETCH_TOO_SOON` and no request;
+7. the ADR-029 takedown drill (reject, purge raw and staged, takedown, verify);
+8. the evidence (counts, pin, timings, a checksum digest) recorded in
+   `development-progress.md`, then the database discarded.
+
+Any error code stops the run, with no retry within 24 h: a failed run counts for the daily
+limit, so it also blocks `--resume` of the scope for 24 h.
+
+Two owner decisions frame it. Both were **approved by the owner on 2026-12-26**, with the
+plan's defaults:
+
+- **N13 When and where:** after 03.8c merges, on a local Compose stack at `staging` HEAD
+  (a dedicated Compose project), run by the orchestrator, on a database that is not shared.
+  No deployed staging environment exists yet.
+- **N14 The run's database:** discarded once the counts and checksums are recorded
+  (`docker compose down --volumes`). No real payload reaches a shared database before
+  03.9.
+
+03.8c also shows the source's attribution in the coverage API (D9, ADR-026 amendment) and
+removes the fictional `INGEST_HTTP_*` defaults from the Compose `api` service (ADR-015
+note). The run itself changes no code.
 
 ## Consequences
 

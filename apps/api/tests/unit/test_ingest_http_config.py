@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from futverso.core.config import Settings
 from tests.conftest import SettingsFactory
 
 HOST = "feed.futverso.example"
@@ -91,3 +92,27 @@ def test_plain_http_only_in_local_and_test(
     else:
         with pytest.raises(ValidationError):
             make_settings(**values)
+
+
+def test_compose_blank_defaults_load_outside_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Compose ``api`` service's values (task 03.8c, ADR-015): blank ``INGEST_HTTP_*``
+    and the default interval. The former defaults (the plain-http fictional feed) made the
+    API refuse to start with any ``APP_ENV`` other than local or test."""
+    compose = {
+        "APP_ENV": "staging",
+        "DATABASE_URL": "postgresql+psycopg://futverso:change-me@postgres:5432/futverso",
+        "INGEST_HTTP_BASE_URL": "",
+        "INGEST_HTTP_ALLOWED_HOSTS": "",
+        "INGEST_HTTP_API_KEY": "",
+        "INGEST_HTTP_MIN_INTERVAL_SECONDS": "1.0",
+    }
+    for name, value in compose.items():
+        monkeypatch.setenv(name, value)
+    settings = Settings()  # pyright: ignore[reportCallIssue] - read from the environment
+    assert (settings.APP_ENV, settings.INGEST_HTTP_BASE_URL) == ("staging", None)
+    assert (settings.INGEST_HTTP_ALLOWED_HOSTS, settings.INGEST_HTTP_API_KEY) == ([], None)
+
+    monkeypatch.setenv("INGEST_HTTP_BASE_URL", f"http://{HOST}:8080/v1")  # the former default
+    monkeypatch.setenv("INGEST_HTTP_ALLOWED_HOSTS", HOST)
+    with pytest.raises(ValidationError):
+        Settings()  # pyright: ignore[reportCallIssue]
