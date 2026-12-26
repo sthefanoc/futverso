@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25 (03.8b completed; 03.8c in review, N13 and N14 pending owner confirmation).
+Last updated: 2026-12-26 (03.8b completed; 03.8c in review, N13 and N14 approved by the owner on 2026-12-26).
 
 ## Status legend
 
@@ -1324,10 +1324,10 @@ cluster; CI runs PostgreSQL 17):
 
 ## Owner decisions in Stage 03
 
-### 03.8c decisions (pending owner confirmation before merge)
+### 03.8c decisions (approved by the owner on 2026-12-26)
 
 Recorded in [ADR-031](adr/ADR-031-openfootball-adapter.md) (amendment 03.8c) with the plan's
-defaults. **Pending owner confirmation before merge.**
+defaults. **Approved by the owner on 2026-12-26.**
 
 13. **N13 When and where the first run happens:** after 03.8c merges, on a local Compose
     stack at `staging` HEAD (a dedicated Compose project), run by the orchestrator, on a
@@ -1471,7 +1471,7 @@ Implemented in 03.3a and recorded in ADR-023:
 
 ## Next recommended task
 
-**The first openfootball run** (after 03.8c merges and the owner confirms N13 and N14): the
+**The first openfootball run** (after 03.8c merges; N13 and N14 approved by the owner on 2026-12-26): the
 orchestrator follows [runbooks/openfootball.md](runbooks/openfootball.md) and records the
 evidence table above (in a docs-only PR `docs/openfootball-first-run-results`); then **03.8
 is completed**. Next, **03.9**: the real edition catalog import, mappings, approval and

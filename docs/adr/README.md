@@ -47,4 +47,4 @@ change the decision recorded in §2.
 | [ADR-028](ADR-028-http-provider-harness-and-backfill.md) | HTTP provider harness and the backfill command | Accepted (D3 amended by 03.8b) |
 | [ADR-029](ADR-029-g1-licence-gate-and-first-sources.md) | G1 licence gate and the first real sources | Accepted |
 | [ADR-030](ADR-030-takedown-staged-purge-and-source-cli.md) | Source takedown, staged-payload purge and the source CLI | Accepted |
-| [ADR-031](ADR-031-openfootball-adapter.md) | openfootball adapter: pinned host, guard and daily limit | Accepted (amended by 03.8c: first run procedure; N13 and N14 pending owner confirmation) |
+| [ADR-031](ADR-031-openfootball-adapter.md) | openfootball adapter: pinned host, guard and daily limit | Accepted (amended by 03.8c: first run procedure; N13 and N14 approved by the owner on 2026-12-26) |

@@ -145,11 +145,10 @@ Unregistered, it fails with `UNKNOWN_SOURCE`. Registered but pending, it fails w
 command output and every service log for `raw.githubusercontent.com` and
 `openfootball/football.json`: no match.
 
-## Two decisions still open
+## Two decisions, now approved
 
 Where and when the run happens (N13) and whether its database is kept (N14) are owner
-decisions. ADR-031 records the plan's defaults, marked as pending owner confirmation
-before merge: the orchestrator runs it after this task merges, on a local Compose stack at
+decisions. The owner approved the plan's defaults on 2026-12-26: the orchestrator runs it after this task merges, on a local Compose stack at
 `staging` HEAD with a database nobody else uses, and the database is discarded once the
 counts and checksums are written down. Real data then reaches no shared database before
 03.9, which maps the real catalog and publishes the first certified editions.

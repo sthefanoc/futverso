@@ -5,7 +5,7 @@
   and in `development-progress.md`); N7–N12 are implemented here.
 - Date: 2026-12-25
 - Scope: task 03.8b. Amends ADR-021, ADR-022, ADR-027 and ADR-028 D3. Amended by 03.8c (the
-  first run procedure; N13 and N14 pending owner confirmation).
+  first run procedure; N13 and N14 approved by the owner on 2026-12-26).
 
 ## Context
 
@@ -154,8 +154,8 @@ The first fetch of `2025/br.1.json` is a manual procedure, the runbook
 Any error code stops the run, with no retry within 24 h: a failed run counts for the daily
 limit, so it also blocks `--resume` of the scope for 24 h.
 
-Two owner decisions frame it. Both are **pending owner confirmation before merge**; the
-defaults below are the plan's:
+Two owner decisions frame it. Both were **approved by the owner on 2026-12-26**, with the
+plan's defaults:
 
 - **N13 When and where:** after 03.8c merges, on a local Compose stack at `staging` HEAD
   (a dedicated Compose project), run by the orchestrator, on a database that is not shared.
