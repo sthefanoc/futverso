@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-26 (03.8b completed; 03.8c in review, N13 and N14 approved by the owner on 2026-12-26).
+Last updated: 2026-12-26 (03.8c merged; first openfootball run attempted, failed with `SOURCE_UNAVAILABLE` in the agent sandbox; a successful run is still pending).
 
 ## Status legend
 
@@ -81,13 +81,18 @@ synthetic sources can be ingested (owner decision, 2026-12-23; enforced in code 
 | G1 | **Owner licence gate**: which real sources, terms review per source, takedown procedure, staged-payload purge, what the product shows without rights, budget for any paid API (option B: free sources with an explicit licence, budget 0); ADR-029 accepted (D1–D11 approved by the owner, 2026-12-25) | 03.1 | Completed (2026-12-25, merge commit `71c12fc`, [staging run 51800553339](https://github.com/sthefanoc/futverso/actions/runs/51800553339); production at `3a57e26` via [#61](https://github.com/sthefanoc/futverso/pull/61)) | [#60](https://github.com/sthefanoc/futverso/pull/60) |
 | 03.8a | Prerequisites: staged-payload purge, append-only source takedown (withheld results in match reads and coverage), the `source` CLI group, ADR-030 | G1, 03.7b | Merged (2026-12-25, `72c3542`, [staging run 51806458992](https://github.com/sthefanoc/futverso/actions/runs/51806458992); production at `f3ca4fe` via [#63](https://github.com/sthefanoc/futverso/pull/63)) | [#62](https://github.com/sthefanoc/futverso/pull/62) |
 | 03.8b | openfootball `football.json` provider on the 03.7 harness, pinned commit, daily fetch limit, synthetic-only guard lifted by ADR amendment, ADR-031 (fixtures only) | 03.8a | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654); production at `843877f` via [#65](https://github.com/sthefanoc/futverso/pull/65)) | [#64](https://github.com/sthefanoc/futverso/pull/64) |
-| 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | In Review (the manual run: pending orchestrator, after merge) | [#66](https://github.com/sthefanoc/futverso/pull/66) |
+| 03.8c | Compose HTTP defaults fix, D9 attribution in coverage, openfootball runbook, first manual run (stage and reconcile only) | 03.8b | Merged (`ec69132`); the first successful manual run is pending (the attempt of 2026-12-26 failed in the agent sandbox) | [#66](https://github.com/sthefanoc/futverso/pull/66), [#67](https://github.com/sthefanoc/futverso/pull/67) |
 | 03.9 | Real backfill: two complete certified editions, coverage report, attribution | 03.8, 03.5 | Planned | — |
 | 03.10 | Stage 03 closure: checklist, article `03-football-data-pipelines.md`, debt | 03.9 (or 03.7b if G1 keeps the product synthetic) | Planned | — |
 
 **03.7 completed** (2026-12-25): 03.7a merged into `staging` (#56, `fa12ea6`) and was
 promoted to `production` (`7e9294a` via #57). 03.7b merged into `staging` (#58, `37e16c1`)
 and was promoted to `production` (`b2a3e73` via #59).
+
+**03.8c merged** (2026-12-26): merged into `staging` (#66, `ec69132`) and promoted to
+`production` (`7abb779` via #67). 03.8 is not completed yet: the first manual run was
+attempted on 2026-12-26 and failed before any response (see the evidence below); a
+successful run is still pending.
 
 **03.8b completed** (2026-12-25): merged into `staging` (#64, `d1dbb9d`) and promoted to
 `production` (`843877f` via #65). 03.8 is completed once 03.8c merges and the first manual
@@ -185,7 +190,8 @@ merge; the orchestrator merges after its review.
 | [#63](https://github.com/sthefanoc/futverso/pull/63) | Build promote task 03.8a to production | `production` | Merged (2026-12-25; `production` at `f3ca4fe`) |
 | [#64](https://github.com/sthefanoc/futverso/pull/64) | Feat add openfootball adapter | `staging` | Merged (2026-12-25, `d1dbb9d`, [staging run 51834546654](https://github.com/sthefanoc/futverso/actions/runs/51834546654)) |
 | [#65](https://github.com/sthefanoc/futverso/pull/65) | Build promote task 03.8b to production | `production` | Merged (2026-12-25; `production` at `843877f`) |
-| [#66](https://github.com/sthefanoc/futverso/pull/66) | Feat add openfootball first run procedure | `staging` | In Review |
+| [#66](https://github.com/sthefanoc/futverso/pull/66) | Feat add openfootball first run procedure | `staging` | Merged (2026-12-26, `ec69132`, [staging run 51882889536](https://github.com/sthefanoc/futverso/actions/runs/51882889536); `integration` rerun once after a timing flake) |
+| [#67](https://github.com/sthefanoc/futverso/pull/67) | Build promote task 03.8c to production | `production` | Merged (2026-12-26; `production` at `7abb779`) |
 
 ## Validation results (task 01.1)
 
@@ -557,6 +563,8 @@ development agents schedule. Resolved items are listed separately below.
 | Fictional feed in the API image | `futverso.seed.fictional_feed` ships in the API image; `create_app` refuses outside `local`/`test`, and only the Compose profile `fictional-feed` starts it (D11, 03.7b). | Orchestrator | First deployed environment |
 | Backfill resume semantics | `ingest backfill --resume` (03.7b) trusts the latest run of each scope, so a succeeded scheduled run counts as done (D9). A dry-run backfill holds one outer transaction across all its seasons (fine for fictional sizes). | Orchestrator | 03.9 |
 | HTTP retry layering | Resolved for real sources in 03.8b (one attempt per request, one request per planned season, no scheduled HTTP scope). For the fictional feed, in-process attempts still multiply with job attempts (at most 3 × 4 requests per page per tick). | Orchestrator | When scheduled HTTP scopes exist (03.9) |
+| First real run blocked in the agent sandbox | The sandbox intercepts TLS; the harness trusts certifi only (ADR-028), so a real fetch cannot run there. The first successful run needs the owner's machine or a deployed environment. | Owner | 03.8 closure |
+| Coverage timing test flake | `test_statement_count_and_timing` asserts the 2032 report under 300 ms; a slow CI runner took 502 ms (staging run 51882889536, passed on rerun). Consider a looser bound or a statement-count-only assertion. | Orchestrator | 03.9 |
 | Database encoding | `SQL_ASCII` clusters break psycopg 3 (text returned as bytes); Compose and CI initialize with `--encoding=UTF8`, and the README documents it. | Orchestrator | Accepted (documented) |
 
 ### Resolved during Stage 01
@@ -932,24 +940,33 @@ pytest-socket on, and the smoke refuses the real source before any connection.
 
 ### First openfootball run: evidence
 
-**Pending orchestrator run** (after 03.8c merges, per N13; procedure:
-[runbooks/openfootball.md](runbooks/openfootball.md)). Every value below is a placeholder
-until then; the expected values are the plan's.
+**Attempt 1 (2026-12-26, failed before any response).** Run by the orchestrator under N13
+and N14 (approved by the owner on 2026-12-26) in the agent's cloud sandbox: `staging` at
+`ec69132`, actor `owner:sthefanoc`, pin `d2e7f3a19cc33c927bc094a6206e6251475cfa20`. Docker
+was not running there, so the CLI and the API ran from a throwaway worktree with `uv`
+against a throwaway PostgreSQL 16 cluster and Redis (same code and migrations, head
+`13e1b805751d`); N13's other conditions held.
 
-| Item | Expected | Recorded |
+| Item | Expected | Recorded (attempt 1) |
 |---|---|---|
-| Run by, date, `staging` commit | the orchestrator, after merge | pending orchestrator run |
-| Pin | `d2e7f3a19cc33c927bc094a6206e6251475cfa20` | pending orchestrator run |
-| Requests (`result.requests`) | 1 | pending orchestrator run |
-| Run status; records seen / staged / rejected | `succeeded`; 380 / 380 / 0 | pending orchestrator run |
-| Reconciliation `unresolved` | 380 | pending orchestrator run |
-| Unmapped keys (club / season / stage / round) | 20 / 1 / 1 / 38 | pending orchestrator run |
-| Stored payloads with `goals1` or `goals2` | 0 | pending orchestrator run |
-| `reference_uri` without the pin | 0 | pending orchestrator run |
-| Record checksum digest (`md5` of the ordered checksums) | recorded | pending orchestrator run |
-| Second run the same day | `FETCH_TOO_SOON`, 0 requests | pending orchestrator run |
-| Takedown drill (raw / staged purged; payloads left; `GET /sources`) | 380 / 380; 0; source omitted | pending orchestrator run |
-| Run wall time; database discarded (N14) | recorded; yes | pending orchestrator run |
+| Source register; review | `pending`; `approved`, 6 uses | `pending`; `approved`, 6 uses |
+| `GET /api/v1/sources` attribution | shown | `Match data: openfootball football.json, public domain (CC0 1.0)` |
+| Requests (`result.requests`) | 1 | 1 |
+| Run status; records seen / staged / rejected | `succeeded`; 380 / 380 / 0 | `failed` (`SOURCE_ERROR` / `SOURCE_UNAVAILABLE`); 0 / 0 / 0; 222 ms wall time |
+| Reconciliation, unmapped keys, player fields, pins, checksum digest | 380; 20 / 1 / 1 / 38; 0; 0; recorded | not applicable (nothing staged) |
+| Second run the same day | `FETCH_TOO_SOON`, 0 requests | `FETCH_TOO_SOON`, 0 requests, no new run |
+| Takedown drill | rejected; purged; `withhold`; source omitted; refused | uses `[]`; 0 / 0 purged; `withhold`; omitted from `/sources`; `SOURCE_USAGE_NOT_PERMITTED`, no request |
+| Database discarded (N14) | yes | yes (cluster, Redis, API process and worktree removed) |
+
+**Cause.** The sandbox intercepts outbound TLS with its own certificate authority, which
+`curl` trusts through its CA bundle setting. The HTTP harness verifies against certifi only and
+ignores proxy and CA environment variables (ADR-028), so it refused the intercepted
+certificate before any response. This is the intended behaviour; no code change follows.
+Per the runbook, the run was not retried.
+
+**Next attempt:** the owner runs [runbooks/openfootball.md](runbooks/openfootball.md) on a
+machine with direct internet access, or the run waits for a deployed environment; the
+evidence table is then completed in a docs-only PR.
 
 ## Validation results (task 03.8b)
 
@@ -1471,10 +1488,11 @@ Implemented in 03.3a and recorded in ADR-023:
 
 ## Next recommended task
 
-**The first openfootball run** (after 03.8c merges; N13 and N14 approved by the owner on 2026-12-26): the
-orchestrator follows [runbooks/openfootball.md](runbooks/openfootball.md) and records the
-evidence table above (in a docs-only PR `docs/openfootball-first-run-results`); then **03.8
-is completed**. Next, **03.9**: the real edition catalog import, mappings, approval and
+**A successful first openfootball run.** Attempt 1 (2026-12-26) failed in the agent
+sandbox because of TLS interception (evidence above). The next attempt needs a machine with
+direct internet access (the owner, following [runbooks/openfootball.md](runbooks/openfootball.md))
+or a deployed environment; its evidence goes in a docs-only PR, and then **03.8 is
+completed**. Next, **03.9**: the real edition catalog import, mappings, approval and
 certification (Premier League 2024/25 and 2025/26 or Série A 2026, per ADR-029 D4), with the raw
 retention job and the scheduled HTTP scopes.
 
