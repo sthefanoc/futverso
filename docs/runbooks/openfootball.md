@@ -26,6 +26,12 @@ decisions N13 and N14 recorded in ADR-031.
 - 03.8a (#62), 03.8b (#64) and 03.8c are merged into `staging`; the checkout is at
   `staging` HEAD with a clean tree.
 - Docker with Compose v2, `jq`, and no other stack on the ports below.
+- Direct HTTPS to `raw.githubusercontent.com`, with no TLS interception. The harness
+  verifies against certifi only and ignores proxy and CA variables (ADR-028), so behind an
+  intercepting proxy (a corporate proxy, an agent sandbox) the request fails with
+  `SOURCE_UNAVAILABLE` and the scope is blocked for 24 h. A check made with `curl` does not prove
+  this, because `curl` honours `CURL_CA_BUNDLE` and the system store. Attempt 1 failed this way
+  (2026-12-26).
 - `APP_ENV=local` (the Compose default). No `INGEST_HTTP_*` is needed: the real source's
   host and path prefix are fixed in code (`REAL_SOURCES`), never in settings.
 
